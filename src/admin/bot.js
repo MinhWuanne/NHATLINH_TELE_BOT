@@ -44,7 +44,7 @@ const categoryFlowBack = () => Markup.inlineKeyboard([[Markup.button.callback('�
 adminBot.action('admin:category:add', async ctx => {
   await ctx.answerCbQuery();
   categoryFlows.set(ctx.from.id,{step:'add-mode'});
-  await ctx.reply('➕ THÊM DANH MỤC\\nBạn muốn tạo danh mục gốc hay danh mục con?',Markup.inlineKeyboard([
+  await ctx.reply('➕ THÊM DANH MỤC\nBạn muốn tạo danh mục gốc hay danh mục con?',Markup.inlineKeyboard([
     [Markup.button.callback('📁 Danh mục gốc','admin:category:add-root')],
     [Markup.button.callback('↳ Danh mục con','admin:category:add-child')],
     [Markup.button.callback('❌ Hủy','admin:category:cancel')]
@@ -65,7 +65,7 @@ adminBot.action('admin:category:add-child', async ctx => {
     await ctx.reply('Chọn danh mục cha:',categoryMenu(active));
   } catch(e) { await fail(ctx,e); }
 });
-adminBot.action(/^admin:category:parent:(\\d+)$/, async ctx => {
+adminBot.action(/^admin:category:parent:(\d+)$/, async ctx => {
   await ctx.answerCbQuery();
   categoryFlows.set(ctx.from.id,{step:'add-name',parentId:Number(ctx.match[1])});
   await ctx.reply('Nhập tên danh mục con:',categoryFlowBack());
@@ -87,7 +87,7 @@ adminBot.action('admin:category:visibility', async ctx => {
     await ctx.reply('Chọn danh mục cần ẩn hoặc khôi phục:',categoryMenu(rows,true));
   } catch(e) { await fail(ctx,e); }
 });
-adminBot.action(/^admin:category:pick:(\\d+)$/, async ctx => {
+adminBot.action(/^admin:category:pick:(\d+)$/, async ctx => {
   await ctx.answerCbQuery();
   const id=Number(ctx.match[1]);
   const flow=categoryFlows.get(ctx.from.id);
@@ -144,7 +144,7 @@ adminBot.on('text', async (ctx,next) => {
       return ctx.reply('✅ Đã đổi tên danh mục #'+flow.categoryId+'.',adminSectionKeyboard('categories'));
     }
     return next();
-  } catch(e) { return ctx.reply('❌ '+(e.message||'Không thể thực hiện.')+'\\nBạn có thể nhập lại hoặc hủy thao tác.',categoryFlowBack()); }
+  } catch(e) { return ctx.reply('❌ '+(e.message||'Không thể thực hiện.')+'\nBạn có thể nhập lại hoặc hủy thao tác.',categoryFlowBack()); }
 });
 adminBot.action('admin:categories:list', async ctx => {
   await ctx.answerCbQuery();
