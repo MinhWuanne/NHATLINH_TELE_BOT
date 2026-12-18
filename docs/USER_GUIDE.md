@@ -1,0 +1,29 @@
+# Hướng dẫn NhatLinh Telegram
+
+## Member Bot
+- /start mở menu.
+- Chọn Danh mục sản phẩm để duyệt nhóm hàng và danh mục con.
+- Tìm kiếm theo tên, mã hàng, model hoặc thông số.
+- Mở chi tiết sản phẩm để xem thông số kỹ thuật (nếu Admin bật).
+- Bấm Xin giá sản phẩm này để xem thông tin người liên hệ.
+- Bấm Theo dõi sản phẩm và mở Sản phẩm đã lưu để quản lý danh sách.
+
+## Admin Bot
+Tất cả lệnh chỉ dành cho Telegram ID trong ADMIN_TELEGRAM_IDS.
+- /cats: xem danh mục.
+- /catadd <tên> [parent_id], /catedit <id> <tên mới>, /catdelete <id>.
+- /products <từ khóa>, /productadd <category_id>|<tên>|<SKU>|<model>|<thương hiệu>.
+- /productedit <id> <name|sku|model|description|category> <giá trị>.
+- /productdelete <id> để ẩn; /productrestore <id> để hiện.
+- /specset <id>|<tên thông số>|<giá trị>|<đơn vị>.
+- /spechide <id> và /specshow <id>.
+- /contactset <tên>|<điện thoại>|<email>|<ghi chú>; /contact.
+- /inventory, /stockfind, /stock, /stockinit, /stockin, /stockout, /stockadjust, /stockhistory.
+- /audit [số dòng] xem lịch sử thao tác.
+- Nhập Excel: gửi file .xlsx có caption /import. Sheet đầu tiên cần các cột category_id, name, sku, model, brand, short_description, stock. Ô stock trống không cập nhật tồn kho; 0 là tồn kho đã xác nhận.
+
+## Quy tắc
+- SKU có thể trùng; dùng product_id để sửa sản phẩm.
+- Danh mục chỉ xóa được khi không còn sản phẩm/danh mục con.
+- Xóa sản phẩm là ẩn để giữ lịch sử.
+- Không nhập giá bán, giỏ hàng, đơn hàng hoặc thanh toán.
