@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS products (
  model VARCHAR(220) NULL, short_description VARCHAR(1000) NULL, description MEDIUMTEXT NULL,
  warranty VARCHAR(120) NULL, condition_status VARCHAR(80) NULL, origin VARCHAR(160) NULL,
  source_note TEXT NULL, search_text MEDIUMTEXT NULL, is_active TINYINT(1) NOT NULL DEFAULT 1,
- source_key VARCHAR(190) NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+ source_key VARCHAR(190) NULL, show_specs TINYINT(1) NOT NULL DEFAULT 1, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
  UNIQUE KEY uq_products_source_key(source_key), KEY idx_products_sku(sku),
  KEY idx_products_category_active(category_id,is_active,name), KEY idx_products_brand_active(brand_id,is_active),
@@ -127,3 +127,9 @@ CREATE TABLE IF NOT EXISTS admin_audit_logs (
 
 INSERT INTO warehouses(code,name) VALUES('MAIN','Kho chính')
 ON DUPLICATE KEY UPDATE name=VALUES(name);
+
+CREATE TABLE IF NOT EXISTS contact_settings (
+ id TINYINT UNSIGNED PRIMARY KEY, contact_name VARCHAR(160) NOT NULL,
+ phone VARCHAR(80) NOT NULL, email VARCHAR(190) NULL, note VARCHAR(500) NULL,
+ updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
