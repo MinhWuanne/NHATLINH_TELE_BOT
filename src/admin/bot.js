@@ -129,11 +129,14 @@ adminBot.action('admin:category:cancel', async ctx => {
 });
 
 const adminFlowBack = () => Markup.inlineKeyboard([[Markup.button.callback('❌ Hủy thao tác','admin:flow:cancel')]]);
+const PRODUCT_SEARCH_PAGE_SIZE = 5;
 const productButtons = (rows, page=1, total=rows.length, mode='product') => {
  const prefix=mode==='spec'?'admin:product:spec:':'admin:product:open:';
- const buttons=[];
- for(let i=0;i<rows.length;i+=2)buttons.push(rows.slice(i,i+2).map(p=>Markup.button.callback('#'+p.id+' · '+p.name.slice(0,25),prefix+p.id)));
- const pages=Math.max(1,Math.ceil(total/8));const nav=[];
+ const buttons=rows.map(p=>{
+  const label=Array.from('#'+p.id+' · '+p.name).slice(0,64).join('');
+  return [Markup.button.callback(label,prefix+p.id)];
+ });
+ const pages=Math.max(1,Math.ceil(total/PRODUCT_SEARCH_PAGE_SIZE));const nav=[];
  if(page>1)nav.push(Markup.button.callback('⬅️ Trước','admin:product:page:'+(page-1)+':'+mode));
  nav.push(Markup.button.callback('📄 '+page+'/'+pages,'admin:product:page:'+page+':'+mode));
  if(page<pages)nav.push(Markup.button.callback('Tiếp ➡️','admin:product:page:'+(page+1)+':'+mode));
@@ -142,8 +145,8 @@ const productButtons = (rows, page=1, total=rows.length, mode='product') => {
  return Markup.inlineKeyboard(buttons);
 };
 async function sendProductSearchPage(ctx,query,page=1,mode='product'){
- const result=await searchProductsPage(query,page,8);
- const pages=Math.max(1,Math.ceil(result.total/8));
+ const result=await searchProductsPage(query,page,PRODUCT_SEARCH_PAGE_SIZE);
+ const pages=Math.max(1,Math.ceil(result.total/PRODUCT_SEARCH_PAGE_SIZE));
  if(!result.rows.length)return ctx.reply('Không còn kết quả ở trang này.',adminFlowBack());
  const heading=mode==='spec'?'🧩 CHỌN SẢN PHẨM QUẢN LÝ THÔNG SỐ':'🔎 KẾT QUẢ TÌM KIẾM';
  return ctx.reply(heading+'\nTừ khóa: '+query+'\nTìm thấy: '+result.total+' sản phẩm · Trang '+result.page+'/'+pages,productButtons(result.rows,result.page,result.total,mode));
