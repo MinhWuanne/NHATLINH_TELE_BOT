@@ -1,7 +1,7 @@
--- MySQL 8.0+ | NhatLinh product catalogue and inventory
+-- MySQL 8.0+ / MariaDB 10.11+ | NhatLinh product catalogue and inventory
 -- Product data is imported from the workbook's master sheet; category sheets enrich specs only.
-CREATE DATABASE IF NOT EXISTS tech_device_bot CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
-USE tech_device_bot;
+CREATE DATABASE IF NOT EXISTS nhatlinh_tele_bot CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE nhatlinh_tele_bot;
 
 CREATE TABLE IF NOT EXISTS categories (
  id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, parent_id BIGINT UNSIGNED NULL,
