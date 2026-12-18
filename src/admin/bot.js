@@ -32,3 +32,18 @@ adminBot.command('stock',async ctx=>{try{const r=await getInventoryProduct(+ctx.
 async function stock(ctx,type){try{const m=ctx.message.text.match(/^\/\w+(?:@\w+)?\s+(\d+)\s+(\d+)(?:\s+([\s\S]+))?$/);if(!m)return ctx.reply('Cú pháp: /stockinit|stockin|stockout|stockadjust <id> <số lượng> [ghi chú]');const r=await changeInventory({productId:+m[1],quantity:+m[2],note:m[3],type,adminTelegramId:ctx.from.id});await ctx.reply('Đã cập nhật '+line(r.product)+'\n'+r.before+' → '+r.after+' ('+(r.delta>0?'+':'')+r.delta+')');}catch(e){return fail(ctx,e);}}
 for(const [c,t] of [['stockinit','INITIALIZE'],['stockin','IN'],['stockout','OUT'],['stockadjust','ADJUST']])adminBot.command(c,x=>stock(x,t));
 adminBot.command('stockhistory',async ctx=>{try{const r=await getInventoryHistory(+ctx.message.text.split(/\s+/)[1],15);await ctx.reply(r.map(x=>x.movement_type+' '+x.quantity_before+' → '+x.quantity_after+' · '+new Date(x.created_at).toLocaleString('vi-VN')).join('\n')||'Chưa có lịch sử.');}catch(e){return fail(ctx,e);}});
+
+adminBot.on('document',async ctx=>{
+ try{
+  const doc=ctx.message.document;
+  if(!doc.file_name?.toLowerCase().endsWith('.xlsx'))return ctx.reply('Chỉ hỗ trợ file .xlsx.');
+  if(ctx.message.caption?.trim()!=='/import')return ctx.reply('Gửi file Excel với caption /import để nhập.');
+  if(doc.file_size>10*1024*1024)return ctx.reply('File vượt giới hạn 10 MB.');
+  const {importWorkbook}=await import('../services/excel.service.js');
+  const link=await ctx.telegram.getFileLink(doc.file_id);
+  const response=await fetch(link);
+  if(!response.ok)throw Error('Không tải được file từ Telegram.');
+  const result=await importWorkbook(Buffer.from(await response.arrayBuffer()),ctx.from.id);
+  await ctx.reply('✅ Hoàn tất nhập Excel\nĐã nhập: '+result.imported+'\nBỏ qua: '+result.skipped+(result.errors.length?'\n\n'+result.errors.slice(0,10).join('\n'):''));
+ }catch(e){await ctx.reply('❌ '+(e.message||'Nhập Excel thất bại.'));}
+});
