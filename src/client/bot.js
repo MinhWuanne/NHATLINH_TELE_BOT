@@ -1,132 +1,24 @@
-import { Telegraf, Markup } from 'telegraf';
+import { Telegraf,Markup } from 'telegraf';
 import { env } from '../config/env.js';
 import { pool } from '../db/pool.js';
 import { clientHomeKeyboard } from '../shared/keyboards.js';
-import { stockLabel, productListLine } from '../shared/format.js';
-import {
-  getTopCategories, getChildCategories, getProductsByCategory,
-  searchProducts, getProductDetails
-} from '../services/catalog.service.js';
-
-export const clientBot = new Telegraf(env.clientBotToken);
-
-async function registerUser(ctx) {
-  const u = ctx.from;
-  await pool.execute(
-    `INSERT INTO bot_users (telegram_id, username, first_name, last_name, language_code)
-     VALUES (?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE username=VALUES(username), first_name=VALUES(first_name),
-       last_name=VALUES(last_name), language_code=VALUES(language_code), last_seen_at=CURRENT_TIMESTAMP`,
-    [u.id, u.username ?? null, u.first_name ?? null, u.last_name ?? null, u.language_code ?? null]
-  );
-}
-
-clientBot.start(async ctx => {
-  await registerUser(ctx);
-  await ctx.reply(
-    '👋 Chào mừng bạn đến với hệ thống tra cứu hàng hóa.\n\nTìm theo tên sản phẩm, mã hàng, model hoặc duyệt theo danh mục.',
-    clientHomeKeyboard()
-  );
-});
-
-clientBot.action('client:home', async ctx => {
-  await ctx.answerCbQuery();
-  await ctx.editMessageText('🏠 **Tra cứu hàng hóa**\nBạn muốn thực hiện thao tác nào?', {
-    parse_mode: 'Markdown', ...clientHomeKeyboard()
-  });
-});
-
-clientBot.action('client:search', async ctx => {
-  await ctx.answerCbQuery();
-  await ctx.reply('🔎 Nhập tên sản phẩm, mã hàng, model hoặc thông số cần tìm.\nVí dụ: SSD 1TB, Xeon, RAM DDR4.');
-});
-
-clientBot.action('client:categories', async ctx => {
-  await ctx.answerCbQuery();
-  const categories = await getTopCategories();
-  if (!categories.length) return ctx.reply('Danh mục chưa được khởi tạo.');
-  const buttons = categories.map(c => [Markup.button.callback(`📁 ${c.name}`, `client:cat:${c.id}:0`)]);
-  buttons.push([Markup.button.callback('⬅️ Trang chủ', 'client:home')]);
-  await ctx.reply('📂 **Chọn nhóm hàng**', { parse_mode: 'Markdown', ...Markup.inlineKeyboard(buttons) });
-});
-
-clientBot.action(/^client:cat:(\d+):(\d+)$/, async ctx => {
-  await ctx.answerCbQuery();
-  const categoryId = Number(ctx.match[1]);
-  const page = Number(ctx.match[2]);
-  const children = await getChildCategories(categoryId);
-  if (children.length) {
-    const buttons = children.map(c => [Markup.button.callback(`📁 ${c.name}`, `client:cat:${c.id}:0`)]);
-    buttons.push([Markup.button.callback('⬅️ Nhóm hàng', 'client:categories')]);
-    return ctx.reply('Chọn danh mục con:', Markup.inlineKeyboard(buttons));
-  }
-  const products = await getProductsByCategory(categoryId, env.productsPerPage, page * env.productsPerPage);
-  if (!products.length) return ctx.reply(
-    'Chưa có sản phẩm trong danh mục này.',
-    Markup.inlineKeyboard([[Markup.button.callback('⬅️ Danh mục', 'client:categories')]])
-  );
-  const body = products.map((p, i) => productListLine(p, page * env.productsPerPage + i + 1)).join('\n\n');
-  const buttons = products.map(p => [Markup.button.callback(`Xem: ${p.name.slice(0, 48)}`, `client:product:${p.id}`)]);
-  const nav = [];
-  if (page > 0) nav.push(Markup.button.callback('◀️ Trước', `client:cat:${categoryId}:${page - 1}`));
-  if (products.length === env.productsPerPage) nav.push(Markup.button.callback('Tiếp ▶️', `client:cat:${categoryId}:${page + 1}`));
-  if (nav.length) buttons.push(nav);
-  buttons.push([Markup.button.callback('⬅️ Danh mục', 'client:categories')]);
-  await ctx.reply(`📦 **Sản phẩm**\n\n${body}`, { parse_mode: 'Markdown', ...Markup.inlineKeyboard(buttons) });
-});
-
-clientBot.action(/^client:product:(\d+)$/, async ctx => {
-  await ctx.answerCbQuery();
-  const p = await getProductDetails(Number(ctx.match[1]));
-  if (!p) return ctx.reply('Không tìm thấy sản phẩm hoặc sản phẩm đã ngừng kinh doanh.');
-  const lines = [
-    `📦 **${p.name}**`,
-    p.sku ? `Mã sản phẩm: ${p.sku}` : null,
-    p.model ? `Model: ${p.model}` : null,
-    p.brand_name ? `Thương hiệu: ${p.brand_name}` : null,
-    `Danh mục: ${p.category_name}`,
-    p.warranty ? `Bảo hành: ${p.warranty}` : null,
-    p.condition_status ? `Tình trạng: ${p.condition_status}` : null,
-    p.origin ? `Xuất xứ: ${p.origin}` : null,
-    '', stockLabel(p),
-    ...(p.attributes.length ? ['', '**Thông số kỹ thuật**', ...p.attributes.map(a =>
-      `• ${a.name}: ${a.value ?? '—'}${a.unit ? ` ${a.unit}` : ''}`
-    )] : []),
-    p.short_description ? `\n${p.short_description}` : null
-  ].filter(x => x !== null);
-  await ctx.reply(lines.join('\n'), {
-    parse_mode: 'Markdown',
-    ...Markup.inlineKeyboard([[Markup.button.callback('⬅️ Trang chủ', 'client:home')]])
-  });
-});
-
-clientBot.action('client:favorites', async ctx => {
-  await ctx.answerCbQuery();
-  await ctx.reply('Chức năng sản phẩm đã lưu sẽ được bổ sung ở giai đoạn tiếp theo.');
-});
-clientBot.action('client:help', async ctx => {
-  await ctx.answerCbQuery();
-  await ctx.reply('Bạn có thể nhập trực tiếp tên, mã sản phẩm, model hoặc thông số để tra cứu.');
-});
-
-clientBot.on('text', async ctx => {
-  const query = ctx.message.text.trim();
-  if (!query || query.startsWith('/')) return;
-  const products = await searchProducts(query, env.productsPerPage);
-  await pool.execute(
-    'INSERT INTO search_logs (query_text, result_count) VALUES (?, ?)',
-    [query.slice(0, 500), products.length]
-  );
-  if (!products.length) return ctx.reply('Không tìm thấy sản phẩm phù hợp. Hãy thử mã hàng, model hoặc từ khóa ngắn hơn.');
-  const body = products.map((p, i) => productListLine(p, i + 1)).join('\n\n');
-  const buttons = products.map(p => [Markup.button.callback(
-    `Xem chi tiết: ${p.name.slice(0, 40)}`, `client:product:${p.id}`
-  )]);
-  buttons.push([
-    Markup.button.callback('🔎 Tìm từ khóa khác', 'client:search'),
-    Markup.button.callback('🏠 Trang chủ', 'client:home')
-  ]);
-  await ctx.reply(`🔍 **Kết quả tra cứu** (${products.length})\n\n${body}`, {
-    parse_mode: 'Markdown', ...Markup.inlineKeyboard(buttons)
-  });
-});
+import { stockLabel,productListLine } from '../shared/format.js';
+import { getTopCategories,getChildCategories,getProductsByCategory,searchProducts,searchProductsInCategory,getProductDetails } from '../services/catalog.service.js';
+import { contactGet } from '../services/admin.service.js';
+export const clientBot=new Telegraf(env.clientBotToken);
+const pendingCategorySearch=new Map();
+async function userId(ctx){const u=ctx.from;await pool.execute('INSERT INTO bot_users(telegram_id,username,first_name,last_name,language_code) VALUES(?,?,?,?,?) ON DUPLICATE KEY UPDATE username=VALUES(username),first_name=VALUES(first_name),last_name=VALUES(last_name),language_code=VALUES(language_code),last_seen_at=CURRENT_TIMESTAMP',[u.id,u.username??null,u.first_name??null,u.last_name??null,u.language_code??null]);const [[r]]=await pool.execute('SELECT id FROM bot_users WHERE telegram_id=?',[u.id]);return r.id;}
+async function showResults(ctx,rows,title,categoryId=null){if(!rows.length)return ctx.reply('Không tìm thấy sản phẩm phù hợp.');const buttons=rows.map(p=>[Markup.button.callback('Xem: '+p.name.slice(0,42),'client:product:'+p.id)]);if(categoryId)buttons.push([Markup.button.callback('🔎 Tìm trong danh mục','client:catsearch:'+categoryId)]);buttons.push([Markup.button.callback('⬅️ Danh mục','client:categories')]);await ctx.reply(title+'\n\n'+rows.map((p,i)=>productListLine(p,i+1)).join('\n\n'),{parse_mode:'Markdown',...Markup.inlineKeyboard(buttons)});}
+clientBot.start(async ctx=>{await userId(ctx);await ctx.reply('👋 Chào mừng bạn đến hệ thống tra cứu hàng hóa NhatLinh.',clientHomeKeyboard());});
+clientBot.action('client:home',async ctx=>{await ctx.answerCbQuery();await ctx.reply('🏠 Tra cứu hàng hóa',clientHomeKeyboard());});
+clientBot.action('client:search',async ctx=>{await ctx.answerCbQuery();await ctx.reply('Nhập tên sản phẩm, mã hàng, model hoặc thông số để tìm kiếm.');});
+clientBot.action('client:categories',async ctx=>{await ctx.answerCbQuery();const r=await getTopCategories();const b=r.map(x=>[Markup.button.callback('📁 '+x.name,'client:cat:'+x.id+':0')]);b.push([Markup.button.callback('⬅️ Trang chủ','client:home')]);await ctx.reply('📂 Chọn nhóm hàng',Markup.inlineKeyboard(b));});
+clientBot.action(/^client:cat:(\d+):(\d+)$/,async ctx=>{await ctx.answerCbQuery();const id=+ctx.match[1],page=+ctx.match[2],children=await getChildCategories(id);if(children.length){const b=children.map(x=>[Markup.button.callback('📁 '+x.name,'client:cat:'+x.id+':0')]);b.push([Markup.button.callback('🔎 Tìm trong nhóm này','client:catsearch:'+id)]);b.push([Markup.button.callback('⬅️ Nhóm hàng','client:categories')]);return ctx.reply('Chọn danh mục con',Markup.inlineKeyboard(b));}const r=await getProductsByCategory(id,env.productsPerPage,page*env.productsPerPage);if(!r.length)return ctx.reply('Danh mục chưa có sản phẩm.');const b=r.map(x=>[Markup.button.callback('Xem: '+x.name.slice(0,42),'client:product:'+x.id)]);const nav=[];if(page)nav.push(Markup.button.callback('◀️','client:cat:'+id+':'+(page-1)));if(r.length===env.productsPerPage)nav.push(Markup.button.callback('▶️','client:cat:'+id+':'+(page+1)));if(nav.length)b.push(nav);b.push([Markup.button.callback('🔎 Tìm trong danh mục','client:catsearch:'+id)]);b.push([Markup.button.callback('⬅️ Danh mục','client:categories')]);await ctx.reply('📦 Sản phẩm\n\n'+r.map((x,i)=>productListLine(x,page*env.productsPerPage+i+1)).join('\n\n'),{parse_mode:'Markdown',...Markup.inlineKeyboard(b)});});
+clientBot.action(/^client:catsearch:(\d+)$/,async ctx=>{await ctx.answerCbQuery();pendingCategorySearch.set(ctx.from.id,+ctx.match[1]);await ctx.reply('Nhập từ khóa cần tìm trong danh mục này.');});
+clientBot.action(/^client:product:(\d+)$/,async ctx=>{await ctx.answerCbQuery();const p=await getProductDetails(+ctx.match[1]);if(!p)return ctx.reply('Không tìm thấy sản phẩm.');const lines=['📦 **'+p.name+'**',p.sku?'Mã: '+p.sku:null,p.model?'Model: '+p.model:null,p.brand_name?'Thương hiệu: '+p.brand_name:null,'Danh mục: '+p.category_name,p.warranty?'Bảo hành: '+p.warranty:null,'',stockLabel(p)];if(Number(p.show_specs)!==0&&p.attributes.length)lines.push('','**Thông số kỹ thuật**',...p.attributes.map(a=>'• '+a.name+': '+(a.value??'—')+(a.unit?' '+a.unit:'')));if(p.short_description)lines.push('',p.short_description);await ctx.reply(lines.filter(x=>x!==null).join('\n'),{parse_mode:'Markdown',...Markup.inlineKeyboard([[Markup.button.callback('⭐ Theo dõi sản phẩm','client:favorite:add:'+p.id)],[Markup.button.callback('💬 Xin giá sản phẩm này','client:contact:'+p.id)],[Markup.button.callback('⬅️ Trang chủ','client:home')]])});});
+clientBot.action(/^client:contact:(\d+)$/,async ctx=>{await ctx.answerCbQuery();const p=await getProductDetails(+ctx.match[1]),c=await contactGet();if(!p)return ctx.reply('Sản phẩm không còn khả dụng.');if(!c)return ctx.reply('Chưa có thông tin người liên hệ.');await ctx.reply('💬 THÔNG TIN LIÊN HỆ XIN GIÁ\nSản phẩm: '+p.name+'\nNgười liên hệ: '+c.contact_name+'\nĐiện thoại: '+c.phone+(c.email?'\nEmail: '+c.email:'')+(c.note?'\n'+c.note:''));});
+clientBot.action(/^client:favorite:add:(\d+)$/,async ctx=>{await ctx.answerCbQuery();const uid=await userId(ctx);await pool.execute('INSERT IGNORE INTO user_favorites(bot_user_id,product_id) SELECT ?,id FROM products WHERE id=? AND is_active=1',[uid,+ctx.match[1]]);await ctx.reply('⭐ Đã thêm vào danh sách theo dõi.');});
+clientBot.action(/^client:favorite:remove:(\d+)$/,async ctx=>{await ctx.answerCbQuery();const uid=await userId(ctx);await pool.execute('DELETE FROM user_favorites WHERE bot_user_id=? AND product_id=?',[uid,+ctx.match[1]]);await ctx.reply('Đã bỏ theo dõi.');});
+clientBot.action('client:favorites',async ctx=>{await ctx.answerCbQuery();const uid=await userId(ctx);const [r]=await pool.execute('SELECT p.id,p.name,p.sku,b.name brand_name,ib.quantity_on_hand,ib.is_initialized,ib.quantity_reserved FROM user_favorites f JOIN products p ON p.id=f.product_id LEFT JOIN brands b ON b.id=p.brand_id LEFT JOIN inventory_balances ib ON ib.product_id=p.id AND ib.warehouse_id=(SELECT id FROM warehouses WHERE code=? LIMIT 1) WHERE f.bot_user_id=? AND p.is_active=1 ORDER BY f.created_at DESC LIMIT 50',[env.defaultWarehouseCode,uid]);if(!r.length)return ctx.reply('Danh sách theo dõi đang trống.');const b=r.map(p=>[Markup.button.callback(p.name.slice(0,35),'client:product:'+p.id),Markup.button.callback('Bỏ ⭐','client:favorite:remove:'+p.id)]);await ctx.reply('⭐ SẢN PHẨM ĐANG THEO DÕI\n\n'+r.map((p,i)=>productListLine(p,i+1)).join('\n\n'),{parse_mode:'Markdown',...Markup.inlineKeyboard(b)});});
+clientBot.action('client:help',async ctx=>{await ctx.answerCbQuery();await ctx.reply('Duyệt danh mục hoặc tìm kiếm; mở chi tiết để xem thông số, xin thông tin liên hệ và theo dõi sản phẩm.');});
+clientBot.on('text',async ctx=>{const q=ctx.message.text.trim();if(!q||q.startsWith('/'))return;const cat=pendingCategorySearch.get(ctx.from.id);pendingCategorySearch.delete(ctx.from.id);const r=cat?await searchProductsInCategory(cat,q,env.productsPerPage):await searchProducts(q,env.productsPerPage);const uid=await userId(ctx);await pool.execute('INSERT INTO search_logs(bot_user_id,query_text,result_count) VALUES(?,?,?)',[uid,q.slice(0,500),r.length]);await showResults(ctx,r,cat?'🔎 Kết quả trong danh mục':'🔍 Kết quả tìm kiếm',cat||null);});
