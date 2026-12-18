@@ -37,9 +37,9 @@ export const adminSectionKeyboard = (section) => {
     ],
     categories: [
       ['📋 Danh sách danh mục', 'admin:categories:list'],
-      ['➕ Thêm danh mục', 'admin:hint:category-add'],
-      ['✏️ Đổi tên danh mục', 'admin:hint:category-edit'],
-      ['🙈 Ẩn / khôi phục danh mục', 'admin:hint:category-hide']
+      ['➕ Thêm danh mục', 'admin:category:add'],
+      ['✏️ Đổi tên danh mục', 'admin:category:edit'],
+      ['🙈 Ẩn / khôi phục danh mục', 'admin:category:visibility']
     ],
     inventory: [
       ['📋 Danh sách tồn kho', 'admin:hint:inventory-list'],
