@@ -49,7 +49,7 @@ async function showSearchResults(ctx, result, query, categoryId, page = 0) {
   if (!result.total) {
     const back = categoryId
       ? [[Markup.button.callback('⬅️ QUAY LẠI DANH MỤC', 'client:cat:' + categoryId + ':0')], homeButton()]
-      : [homeButton()];
+      : [[Markup.button.callback('📂 QUAY LẠI NHÓM HÀNG', 'client:categories')], homeButton()];
     return ctx.reply(
       '🔎 KHÔNG TÌM THẤY SẢN PHẨM PHÙ HỢP\nTừ khóa: ' + query +
       '\nBạn có thể thử từ khóa khác hoặc quay lại danh mục.',
