@@ -13,6 +13,14 @@ adminBot.catch((error, ctx) => {
 });
 adminBot.use(requireAdmin);
 const fail=(ctx,e)=>ctx.reply('❌ '+(e.message||'Có lỗi xảy ra.'));
+// Keep callback-driven navigation inside one Telegram message whenever possible.
+async function renderScreen(ctx,text,keyboard){
+ if(ctx.callbackQuery?.message){
+  try{return await ctx.editMessageText(text,keyboard);}
+  catch(e){if(String(e.description||e.message).includes('message is not modified'))return;}
+ }
+ return ctx.reply(text,keyboard);
+}
 const split=s=>s.split('|').map(x=>x.trim());
 const line=p=>'#'+p.id+' · '+p.name+(p.sku?' · SKU '+p.sku:'');
 function status(p){return !p||!Number(p.is_initialized)?'⚪ Chưa cập nhật tồn kho':Number(p.quantity_on_hand)>0?'🟢 Còn hàng':'🔴 Hết hàng';}
@@ -228,17 +236,17 @@ const inventoryProductButtons = rows => Markup.inlineKeyboard([
  [Markup.button.callback('⬅️ Tồn kho','admin:inventory')]
 ]);
 async function showInventoryProduct(ctx,id){
- const p=await getInventoryProduct(id);if(!p)return ctx.reply('Không tìm thấy sản phẩm đang hoạt động.');
+ const p=await getInventoryProduct(id);if(!p)return renderScreen(ctx,'Không tìm thấy sản phẩm đang hoạt động.',adminFlowBack());
  const qty=p.is_initialized?String(p.quantity_on_hand):'Chưa khởi tạo';
  const reserved=p.is_initialized?String(p.quantity_reserved):'—';
- await ctx.reply('🏬 '+line(p)+'\nTồn thực tế: '+qty+'\nĐang giữ chỗ: '+reserved+'\nKhả dụng: '+(p.is_initialized?p.quantity_available:'—')+'\n'+status(p),Markup.inlineKeyboard([
+ await renderScreen(ctx,'🏬 '+line(p)+'\nTồn thực tế: '+qty+'\nĐang giữ chỗ: '+reserved+'\nKhả dụng: '+(p.is_initialized?p.quantity_available:'—')+'\n'+status(p),Markup.inlineKeyboard([
  [Markup.button.callback('📥 Khởi tạo tồn','admin:inventory:do:INITIALIZE:'+id),Markup.button.callback('➕ Nhập thêm','admin:inventory:do:IN:'+id)],
  [Markup.button.callback('📤 Xuất kho','admin:inventory:do:OUT:'+id),Markup.button.callback('⚖️ Điều chỉnh','admin:inventory:do:ADJUST:'+id)],
  [Markup.button.callback('🕘 Lịch sử','admin:inventory:history:'+id)],
  [Markup.button.callback('⬅️ Tồn kho','admin:inventory')]
  ]));
 }
-async function sendInventoryPage(ctx,page){const r=await listInventory(page,10);const rows=[...r.rows.map(p=>[Markup.button.callback('#'+p.id+' · '+p.name.slice(0,42),'admin:inventory:product:'+p.id)])];const pages=Math.max(1,Math.ceil(r.total/r.pageSize));const nav=[];if(r.page>1)nav.push(Markup.button.callback('⬅️ Trước','admin:inventory:page:'+(r.page-1)));nav.push(Markup.button.callback(r.page+'/'+pages,'admin:inventory:list'));if(r.page<pages)nav.push(Markup.button.callback('Tiếp ➡️','admin:inventory:page:'+(r.page+1)));if(nav.length)rows.push(nav);rows.push([Markup.button.callback('⬅️ Menu tồn kho','admin:inventory')]);await ctx.reply('🏬 TỒN KHO · Trang '+r.page+'/'+pages+' · '+r.total+' sản phẩm\n'+r.rows.map(p=>'#'+p.id+' '+p.name+' · '+(p.is_initialized?p.quantity_on_hand+' cái':'Chưa khởi tạo')).join('\n'),Markup.inlineKeyboard(rows));}
+async function sendInventoryPage(ctx,page){const r=await listInventory(page,10);const rows=[...r.rows.map(p=>[Markup.button.callback('#'+p.id+' · '+p.name.slice(0,42),'admin:inventory:product:'+p.id)])];const pages=Math.max(1,Math.ceil(r.total/r.pageSize));const nav=[];if(r.page>1)nav.push(Markup.button.callback('⬅️ Trước','admin:inventory:page:'+(r.page-1)));nav.push(Markup.button.callback(r.page+'/'+pages,'admin:inventory:list'));if(r.page<pages)nav.push(Markup.button.callback('Tiếp ➡️','admin:inventory:page:'+(r.page+1)));if(nav.length)rows.push(nav);rows.push([Markup.button.callback('⬅️ Menu tồn kho','admin:inventory')]);await renderScreen(ctx,'🏬 TỒN KHO · Trang '+r.page+'/'+pages+' · '+r.total+' sản phẩm\n'+r.rows.map(p=>'#'+p.id+' '+p.name+' · '+(p.is_initialized?p.quantity_on_hand+' cái':'Chưa khởi tạo')).join('\n'),Markup.inlineKeyboard(rows));}
 adminBot.action('admin:inventory:list',async ctx=>{await ctx.answerCbQuery();try{await sendInventoryPage(ctx,1);}catch(e){await fail(ctx,e);}});
 adminBot.action(/^admin:inventory:page:(\d+)$/,async ctx=>{await ctx.answerCbQuery();try{await sendInventoryPage(ctx,Number(ctx.match[1]));}catch(e){await fail(ctx,e);}});
 adminBot.action('admin:inventory:search',async ctx=>{await ctx.answerCbQuery();setFlow(ctx.from.id,{step:'inventory-search'});await ctx.reply('Nhập tên, SKU, model hoặc ID sản phẩm:',adminFlowBack());});
@@ -246,7 +254,7 @@ adminBot.action('admin:inventory:in',async ctx=>{await ctx.answerCbQuery();setFl
 adminBot.action('admin:inventory:out',async ctx=>{await ctx.answerCbQuery();setFlow(ctx.from.id,{step:'inventory-search-for-action',types:['OUT','ADJUST']});await ctx.reply('Nhập tên, SKU, model hoặc ID sản phẩm:',adminFlowBack());});
 adminBot.action(/^admin:inventory:product:(\d+)$/,async ctx=>{await ctx.answerCbQuery();try{await showInventoryProduct(ctx,Number(ctx.match[1]));}catch(e){await fail(ctx,e);}});
 adminBot.action(/^admin:inventory:do:(INITIALIZE|IN|OUT|ADJUST):(\d+)$/,async ctx=>{await ctx.answerCbQuery();const type=ctx.match[1],id=Number(ctx.match[2]);setFlow(ctx.from.id,{step:'inventory-quantity',type,productId:id});await ctx.reply((({INITIALIZE:'Nhập số tồn ban đầu',IN:'Nhập số lượng nhập thêm',OUT:'Nhập số lượng xuất kho',ADJUST:'Nhập số tồn thực tế mới'})[type])+':',adminFlowBack());});
-adminBot.action(/^admin:inventory:history:(\d+)$/,async ctx=>{await ctx.answerCbQuery();try{const rows=await getInventoryHistory(Number(ctx.match[1]),15);await ctx.reply('🕘 LỊCH SỬ TỒN KHO\n'+(rows.map(x=>x.movement_type+' · '+(x.quantity_before??'—')+' → '+x.quantity_after+' · '+new Date(x.created_at).toLocaleString('vi-VN')+(x.note?' · '+x.note:'')).join('\n')||'Chưa có lịch sử.'));}catch(e){await fail(ctx,e);}});
+adminBot.action(/^admin:inventory:history:(\d+)$/,async ctx=>{await ctx.answerCbQuery();try{const rows=await getInventoryHistory(Number(ctx.match[1]),15);await renderScreen(ctx,'🕘 LỊCH SỬ TỒN KHO\n'+(rows.map(x=>x.movement_type+' · '+(x.quantity_before??'—')+' → '+x.quantity_after+' · '+new Date(x.created_at).toLocaleString('vi-VN')+(x.note?' · '+x.note:'')).join('\n')||'Chưa có lịch sử.'),Markup.inlineKeyboard([[Markup.button.callback('⬅️ Quay lại sản phẩm','admin:inventory:product:'+Number(ctx.match[1]))],[Markup.button.callback('⬅️ Menu tồn kho','admin:inventory')]]));}catch(e){await fail(ctx,e);}});
 adminBot.action('admin:contact:edit',async ctx=>{await ctx.answerCbQuery();setFlow(ctx.from.id,{step:'contact-name',data:{}});await ctx.reply('Nhập tên người liên hệ:',adminFlowBack());});
 adminBot.action('admin:import:start',async ctx=>{await ctx.answerCbQuery();setFlow(ctx.from.id,{step:'await-import-file'});await ctx.reply('📥 Gửi tệp .xlsx ngay trong cuộc trò chuyện này. Bot sẽ kiểm tra và nhập worksheet đầu tiên. Ô stock trống vẫn được giữ là chưa cập nhật tồn kho.',adminFlowBack());});
 
@@ -305,7 +313,7 @@ async function sendCategoryPage(ctx,page=1,edit=false){
 }
 adminBot.action('admin:categories:list', async ctx => {
  await ctx.answerCbQuery();
- try { await sendCategoryPage(ctx,1); } catch(e) { await fail(ctx,e); }
+ try { await sendCategoryPage(ctx,1,true); } catch(e) { await fail(ctx,e); }
 });
 adminBot.action(/^admin:categories:page:(\d+)$/,async ctx=>{
  await ctx.answerCbQuery();
@@ -334,7 +342,7 @@ async function sendAuditPage(ctx,page=1,edit=false){
 }
 adminBot.action('admin:audit:view',async ctx=>{
  await ctx.answerCbQuery();
- try { await sendAuditPage(ctx,1); } catch(e) { await fail(ctx,e); }
+ try { await sendAuditPage(ctx,1,true); } catch(e) { await fail(ctx,e); }
 });
 adminBot.action(/^admin:audit:page:(\d+)$/,async ctx=>{
  await ctx.answerCbQuery();
