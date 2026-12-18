@@ -6,7 +6,7 @@
   "description": "Telegram product catalogue and inventory lookup bots",
   "scripts": {
     "start": "node src/index.js",
-    "check": "node --check src/index.js && node --check src/client/bot.js && node --check src/admin/bot.js && node --check src/services/admin.service.js && node --check src/services/catalog.service.js && node --check src/services/inventory.service.js && node --check src/services/excel.service.js && node --check src/scripts/import-catalog.js",
+    "check": "node --check src/index.js && node --check src/config/env.js && node --check src/shared/normalize.js && node --check src/client/bot.js && node --check src/admin/bot.js && node --check src/services/admin.service.js && node --check src/services/catalog.service.js && node --check src/services/inventory.service.js && node --check src/services/excel.service.js && node --check src/scripts/import-catalog.js",
     "import:catalog": "node src/scripts/import-catalog.js",
     "import:catalog:check": "node src/scripts/import-catalog.js --dry-run"
   },
