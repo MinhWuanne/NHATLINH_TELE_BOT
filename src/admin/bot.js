@@ -4,7 +4,14 @@ import { requireAdmin } from '../shared/access.js';
 import { adminHomeKeyboard, adminSectionKeyboard } from '../shared/keyboards.js';
 import { changeInventory,findInventoryProducts,getInventoryHistory,getInventoryProduct,listInventory } from '../services/inventory.service.js';
 import { categories,categoryAdd,categoryEdit,categoryDelete,categoryRestore,products,searchProductsPage,productAdd,productEdit,productVisibility,specsVisibility,specSet,contactGet,contactSet,auditList } from '../services/admin.service.js';
-export const adminBot=new Telegraf(env.adminBotToken);adminBot.use(requireAdmin);
+export const adminBot=new Telegraf(env.adminBotToken);
+adminBot.catch((error, ctx) => {
+  console.error('Admin bot update failed:', error);
+  return ctx.reply('❌ Đã xảy ra lỗi khi xử lý thao tác. Vui lòng thử lại.').catch(replyError => {
+    console.error('Admin bot error reply failed:', replyError);
+  });
+});
+adminBot.use(requireAdmin);
 const fail=(ctx,e)=>ctx.reply('❌ '+(e.message||'Có lỗi xảy ra.'));
 const split=s=>s.split('|').map(x=>x.trim());
 const line=p=>'#'+p.id+' · '+p.name+(p.sku?' · SKU '+p.sku:'');
