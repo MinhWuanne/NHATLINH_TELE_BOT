@@ -288,7 +288,7 @@ async function showFavorites(ctx, page = 0, edit = false) {
   );
   const total = Number(count.total || 0);
   const pages = Math.max(1, Math.ceil(total / env.productsPerPage));
-  if (page < 0 || page >= pages) return;
+  page = Math.max(0, Math.min(page, pages - 1));
   const [rows] = await pool.execute(
     `SELECT p.id, p.name, p.sku, b.name AS brand_name, ib.quantity_on_hand,
        ib.is_initialized, ib.quantity_reserved
