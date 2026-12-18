@@ -397,6 +397,6 @@ adminBot.on('document',async ctx=>{
   const response=await fetch(link);
   if(!response.ok)throw Error('Không tải được file từ Telegram.');
   const result=await importWorkbook(Buffer.from(await response.arrayBuffer()),ctx.from.id);
-  await ctx.reply('✅ Hoàn tất nhập Excel\nĐã nhập: '+result.imported+'\nBỏ qua: '+result.skipped+(result.errors.length?'\n\n'+result.errors.slice(0,10).join('\n'):''));
+  await ctx.reply('✅ Hoàn tất nhập Excel\nĐã nhập: '+result.imported+'\nBỏ qua: '+result.skipped+(result.errorCount?'\nSố lỗi: '+result.errorCount:'')+(result.errors.length?'\n\nChi tiết (tối đa 30 dòng):\n'+result.errors.join('\n'):'')+(result.errorsTruncated?'\n... còn '+result.errorsTruncated+' lỗi khác không hiển thị.':''));
  }catch(e){await ctx.reply('❌ '+(e.message||'Nhập Excel thất bại.'));}
 });
