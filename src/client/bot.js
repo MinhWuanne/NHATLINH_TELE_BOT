@@ -12,6 +12,25 @@ import { contactGet } from '../services/admin.service.js';
 export const clientBot = new Telegraf(env.clientBotToken);
 const pendingCategorySearch = new Map();
 const searchSessions = new Map();
+const SESSION_TTL_MS = 15 * 60 * 1000;
+const MAX_SESSIONS = 500;
+
+function pruneSessions(map, now = Date.now()) {
+  for (const [id, session] of map) {
+    if (now - session.createdAt > SESSION_TTL_MS) map.delete(id);
+  }
+  while (map.size > MAX_SESSIONS) map.delete(map.keys().next().value);
+}
+
+function getSearchSession(id) {
+  pruneSessions(searchSessions);
+  const session = searchSessions.get(id);
+  if (!session || Date.now() - session.createdAt > SESSION_TTL_MS) {
+    searchSessions.delete(id);
+    return null;
+  }
+  return session;
+}
 
 async function userId(ctx) {
   const user = ctx.from;
@@ -80,7 +99,7 @@ async function showSearchResults(ctx, result, query, categoryId, page = 0, edit 
   return ctx.reply(message, keyboard);
 }
 
-clientBot.command('help', async ctx => ctx.reply('🔎 NHATLINH PRODUCT CATALOG\\n\\n/start — Mở giao diện chính\\n/help — Xem hướng dẫn\\n\\nBạn có thể tìm kiếm sản phẩm, duyệt danh mục, xem chi tiết và theo dõi sản phẩm.'));
+clientBot.command('help', async ctx => ctx.reply('🔎 NHATLINH PRODUCT CATALOG\n\n/start — Mở giao diện chính\n/help — Xem hướng dẫn\n\nBạn có thể tìm kiếm sản phẩm, duyệt danh mục, xem chi tiết và theo dõi sản phẩm.'));
 
 clientBot.start(async ctx => {
   await userId(ctx);
@@ -166,26 +185,24 @@ clientBot.action(/^client:cat:(\d+):(\d+)$/, async ctx => {
 
 clientBot.action(/^client:catsearch:(\d+)$/, async ctx => {
   await ctx.answerCbQuery();
-  pendingCategorySearch.set(ctx.from.id, Number(ctx.match[1]));
+  pruneSessions(pendingCategorySearch);
+  pendingCategorySearch.set(ctx.from.id, { categoryId: Number(ctx.match[1]), createdAt: Date.now() });
   await ctx.reply('Nhập từ khóa cần tìm trong danh mục này.');
 });
 
 clientBot.action(/^client:searchpage:(\d+)$/, async ctx => {
   await ctx.answerCbQuery();
-  const session = searchSessions.get(ctx.from.id);
+  const session = getSearchSession(ctx.from.id);
   if (!session) return ctx.reply('Phiên tìm kiếm đã hết. Vui lòng tìm kiếm lại.');
   const page = Number(ctx.match[1]);
-  const pages = Math.max(1, Math.ceil(session.total / env.productsPerPage));
+  const result = session.categoryId
+    ? await searchProductsInCategory(session.categoryId, session.query, env.productsPerPage, page * env.productsPerPage)
+    : await searchProducts(session.query, env.productsPerPage, page * env.productsPerPage);
+  const pages = Math.max(1, Math.ceil(result.total / env.productsPerPage));
   if (page < 0 || page >= pages) return;
-  const start = page * env.productsPerPage;
-  await showSearchResults(
-    ctx,
-    { rows: session.rows.slice(start, start + env.productsPerPage), total: session.total },
-    session.query,
-    session.categoryId,
-    page,
-    true
-  );
+  session.total = result.total;
+  session.createdAt = Date.now();
+  await showSearchResults(ctx, result, session.query, session.categoryId, page, true);
 });
 
 clientBot.action(/^client:product:(\d+)$/, async ctx => {
@@ -293,12 +310,13 @@ clientBot.action('client:help', async ctx => {
 clientBot.on('text', async ctx => {
   const query = ctx.message.text.trim();
   if (!query || query.startsWith('/')) return;
-  const categoryId = pendingCategorySearch.get(ctx.from.id) ?? null;
+  const pending = pendingCategorySearch.get(ctx.from.id);
+  const categoryId = pending && Date.now() - pending.createdAt <= SESSION_TTL_MS ? pending.categoryId : null;
   pendingCategorySearch.delete(ctx.from.id);
 
   const result = categoryId
-    ? await searchProductsInCategory(categoryId, query, 10000, 0)
-    : await searchProducts(query, 10000, 0);
+    ? await searchProductsInCategory(categoryId, query, env.productsPerPage, 0)
+    : await searchProducts(query, env.productsPerPage, 0);
 
   const uid = await userId(ctx);
   await pool.execute(
@@ -306,15 +324,12 @@ clientBot.on('text', async ctx => {
     [uid, query.slice(0, 500), result.total]
   );
 
+  pruneSessions(searchSessions);
   searchSessions.set(ctx.from.id, {
     query,
     categoryId,
-    rows: result.rows,
-    total: result.total
+    total: result.total,
+    createdAt: Date.now()
   });
-  const firstPage = {
-    rows: result.rows.slice(0, env.productsPerPage),
-    total: result.total
-  };
-  await showSearchResults(ctx, firstPage, query, categoryId, 0);
+  await showSearchResults(ctx, result, query, categoryId, 0);
 });
