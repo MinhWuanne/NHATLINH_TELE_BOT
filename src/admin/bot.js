@@ -1,4 +1,4 @@
-import { Telegraf } from 'telegraf';
+import { Telegraf, Markup } from 'telegraf';
 import { env } from '../config/env.js';
 import { requireAdmin } from '../shared/access.js';
 import { adminHomeKeyboard, adminSectionKeyboard } from '../shared/keyboards.js';
@@ -29,6 +29,122 @@ adminBot.action(/^admin:(products|categories|inventory|import|contact|audit)$/, 
   const [title, description] = sectionInfo[key];
   try { await ctx.editMessageText(title+'\n'+description+'\n\nChọn thao tác:', adminSectionKeyboard(key)); }
   catch { await ctx.reply(title+'\n'+description+'\n\nChọn thao tác:', adminSectionKeyboard(key)); }
+});
+const categoryFlows = new Map();
+const categoryMenu = (rows, includeHidden = false) => {
+  const visible = rows.filter(x => includeHidden || Number(x.is_active));
+  const buttons = visible.map(x => [Markup.button.callback(
+    (Number(x.is_active) ? '📂 ' : '🙈 ') + '#'+x.id+' '+x.name,
+    'admin:category:pick:'+x.id
+  )]);
+  buttons.push([Markup.button.callback('⬅️ Quay lại Danh mục', 'admin:categories')]);
+  return Markup.inlineKeyboard(buttons);
+};
+const categoryFlowBack = () => Markup.inlineKeyboard([[Markup.button.callback('❌ Hủy thao tác', 'admin:category:cancel')]]);
+adminBot.action('admin:category:add', async ctx => {
+  await ctx.answerCbQuery();
+  categoryFlows.set(ctx.from.id,{step:'add-mode'});
+  await ctx.reply('➕ THÊM DANH MỤC\\nBạn muốn tạo danh mục gốc hay danh mục con?',Markup.inlineKeyboard([
+    [Markup.button.callback('📁 Danh mục gốc','admin:category:add-root')],
+    [Markup.button.callback('↳ Danh mục con','admin:category:add-child')],
+    [Markup.button.callback('❌ Hủy','admin:category:cancel')]
+  ]));
+});
+adminBot.action('admin:category:add-root', async ctx => {
+  await ctx.answerCbQuery();
+  categoryFlows.set(ctx.from.id,{step:'add-name',parentId:null});
+  await ctx.reply('Nhập tên danh mục gốc:',categoryFlowBack());
+});
+adminBot.action('admin:category:add-child', async ctx => {
+  await ctx.answerCbQuery();
+  try {
+    const rows=await categories();
+    const active=rows.filter(x=>Number(x.is_active));
+    if(!active.length) return ctx.reply('Chưa có danh mục cha đang hoạt động.',categoryFlowBack());
+    categoryFlows.set(ctx.from.id,{step:'add-parent'});
+    await ctx.reply('Chọn danh mục cha:',categoryMenu(active));
+  } catch(e) { await fail(ctx,e); }
+});
+adminBot.action(/^admin:category:parent:(\\d+)$/, async ctx => {
+  await ctx.answerCbQuery();
+  categoryFlows.set(ctx.from.id,{step:'add-name',parentId:Number(ctx.match[1])});
+  await ctx.reply('Nhập tên danh mục con:',categoryFlowBack());
+});
+adminBot.action('admin:category:edit', async ctx => {
+  await ctx.answerCbQuery();
+  try {
+    const rows=await categories();
+    if(!rows.some(x=>Number(x.is_active))) return ctx.reply('Không có danh mục đang hoạt động.');
+    categoryFlows.set(ctx.from.id,{step:'edit-pick'});
+    await ctx.reply('Chọn danh mục muốn đổi tên:',categoryMenu(rows));
+  } catch(e) { await fail(ctx,e); }
+});
+adminBot.action('admin:category:visibility', async ctx => {
+  await ctx.answerCbQuery();
+  try {
+    const rows=await categories();
+    categoryFlows.set(ctx.from.id,{step:'visibility-pick'});
+    await ctx.reply('Chọn danh mục cần ẩn hoặc khôi phục:',categoryMenu(rows,true));
+  } catch(e) { await fail(ctx,e); }
+});
+adminBot.action(/^admin:category:pick:(\\d+)$/, async ctx => {
+  await ctx.answerCbQuery();
+  const id=Number(ctx.match[1]);
+  const flow=categoryFlows.get(ctx.from.id);
+  if(!flow) return ctx.reply('Phiên thao tác đã hết. Hãy mở lại chức năng từ menu.');
+  if(flow.step==='add-parent') {
+    categoryFlows.set(ctx.from.id,{step:'add-name',parentId:id});
+    return ctx.reply('Nhập tên danh mục con:',categoryFlowBack());
+  }
+  if(flow.step==='edit-pick') {
+    categoryFlows.set(ctx.from.id,{step:'edit-name',categoryId:id});
+    return ctx.reply('Nhập tên mới cho danh mục #'+id+':',categoryFlowBack());
+  }
+  if(flow.step==='visibility-pick') {
+    const row=(await categories()).find(x=>Number(x.id)===id);
+    if(!row) return ctx.reply('Không tìm thấy danh mục.');
+    categoryFlows.set(ctx.from.id,{step:'visibility-confirm',categoryId:id,active:Number(row.is_active)});
+    const action=Number(row.is_active)?'ẩn':'khôi phục';
+    return ctx.reply('Bạn xác nhận '+action+' danh mục #'+id+' '+row.name+'?',Markup.inlineKeyboard([
+      [Markup.button.callback('✅ Xác nhận','admin:category:visibility-confirm')],
+      [Markup.button.callback('❌ Hủy','admin:category:cancel')]
+    ]));
+  }
+});
+adminBot.action('admin:category:visibility-confirm', async ctx => {
+  await ctx.answerCbQuery();
+  const flow=categoryFlows.get(ctx.from.id);
+  if(!flow||flow.step!=='visibility-confirm') return ctx.reply('Phiên thao tác đã hết. Hãy thực hiện lại.');
+  try {
+    if(flow.active) await categoryDelete(flow.categoryId,ctx.from.id);
+    else await categoryRestore(flow.categoryId,ctx.from.id);
+    categoryFlows.delete(ctx.from.id);
+    await ctx.reply('✅ Đã '+(flow.active?'ẩn':'khôi phục')+' danh mục #'+flow.categoryId+'.',adminSectionKeyboard('categories'));
+  } catch(e) { await fail(ctx,e); }
+});
+adminBot.action('admin:category:cancel', async ctx => {
+  await ctx.answerCbQuery('Đã hủy');
+  categoryFlows.delete(ctx.from.id);
+  await ctx.reply('Đã hủy thao tác danh mục.',adminSectionKeyboard('categories'));
+});
+adminBot.on('text', async (ctx,next) => {
+  const flow=categoryFlows.get(ctx.from.id);
+  if(!flow) return next();
+  const value=ctx.message.text.trim();
+  if(!value) return ctx.reply('Nội dung không được để trống. Hãy nhập lại.',categoryFlowBack());
+  try {
+    if(flow.step==='add-name') {
+      const id=await categoryAdd(value,flow.parentId,ctx.from.id);
+      categoryFlows.delete(ctx.from.id);
+      return ctx.reply('✅ Đã tạo danh mục #'+id+'.',adminSectionKeyboard('categories'));
+    }
+    if(flow.step==='edit-name') {
+      await categoryEdit(flow.categoryId,value,ctx.from.id);
+      categoryFlows.delete(ctx.from.id);
+      return ctx.reply('✅ Đã đổi tên danh mục #'+flow.categoryId+'.',adminSectionKeyboard('categories'));
+    }
+    return next();
+  } catch(e) { return ctx.reply('❌ '+(e.message||'Không thể thực hiện.')+'\\nBạn có thể nhập lại hoặc hủy thao tác.',categoryFlowBack()); }
 });
 adminBot.action('admin:categories:list', async ctx => {
   await ctx.answerCbQuery();
