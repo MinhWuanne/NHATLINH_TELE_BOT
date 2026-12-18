@@ -18,4 +18,14 @@ export async function specsVisibility(id,visible,admin){return tx(async c=>{cons
 export async function specSet(id,name,value,unit,admin){return tx(async c=>{const [[p]]=await c.execute('SELECT id FROM products WHERE id=?',[id]);if(!p)throw Error('Không tìm thấy sản phẩm.');const code=name.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,'_').slice(0,100);const [a]=await c.execute("INSERT INTO attributes(code,name,data_type,unit,is_filterable) VALUES(?,?,'TEXT',?,0) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id),name=VALUES(name),unit=VALUES(unit)",[code,name,unit||null]);let aid=a.insertId;if(!aid){const [[z]]=await c.execute('SELECT id FROM attributes WHERE code=?',[code]);aid=z.id;}const [[o]]=await c.execute('SELECT value_text FROM product_attribute_values WHERE product_id=? AND attribute_id=?',[id,aid]);await c.execute('INSERT INTO product_attribute_values(product_id,attribute_id,value_text) VALUES(?,?,?) ON DUPLICATE KEY UPDATE value_text=VALUES(value_text)',[id,aid,value]);await log(c,admin,'SPEC_UPDATE','product',id,{[name]:o?.value_text??null},{[name]:value});});}
 export async function contactGet(){const [[r]]=await pool.execute('SELECT * FROM contact_settings WHERE id=1');return r||null;}
 export async function contactSet(name,phone,email,note,admin){return tx(async c=>{const [[o]]=await c.execute('SELECT * FROM contact_settings WHERE id=1');await c.execute('INSERT INTO contact_settings(id,contact_name,phone,email,note) VALUES(1,?,?,?,?) ON DUPLICATE KEY UPDATE contact_name=VALUES(contact_name),phone=VALUES(phone),email=VALUES(email),note=VALUES(note)',[name,phone,email||null,note||null]);const [[n]]=await c.execute('SELECT * FROM contact_settings WHERE id=1');await log(c,admin,'CONTACT_UPDATE','contact',1,o,n);return n;});}
+export async function auditPage(page=1,pageSize=10){
+ const size=Math.min(50,Math.max(1,Number(pageSize)||10));
+ const current=Math.max(1,Number(page)||1);
+ const [[count]]=await pool.execute('SELECT COUNT(*) total FROM admin_audit_logs');
+ const total=Number(count.total);
+ const pages=Math.max(1,Math.ceil(total/size));
+ const safePage=Math.min(current,pages);
+ const [rows]=await pool.execute('SELECT id,admin_telegram_id,action,entity_type,entity_id,created_at FROM admin_audit_logs ORDER BY id DESC LIMIT ? OFFSET ?',[size,(safePage-1)*size]);
+ return {rows,total,page:safePage,pageSize:size,pages};
+}
 export async function auditList(limit=15){const [r]=await pool.execute('SELECT id,admin_telegram_id,action,entity_type,entity_id,created_at FROM admin_audit_logs ORDER BY id DESC LIMIT ?',[Math.min(50,Math.max(1,Number(limit)||15))]);return r;}
