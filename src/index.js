@@ -5,6 +5,16 @@ import { adminBot } from './admin/bot.js';
 async function main() {
   await checkDatabase();
   console.log('MySQL connection: OK');
+  await Promise.all([
+    clientBot.telegram.setMyCommands([
+      { command: 'start', description: 'Mở giao diện tra cứu sản phẩm' },
+      { command: 'help', description: 'Hướng dẫn sử dụng bot' }
+    ]),
+    adminBot.telegram.setMyCommands([
+      { command: 'start', description: 'Mở bảng điều khiển quản trị' },
+      { command: 'help', description: 'Hướng dẫn sử dụng Admin Bot' }
+    ])
+  ]);
   await Promise.all([clientBot.launch(), adminBot.launch()]);
   console.log('Client and Admin bots are running.');
 }
