@@ -14,8 +14,11 @@
 
 ## Admin Bot
 Tất cả lệnh chỉ dành cho Telegram ID trong ADMIN_TELEGRAM_IDS.
-- /cats: xem danh mục.
-- /catadd <tên> [parent_id], /catedit <id> <tên mới>, /catdelete <id>.
+- /cats: xem danh mục theo cấu trúc cây cha–con, kèm số sản phẩm và trạng thái.
+- /catadd <tên>: thêm danh mục gốc; /catadd <tên>|<parent_id>: thêm danh mục con.
+- /catedit <id> <tên mới>: đổi tên danh mục.
+- /catdelete <id>: ẩn danh mục (không xóa dữ liệu); chỉ thực hiện khi danh mục không còn danh mục con hoặc sản phẩm, kể cả mục đã ẩn.
+- /catrestore <id>: khôi phục danh mục đã ẩn; cần khôi phục danh mục cha trước nếu có.
 - /products <từ khóa>, /productadd <category_id>|<tên>|<SKU>|<model>|<thương hiệu>.
 - /productedit <id> <name|sku|model|description|category> <giá trị>.
 - /productdelete <id> để ẩn; /productrestore <id> để hiện.
@@ -28,6 +31,6 @@ Tất cả lệnh chỉ dành cho Telegram ID trong ADMIN_TELEGRAM_IDS.
 
 ## Quy tắc
 - SKU có thể trùng; dùng product_id để sửa sản phẩm.
-- Danh mục chỉ xóa được khi không còn sản phẩm/danh mục con.
+- Danh mục được ẩn thay vì xóa vật lý; danh mục có sản phẩm hoặc danh mục con (kể cả đã ẩn) không thể ẩn để tránh làm mất đường dẫn dữ liệu.
 - Xóa sản phẩm là ẩn để giữ lịch sử.
 - Không nhập giá bán, giỏ hàng, đơn hàng hoặc thanh toán.
