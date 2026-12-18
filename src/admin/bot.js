@@ -144,12 +144,12 @@ const productButtons = (rows, page=1, total=rows.length, mode='product') => {
  buttons.push([Markup.button.callback('🔎 Tìm lại','admin:product:search'),Markup.button.callback('⬅️ Sản phẩm','admin:products')]);
  return Markup.inlineKeyboard(buttons);
 };
-async function sendProductSearchPage(ctx,query,page=1,mode='product'){
+async function sendProductSearchPage(ctx,query,page=1,mode='product',edit=false){
  const result=await searchProductsPage(query,page,PRODUCT_SEARCH_PAGE_SIZE);
  const pages=Math.max(1,Math.ceil(result.total/PRODUCT_SEARCH_PAGE_SIZE));
  if(!result.rows.length)return ctx.reply('Không còn kết quả ở trang này.',adminFlowBack());
  const heading=mode==='spec'?'🧩 CHỌN SẢN PHẨM QUẢN LÝ THÔNG SỐ':'🔎 KẾT QUẢ TÌM KIẾM';
- return ctx.reply(heading+'\nTừ khóa: '+query+'\nTìm thấy: '+result.total+' sản phẩm · Trang '+result.page+'/'+pages,productButtons(result.rows,result.page,result.total,mode));
+ const message=heading+'\nTừ khóa: '+query+'\nTìm thấy: '+result.total+' sản phẩm · Trang '+result.page+'/'+pages;\n const keyboard=productButtons(result.rows,result.page,result.total,mode);\n if(edit){try{return await ctx.editMessageText(message,keyboard);}catch(e){if(!String(e.description||e.message).includes('message is not modified'))throw e;return;}}\n return ctx.reply(message,keyboard);
 }
 const productDetailKeyboard = id => Markup.inlineKeyboard([
   [Markup.button.callback('✏️ Sửa tên','admin:product:field:name:'+id),Markup.button.callback('🏷 SKU','admin:product:field:sku:'+id)],
@@ -171,7 +171,7 @@ async function showProduct(ctx,id){
 adminBot.action('admin:product:search',async ctx=>{await ctx.answerCbQuery();categoryFlows.set(ctx.from.id,{step:'product-search'});await ctx.reply('🔎 Nhập tên, SKU, model hoặc ID sản phẩm cần tìm:',adminFlowBack());});
 adminBot.action('admin:product:add',async ctx=>{await ctx.answerCbQuery();const rows=await categories();categoryFlows.set(ctx.from.id,{step:'product-add-name',data:{}});categoryFlows.set(ctx.from.id,{step:'product-add-category'});await ctx.reply('➕ Chọn danh mục cho sản phẩm mới:',categoryButtons(rows));});
 adminBot.action(/^admin:product:category:(\d+)$/,async ctx=>{await ctx.answerCbQuery();const f=categoryFlows.get(ctx.from.id);if(!f)return ctx.reply('Phiên thao tác đã hết.');if(f.step==='product-add-category'){categoryFlows.set(ctx.from.id,{step:'product-add-name',data:{categoryId:Number(ctx.match[1])}});return ctx.reply('Nhập tên sản phẩm:',adminFlowBack());}if(f.step==='product-edit-category'){try{await productEdit(f.productId,'category',ctx.match[1],ctx.from.id);categoryFlows.delete(ctx.from.id);return ctx.reply('✅ Đã đổi danh mục sản phẩm #'+f.productId+'.',adminSectionKeyboard('products'));}catch(e){return fail(ctx,e);}}return ctx.reply('Phiên thao tác không còn phù hợp.');});
-adminBot.action(/^admin:product:page:(\d+):(product|spec)$/,async ctx=>{await ctx.answerCbQuery();const flow=categoryFlows.get(ctx.from.id);if(!flow?.query)return ctx.reply('Phiên tìm kiếm đã hết. Hãy tìm lại.');const page=Number(ctx.match[1]),mode=ctx.match[2];categoryFlows.set(ctx.from.id,{...flow,page,step:mode==='spec'?'spec-product-search':'product-search'});try{await sendProductSearchPage(ctx,flow.query,page,mode);}catch(e){await fail(ctx,e);}});
+adminBot.action(/^admin:product:page:(\d+):(product|spec)$/,async ctx=>{await ctx.answerCbQuery();const flow=categoryFlows.get(ctx.from.id);if(!flow?.query)return ctx.reply('Phiên tìm kiếm đã hết. Hãy tìm lại.');const page=Number(ctx.match[1]),mode=ctx.match[2];categoryFlows.set(ctx.from.id,{...flow,page,step:mode==='spec'?'spec-product-search':'product-search'});try{await sendProductSearchPage(ctx,flow.query,page,mode,true);}catch(e){await fail(ctx,e);}});
 adminBot.action(/^admin:product:open:(\d+)$/,async ctx=>{await ctx.answerCbQuery();try{await showProduct(ctx,Number(ctx.match[1]));}catch(e){await fail(ctx,e);}});
 adminBot.action(/^admin:product:field:(name|sku|model|description|category|brand):(\d+)$/,async ctx=>{
  await ctx.answerCbQuery();const field=ctx.match[1],id=Number(ctx.match[2]);
