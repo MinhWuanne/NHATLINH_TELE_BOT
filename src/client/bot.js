@@ -80,6 +80,8 @@ async function showSearchResults(ctx, result, query, categoryId, page = 0, edit 
   return ctx.reply(message, keyboard);
 }
 
+clientBot.command('help', async ctx => ctx.reply('🔎 NHATLINH PRODUCT CATALOG\\n\\n/start — Mở giao diện chính\\n/help — Xem hướng dẫn\\n\\nBạn có thể tìm kiếm sản phẩm, duyệt danh mục, xem chi tiết và theo dõi sản phẩm.'));
+
 clientBot.start(async ctx => {
   await userId(ctx);
   await ctx.reply(
