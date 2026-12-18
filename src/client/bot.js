@@ -70,13 +70,23 @@ function homeButton() {
   return [Markup.button.callback('⬅️ TRANG CHỦ', 'client:home')];
 }
 
+async function renderScreen(ctx, message, keyboard) {
+  if (ctx.callbackQuery?.message) {
+    try { return await ctx.editMessageText(message, keyboard); }
+    catch (error) {
+      if (String(error.description || error.message).includes('message is not modified')) return;
+    }
+  }
+  return ctx.reply(message, keyboard);
+}
+
 async function showSearchResults(ctx, result, query, categoryId, page = 0, edit = false) {
   const pages = Math.max(1, Math.ceil(result.total / env.productsPerPage));
   if (!result.total) {
     const back = categoryId
       ? [[Markup.button.callback('⬅️ QUAY LẠI DANH MỤC', 'client:cat:' + categoryId + ':0')], homeButton()]
       : [[Markup.button.callback('📂 QUAY LẠI NHÓM HÀNG', 'client:categories')], homeButton()];
-    return ctx.reply(
+    return renderScreen(ctx,
       '🔎 KHÔNG TÌM THẤY SẢN PHẨM PHÙ HỢP\nTừ khóa: ' + query +
       '\nBạn có thể thử từ khóa khác hoặc quay lại danh mục.',
       Markup.inlineKeyboard(back)
@@ -131,7 +141,7 @@ clientBot.action('client:noop', async ctx => ctx.answerCbQuery());
 clientBot.action('client:search', async ctx => {
   await ctx.answerCbQuery();
   pendingCategorySearch.delete(ctx.from.id);
-  await ctx.reply('Nhập tên sản phẩm, mã hàng, model hoặc thông số để tìm kiếm.');
+  await renderScreen(ctx, 'Nhập tên sản phẩm, mã hàng, model hoặc thông số để tìm kiếm.');
 });
 
 clientBot.action('client:categories', async ctx => {
@@ -141,7 +151,7 @@ clientBot.action('client:categories', async ctx => {
     Markup.button.callback('📁 ' + item.name, 'client:cat:' + item.id + ':0')
   ), 2);
   rows.push(homeButton());
-  await ctx.reply('📂 NHÓM HÀNG SẢN PHẨM', Markup.inlineKeyboard(rows));
+  await renderScreen(ctx, '📂 NHÓM HÀNG SẢN PHẨM', Markup.inlineKeyboard(rows));
 });
 
 clientBot.action(/^client:cat:(\d+):(\d+)$/, async ctx => {
@@ -168,7 +178,7 @@ clientBot.action(/^client:cat:(\d+):(\d+)$/, async ctx => {
   const pages = Math.max(1, Math.ceil(total / env.productsPerPage));
   const products = await getProductsByCategory(id, env.productsPerPage, page * env.productsPerPage);
   if (!total || !products.length) {
-    return ctx.reply('Danh mục này chưa có sản phẩm.', Markup.inlineKeyboard([
+    return renderScreen(ctx, 'Danh mục này chưa có sản phẩm.', Markup.inlineKeyboard([
       [Markup.button.callback('⬅️ QUAY LẠI DANH MỤC', 'client:categories')],
       homeButton()
     ]));
@@ -196,7 +206,7 @@ clientBot.action(/^client:catsearch:(\d+)$/, async ctx => {
   await ctx.answerCbQuery();
   pruneSessions(pendingCategorySearch);
   pendingCategorySearch.set(ctx.from.id, { categoryId: Number(ctx.match[1]), createdAt: Date.now() });
-  await ctx.reply('Nhập từ khóa cần tìm trong danh mục này.');
+  await renderScreen(ctx, 'Nhập từ khóa cần tìm trong danh mục này.');
 });
 
 clientBot.action(/^client:searchpage:(\d+)$/, async ctx => {
@@ -217,7 +227,7 @@ clientBot.action(/^client:searchpage:(\d+)$/, async ctx => {
 clientBot.action(/^client:product:(\d+)$/, async ctx => {
   await ctx.answerCbQuery();
   const product = await getProductDetails(Number(ctx.match[1]));
-  if (!product) return ctx.reply('Không tìm thấy sản phẩm.');
+  if (!product) return renderScreen(ctx, 'Không tìm thấy sản phẩm.', Markup.inlineKeyboard([homeButton()]));
   const lines = [
     '📦 ' + product.name,
     product.sku ? 'Mã: ' + product.sku : null,
@@ -254,12 +264,13 @@ clientBot.action(/^client:contact:(\d+)$/, async ctx => {
   const contact = await contactGet();
   if (!product) return ctx.reply('Sản phẩm không còn khả dụng.');
   if (!contact) return ctx.reply('Chưa có thông tin người liên hệ.');
-  await ctx.reply(
+  await renderScreen(ctx,
     '💬 THÔNG TIN LIÊN HỆ XIN GIÁ\nSản phẩm: ' + product.name +
     '\nNgười liên hệ: ' + contact.contact_name +
     '\nĐiện thoại: ' + contact.phone +
     (contact.email ? '\nEmail: ' + contact.email : '') +
-    (contact.note ? '\n' + contact.note : '')
+    (contact.note ? '\n' + contact.note : ''),
+    Markup.inlineKeyboard([[Markup.button.callback('⬅️ QUAY LẠI SẢN PHẨM', 'client:product:' + product.id)], homeButton()])
   );
 });
 
@@ -270,14 +281,14 @@ clientBot.action(/^client:favorite:add:(\d+)$/, async ctx => {
     'INSERT IGNORE INTO user_favorites(bot_user_id, product_id) SELECT ?, id FROM products WHERE id = ? AND is_active = 1',
     [uid, Number(ctx.match[1])]
   );
-  await ctx.reply('⭐ **ĐÃ THÊM VÀO DANH SÁCH THEO DÕI**\nBạn có thể mở mục Sản phẩm đang theo dõi ở menu chính để xem hoặc bỏ theo dõi.', { parse_mode: 'Markdown' });
+  await renderScreen(ctx, '⭐ **ĐÃ THÊM VÀO DANH SÁCH THEO DÕI**\nBạn có thể mở mục Sản phẩm đang theo dõi ở menu chính để xem hoặc bỏ theo dõi.', { parse_mode: 'Markdown', ...Markup.inlineKeyboard([[Markup.button.callback('⬅️ QUAY LẠI SẢN PHẨM', 'client:product:' + Number(ctx.match[1]))], homeButton()]) });
 });
 
 clientBot.action(/^client:favorite:remove:(\d+)$/, async ctx => {
   await ctx.answerCbQuery();
   const uid = await userId(ctx);
   await pool.execute('DELETE FROM user_favorites WHERE bot_user_id = ? AND product_id = ?', [uid, Number(ctx.match[1])]);
-  await ctx.reply('Đã bỏ theo dõi.');
+  await renderScreen(ctx, 'Đã bỏ theo dõi.', Markup.inlineKeyboard([[Markup.button.callback('⭐ DANH SÁCH ĐANG THEO DÕI', 'client:favorites')], homeButton()]));
 });
 
 async function showFavorites(ctx, page = 0, edit = false) {
@@ -341,7 +352,7 @@ async function showFavorites(ctx, page = 0, edit = false) {
 
 clientBot.action('client:favorites', async ctx => {
   await ctx.answerCbQuery();
-  await showFavorites(ctx);
+  await showFavorites(ctx, 0, true);
 });
 
 clientBot.action(/^client:favorites:page:(\\d+)$/, async ctx => {
@@ -364,7 +375,7 @@ clientBot.action(/^client:favorite:remove:(\\d+)$/, async ctx => {
 });
 clientBot.action('client:help', async ctx => {
   await ctx.answerCbQuery();
-  await ctx.reply('Duyệt danh mục hoặc tìm kiếm; mở chi tiết để xem thông số, tồn kho, thông tin liên hệ và theo dõi sản phẩm.');
+  await renderScreen(ctx, 'Duyệt danh mục hoặc tìm kiếm; mở chi tiết để xem thông số, tồn kho, thông tin liên hệ và theo dõi sản phẩm.', Markup.inlineKeyboard([homeButton()]));
 });
 
 clientBot.on('text', async ctx => {
