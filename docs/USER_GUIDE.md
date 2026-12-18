@@ -6,7 +6,7 @@
 - Tìm kiếm theo tên, mã hàng, model hoặc thông số.
 - Mở chi tiết sản phẩm để xem thông số kỹ thuật (nếu Admin bật).
 - Bấm Xin giá sản phẩm này để xem thông tin người liên hệ.
-- Bấm Theo dõi sản phẩm và mở Sản phẩm đã lưu để quản lý danh sách.
+- Bấm ⭐ THEO DÕI SẢN PHẨM trong trang chi tiết. Mở ⭐ SẢN PHẨM ĐANG THEO DÕI ở menu chính để xem danh sách; mỗi sản phẩm có nút ❌ BỎ THEO DÕI.
 
 ## Admin Bot
 Tất cả lệnh chỉ dành cho Telegram ID trong ADMIN_TELEGRAM_IDS.
