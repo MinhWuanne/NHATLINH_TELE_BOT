@@ -1,5 +1,13 @@
 import 'dotenv/config';
 
+function positiveInteger(name, value, fallback, max = Number.MAX_SAFE_INTEGER) {
+  const parsed = value === undefined || value === '' ? fallback : Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0 || parsed > max) {
+    throw new Error(`${name} must be a positive integer${max < Number.MAX_SAFE_INTEGER ? ` no greater than ${max}` : ''}.`);
+  }
+  return parsed;
+}
+
 function required(name) {
   const value = process.env[name]?.trim();
   if (!value) throw new Error(`Missing required environment variable: ${name}`);
@@ -32,12 +40,12 @@ export const env = {
   adminTelegramIds: new Set(adminIds),
   db: {
     host: dbHost,
-    port: Number(process.env.DB_PORT || parsedDbUrl?.port || 3306),
+    port: positiveInteger('DB_PORT', process.env.DB_PORT || parsedDbUrl?.port, 3306, 65535),
     database: dbName,
     user: dbUser,
     password: process.env.DB_PASSWORD ?? (parsedDbUrl?.password ? decodeURIComponent(parsedDbUrl.password) : ''),
-    connectionLimit: Number(process.env.DB_CONNECTION_LIMIT ?? 10)
+    connectionLimit: positiveInteger('DB_CONNECTION_LIMIT', process.env.DB_CONNECTION_LIMIT, 10, 100)
   },
   defaultWarehouseCode: process.env.DEFAULT_WAREHOUSE_CODE || 'MAIN',
-  productsPerPage: Math.max(1, Math.min(10, Number(process.env.PRODUCTS_PER_PAGE || 5)))
+  productsPerPage: positiveInteger('PRODUCTS_PER_PAGE', process.env.PRODUCTS_PER_PAGE, 5, 10)
 };
