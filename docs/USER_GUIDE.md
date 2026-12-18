@@ -3,6 +3,10 @@
 ## Member Bot
 - /start mở menu.
 - Chọn Danh mục sản phẩm để duyệt nhóm hàng và danh mục con.
+- Menu Member hiển thị 2 nút mỗi hàng; nhóm hàng hiển thị 2 nút mỗi hàng, danh mục con 3 nút mỗi hàng. Nút Trang chủ luôn nằm riêng ở cuối.
+- Danh sách sản phẩm hiển thị một sản phẩm mỗi hàng, kèm tổng số sản phẩm và số trang; có nút chuyển trang.
+- Tìm kiếm chuẩn hóa dấu tiếng Việt và chữ hoa/thường, ưu tiên khớp chính xác rồi xếp hạng gần đúng theo từng từ khóa, mã hàng, model, mã định danh và thông số. Tìm trong danh mục chỉ trả kết quả thuộc nhánh danh mục đã chọn.
+- Nếu không có kết quả đủ phù hợp, bot thông báo không tìm thấy và hiển thị nút quay lại.
 - Tìm kiếm theo tên, mã hàng, model hoặc thông số.
 - Mở chi tiết sản phẩm để xem thông số kỹ thuật (nếu Admin bật).
 - Bấm Xin giá sản phẩm này để xem thông tin người liên hệ.
