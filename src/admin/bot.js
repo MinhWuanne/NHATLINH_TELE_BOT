@@ -192,7 +192,7 @@ adminBot.action(/^admin:product:spec-(hide|show):(\d+)$/,async ctx=>{await ctx.a
 adminBot.action('admin:flow:cancel',async ctx=>{await ctx.answerCbQuery('Đã hủy');categoryFlows.delete(ctx.from.id);await ctx.reply('Đã hủy thao tác.',adminHomeKeyboard());});
 
 const inventoryProductButtons = rows => Markup.inlineKeyboard([
- ...rows.map(p=>[Markup.button.callback('#'+p.id+' · '+p.name.slice(0,42),'admin:inventory:product:'+p.id)]),
+ ...Array.from({length:Math.ceil(rows.length/2)},(_,i)=>rows.slice(i*2,i*2+2).map(p=>Markup.button.callback('#'+p.id+' · '+p.name.slice(0,24),'admin:inventory:product:'+p.id))),
  [Markup.button.callback('⬅️ Tồn kho','admin:inventory')]
 ]);
 async function showInventoryProduct(ctx,id){
