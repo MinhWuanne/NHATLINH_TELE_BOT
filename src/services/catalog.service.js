@@ -129,23 +129,21 @@ function scoreProduct(product, query) {
 }
 
 async function searchRows(query, categoryId = null) {
-  const categoryFilter = categoryId
-    ? `AND p.category_id IN (
-        WITH RECURSIVE category_tree AS (
-          SELECT id FROM categories WHERE id = ? AND is_active = 1
-          UNION ALL
-          SELECT c.id FROM categories c
-          JOIN category_tree t ON c.parent_id = t.id
-          WHERE c.is_active = 1
-        )
-        SELECT id FROM category_tree
-      )`
+  const categoryCte = categoryId
+    ? `WITH RECURSIVE category_tree AS (
+         SELECT id FROM categories WHERE id = ? AND is_active = 1
+         UNION ALL
+         SELECT c.id FROM categories c
+         JOIN category_tree t ON c.parent_id = t.id
+         WHERE c.is_active = 1
+       )`
     : '';
-  const params = [warehouseCode];
-  if (categoryId) params.push(categoryId);
+  const categoryFilter = categoryId ? 'AND p.category_id IN (SELECT id FROM category_tree)' : '';
+  const params = categoryId ? [categoryId, warehouseCode] : [warehouseCode];
 
   const [rows] = await pool.execute(
-    `SELECT ${productColumns}, p.model, p.search_text,
+    `${categoryCte}
+     SELECT ${productColumns}, p.model, p.search_text,
        GROUP_CONCAT(DISTINCT pi.identifier_value SEPARATOR ' ') AS identifiers
      FROM products p
      LEFT JOIN brands b ON b.id = p.brand_id
