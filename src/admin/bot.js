@@ -17,39 +17,39 @@ const sectionInfo = {
   contact: ['☎️ THÔNG TIN LIÊN HỆ', 'Thông tin hiển thị cho khách khi bấm “Xin giá sản phẩm này”.'],
   audit: ['📜 LỊCH SỬ THAO TÁC', 'Theo dõi các thay đổi do quản trị viên thực hiện.']
 };
-adminBot.start(ctx => ctx.reply('🛠 NHATLINH ADMIN\\nBảng điều khiển quản trị\\n\\nChọn nhóm chức năng bên dưới để bắt đầu.', adminHomeKeyboard()));
+adminBot.start(ctx => ctx.reply('🛠 NHATLINH ADMIN\nBảng điều khiển quản trị\n\nChọn nhóm chức năng bên dưới để bắt đầu.', adminHomeKeyboard()));
 adminBot.action('admin:home', async ctx => {
   await ctx.answerCbQuery();
-  try { await ctx.editMessageText('🛠 NHATLINH ADMIN\\nBảng điều khiển quản trị\\n\\nChọn nhóm chức năng:', adminHomeKeyboard()); }
-  catch { await ctx.reply('🛠 NHATLINH ADMIN\\nBảng điều khiển quản trị', adminHomeKeyboard()); }
+  try { await ctx.editMessageText('🛠 NHATLINH ADMIN\nBảng điều khiển quản trị\n\nChọn nhóm chức năng:', adminHomeKeyboard()); }
+  catch { await ctx.reply('🛠 NHATLINH ADMIN\nBảng điều khiển quản trị', adminHomeKeyboard()); }
 });
 adminBot.action(/^admin:(products|categories|inventory|import|contact|audit)$/, async ctx => {
   await ctx.answerCbQuery();
   const key = ctx.match[1];
   const [title, description] = sectionInfo[key];
-  try { await ctx.editMessageText(title+'\\n'+description+'\\n\\nChọn thao tác:', adminSectionKeyboard(key)); }
-  catch { await ctx.reply(title+'\\n'+description+'\\n\\nChọn thao tác:', adminSectionKeyboard(key)); }
+  try { await ctx.editMessageText(title+'\n'+description+'\n\nChọn thao tác:', adminSectionKeyboard(key)); }
+  catch { await ctx.reply(title+'\n'+description+'\n\nChọn thao tác:', adminSectionKeyboard(key)); }
 });
 adminBot.action('admin:categories:list', async ctx => {
   await ctx.answerCbQuery();
   try {
     const rows = await categories();
-    const text = categoryTreeLines(rows).join('\\n') || 'Chưa có danh mục.';
-    await ctx.reply('📂 DANH SÁCH DANH MỤC\\n\\n'+text, adminSectionKeyboard('categories'));
+    const text = categoryTreeLines(rows).join('\n') || 'Chưa có danh mục.';
+    await ctx.reply('📂 DANH SÁCH DANH MỤC\n\n'+text, adminSectionKeyboard('categories'));
   } catch (e) { await fail(ctx,e); }
 });
 adminBot.action('admin:contact:view', async ctx => {
   await ctx.answerCbQuery();
   try {
     const r = await contactGet();
-    await ctx.reply(r ? '☎️ THÔNG TIN LIÊN HỆ\\n'+r.contact_name+' · '+r.phone+(r.email?' · '+r.email:'')+(r.note?'\\n'+r.note:'') : 'Chưa thiết lập thông tin liên hệ.', adminSectionKeyboard('contact'));
+    await ctx.reply(r ? '☎️ THÔNG TIN LIÊN HỆ\n'+r.contact_name+' · '+r.phone+(r.email?' · '+r.email:'')+(r.note?'\n'+r.note:'') : 'Chưa thiết lập thông tin liên hệ.', adminSectionKeyboard('contact'));
   } catch (e) { await fail(ctx,e); }
 });
 adminBot.action('admin:audit:view', async ctx => {
   await ctx.answerCbQuery();
   try {
     const rows = await auditList(15);
-    await ctx.reply('📜 15 THAO TÁC GẦN NHẤT\\n'+(rows.map(x=>'#'+x.id+' '+x.action+' '+x.entity_type+'#'+x.entity_id+' · '+new Date(x.created_at).toLocaleString('vi-VN')).join('\\n')||'Chưa có lịch sử.'), adminSectionKeyboard('audit'));
+    await ctx.reply('📜 15 THAO TÁC GẦN NHẤT\n'+(rows.map(x=>'#'+x.id+' '+x.action+' '+x.entity_type+'#'+x.entity_id+' · '+new Date(x.created_at).toLocaleString('vi-VN')).join('\n')||'Chưa có lịch sử.'), adminSectionKeyboard('audit'));
   } catch (e) { await fail(ctx,e); }
 });
 const actionHints = {
@@ -71,7 +71,7 @@ const actionHints = {
 adminBot.action(/^admin:hint:(.+)$/, async ctx => {
   await ctx.answerCbQuery();
   const message = actionHints[ctx.match[1]];
-  if (message) await ctx.reply('ℹ️ HƯỚNG DẪN\\n'+message, adminSectionKeyboard(ctx.match[1].startsWith('category-')?'categories':ctx.match[1].startsWith('product-')?'products':ctx.match[1].startsWith('stock-')||ctx.match[1].startsWith('inventory-')?'inventory':ctx.match[1]==='import'?'import':'contact'));
+  if (message) await ctx.reply('ℹ️ HƯỚNG DẪN\n'+message, adminSectionKeyboard(ctx.match[1].startsWith('category-')?'categories':ctx.match[1].startsWith('product-')?'products':ctx.match[1].startsWith('stock-')||ctx.match[1].startsWith('inventory-')?'inventory':ctx.match[1]==='import'?'import':'contact'));
 });
 function categoryTreeLines(rows){const byParent=new Map();for(const row of rows){const key=row.parent_id===null?'root':String(row.parent_id);if(!byParent.has(key))byParent.set(key,[]);byParent.get(key).push(row);}const out=[];const walk=(parent,depth)=>{for(const row of byParent.get(parent)||[]){out.push('  '.repeat(depth)+(depth?'↳ ':'')+'#'+row.id+' '+row.name+' · '+row.product_count+' SP · '+(Number(row.is_active)?'Đang dùng':'Đã ẩn'));walk(String(row.id),depth+1);}};walk('root',0);return out;}
 adminBot.command('cats',async ctx=>{try{const r=await categories();const lines=categoryTreeLines(r);await ctx.reply(lines.join('\n')||'Chưa có danh mục.');}catch(e){return fail(ctx,e);}});
