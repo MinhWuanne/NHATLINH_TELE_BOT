@@ -175,7 +175,7 @@ clientBot.action(/^client:product:(\d+)$/, async ctx => {
   const product = await getProductDetails(Number(ctx.match[1]));
   if (!product) return ctx.reply('Không tìm thấy sản phẩm.');
   const lines = [
-    '📦 **' + product.name + '**',
+    '📦 ' + product.name,
     product.sku ? 'Mã: ' + product.sku : null,
     product.model ? 'Model: ' + product.model : null,
     product.brand_name ? 'Thương hiệu: ' + product.brand_name : null,
@@ -185,12 +185,11 @@ clientBot.action(/^client:product:(\d+)$/, async ctx => {
     stockLabel(product)
   ];
   if (Number(product.show_specs) !== 0 && product.attributes.length) {
-    lines.push('', '**Thông số kỹ thuật**',
+    lines.push('', 'THÔNG SỐ KỸ THUẬT',
       ...product.attributes.map(item => '• ' + item.name + ': ' + (item.value ?? '—') + (item.unit ? ' ' + item.unit : '')));
   }
   if (product.short_description) lines.push('', product.short_description);
   await ctx.reply(lines.filter(line => line !== null).join('\n'), {
-    parse_mode: 'Markdown',
     ...Markup.inlineKeyboard([
       [Markup.button.callback('⭐ THEO DÕI SẢN PHẨM', 'client:favorite:add:' + product.id)],
       [Markup.button.callback('💬 XIN THÔNG TIN LIÊN HỆ', 'client:contact:' + product.id)],
