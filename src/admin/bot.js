@@ -17,6 +17,7 @@ const sectionInfo = {
   contact: ['☎️ THÔNG TIN LIÊN HỆ', 'Thông tin hiển thị cho khách khi bấm “Xin giá sản phẩm này”.'],
   audit: ['📜 LỊCH SỬ THAO TÁC', 'Theo dõi các thay đổi do quản trị viên thực hiện.']
 };
+adminBot.command('help', ctx => ctx.reply('🛠 NHATLINH ADMIN\\n\\n/start — Mở bảng điều khiển\\n/help — Xem hướng dẫn\\n\\nSử dụng các nút trên bảng điều khiển để quản lý sản phẩm, danh mục, tồn kho, nhập Excel, thông tin liên hệ và lịch sử thao tác.'));
 adminBot.start(ctx => ctx.reply('🛠 NHATLINH ADMIN\nBảng điều khiển quản trị\n\nChọn nhóm chức năng bên dưới để bắt đầu.', adminHomeKeyboard()));
 adminBot.action('admin:home', async ctx => {
   await ctx.answerCbQuery();
