@@ -171,6 +171,7 @@ const productButtons = (rows, page=1, total=rows.length, mode='product') => {
 };
 async function sendProductSearchPage(ctx,query,page=1,mode='product',edit=false,filters={}){
  const result=mode==='product'?await searchAdminProductsPage({...filters,query},page,PRODUCT_SEARCH_PAGE_SIZE):await searchProductsPage(query,page,PRODUCT_SEARCH_PAGE_SIZE);
+ const pages=result.pages??Math.max(1,Math.ceil(result.total/PRODUCT_SEARCH_PAGE_SIZE));
  if(!result.rows.length)return ctx.reply('Không còn kết quả ở trang này.',adminFlowBack());
  const heading=mode==='spec'?'🧩 CHỌN SẢN PHẨM QUẢN LÝ THÔNG SỐ':'🔎 KẾT QUẢ TÌM KIẾM';
  const filterText=mode==='product'?'\nBộ lọc: danh mục '+(filters.categoryId??'tất cả')+' · thương hiệu '+(filters.brandId??'tất cả')+' · '+({all:'mọi trạng thái',active:'đang hiển thị',hidden:'đang ẩn'}[filters.visibility||'all']):'';
