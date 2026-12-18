@@ -9,16 +9,16 @@ export async function importWorkbook(buffer,adminId){
  if (sh.rowCount > 5001) throw Error('File vượt giới hạn 5.000 dòng dữ liệu. Hãy chia nhỏ tệp trước khi nhập.');
  const headers={};sh.getRow(1).eachCell((c,i)=>headers[String(c.value??'').trim().toLowerCase()]=i);
  for(const h of ['category_id','name'])if(!headers[h])throw Error('Thiếu cột bắt buộc '+h);
- const conn=await pool.getConnection();let imported=0,skipped=0;const errors=[];
+ const conn=await pool.getConnection();let imported=0,skipped=0,errorCount=0;const errors=[];const addError=message=>{errorCount++;if(errors.length<30)addError(message);};
  try{
   await conn.beginTransaction();const [[wh]]=await conn.execute('SELECT id FROM warehouses WHERE code=? AND is_active=1',[env.defaultWarehouseCode]);if(!wh)throw Error('Không tìm thấy kho mặc định.');
   for(let n=2;n<=sh.rowCount;n++){
    const row=sh.getRow(n),v=h=>headers[h]?row.getCell(headers[h]).value:null;
    const name=String(v('name')??'').trim();if(!name&&!v('category_id'))continue;
    const cat=Number(v('category_id'));let stock=null;const sv=v('stock');
-   if(sv!==null&&sv!==undefined&&String(sv).trim()!==''){stock=Number(sv);if(!Number.isSafeInteger(stock)||stock<0||stock>4294967295){skipped++;errors.push('Dòng '+n+': stock phải là số nguyên không âm.');continue;}}
-   if(!name||!Number.isSafeInteger(cat)||cat<=0){skipped++;errors.push('Dòng '+n+': thiếu name hoặc category_id không hợp lệ.');continue;}
-   const [[category]]=await conn.execute('SELECT id FROM categories WHERE id=? AND is_active=1',[cat]);if(!category){skipped++;errors.push('Dòng '+n+': danh mục không tồn tại.');continue;}
+   if(sv!==null&&sv!==undefined&&String(sv).trim()!==''){stock=Number(sv);if(!Number.isSafeInteger(stock)||stock<0||stock>4294967295){skipped++;addError('Dòng '+n+': stock phải là số nguyên không âm.');continue;}}
+   if(!name||!Number.isSafeInteger(cat)||cat<=0){skipped++;addError('Dòng '+n+': thiếu name hoặc category_id không hợp lệ.');continue;}
+   const [[category]]=await conn.execute('SELECT id FROM categories WHERE id=? AND is_active=1',[cat]);if(!category){skipped++;addError('Dòng '+n+': danh mục không tồn tại.');continue;}
    const brand=String(v('brand')??'').trim();let brandId=null;
    if(brand){const norm=normalizeBrandName(brand);const [b]=await conn.execute('INSERT INTO brands(name,normalized_name,is_active) VALUES(?,?,1) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id),name=VALUES(name)',[brand,norm]);brandId=b.insertId||null;if(!brandId){const [[x]]=await conn.execute('SELECT id FROM brands WHERE normalized_name=?',[norm]);brandId=x.id;}}
    const sku=String(v('sku')??'').trim()||null,model=String(v('model')??'').trim()||null,desc=String(v('short_description')??'').trim()||null;
@@ -28,6 +28,6 @@ export async function importWorkbook(buffer,adminId){
    await conn.execute('INSERT INTO admin_audit_logs(admin_telegram_id,action,entity_type,entity_id,new_data) VALUES(?,?,?,?,?)',[adminId,'EXCEL_IMPORT_CREATE','product',pid,JSON.stringify({name,category_id:cat,sku,stock,row:n})]);imported++;
   }
   await conn.execute('INSERT INTO admin_audit_logs(admin_telegram_id,action,entity_type,new_data) VALUES(?,?,?,?)',[adminId,'EXCEL_IMPORT','import',JSON.stringify({imported,skipped})]);
-  await conn.commit();return {imported,skipped,errors};
+  await conn.commit();return {imported,skipped,errors,errorCount,errorsTruncated:Math.max(0,errorCount-errors.length)};
  }catch(e){await conn.rollback();throw e;}finally{conn.release();}
 }
