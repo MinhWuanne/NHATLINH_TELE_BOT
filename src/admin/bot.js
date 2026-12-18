@@ -27,8 +27,8 @@ const inventoryHelp = [
 
 function stockStatus(row) {
   if (!row || !Number(row.is_initialized)) return '⚪ Chưa cập nhật tồn kho';
-  const available = Number(row.quantity_available ?? 0);
-  return available > 0 ? `🟢 Khả dụng: ${available.toLocaleString('vi-VN')}` : '🔴 Hết hàng';
+  const onHand = Number(row.quantity_on_hand ?? 0);
+  return onHand > 0 ? '🟢 Còn hàng' : '🔴 Hết hàng';
 }
 
 function productLine(row) {
@@ -72,7 +72,7 @@ adminBot.command('inventory', async ctx => {
     const page = Math.max(1, Number(ctx.message.text.split(/\s+/)[1]) || 1);
     const result = await listInventory(page, 10);
     const lines = result.rows.map(row =>
-      `${productLine(row)}\n${stockStatus(row)}${Number(row.is_initialized) ? ` · Tồn: ${row.quantity_on_hand} · Giữ: ${row.quantity_reserved}` : ''}`
+      `${productLine(row)}\n${stockStatus(row)}${Number(row.is_initialized) ? ` · Tồn kho: ${Number(row.quantity_on_hand).toLocaleString('vi-VN')}` : ''}`
     );
     await ctx.reply(
       `📦 TỒN KHO · Trang ${result.page}\nTổng sản phẩm: ${result.total}\n\n${lines.join('\n\n') || 'Không có sản phẩm.'}\n\nDùng /inventory ${result.page + 1} để xem trang tiếp.\nDùng /stockfind để tìm sản phẩm.`
@@ -99,7 +99,7 @@ adminBot.command('stock', async ctx => {
     const row = await getInventoryProduct(id);
     if (!row) return ctx.reply('Không tìm thấy sản phẩm.');
     await ctx.reply(
-      `📦 ${productLine(row)}\nKho: ${row.warehouse_name || env.defaultWarehouseCode}\nTrạng thái: ${stockStatus(row)}\nTồn thực tế: ${row.is_initialized ? Number(row.quantity_on_hand).toLocaleString('vi-VN') : 'Chưa cập nhật'}\nĐang giữ: ${Number(row.quantity_reserved || 0).toLocaleString('vi-VN')}\nKhả dụng: ${row.is_initialized ? Number(row.quantity_available).toLocaleString('vi-VN') : 'Chưa xác định'}`
+      `📦 ${productLine(row)}\nKho: ${row.warehouse_name || env.defaultWarehouseCode}\nTrạng thái: ${stockStatus(row)}\nTồn kho: ${row.is_initialized ? Number(row.quantity_on_hand).toLocaleString('vi-VN') : 'Chưa cập nhật'}`
     );
   } catch (error) { await reportError(ctx, error); }
 });
@@ -116,7 +116,7 @@ async function executeStockCommand(ctx, type) {
     });
     const action = { INITIALIZE: 'Khởi tạo tồn', IN: 'Nhập kho', OUT: 'Xuất kho', ADJUST: 'Điều chỉnh tồn' }[type];
     await ctx.reply(
-      `✅ ${action} thành công\n${productLine(result.product)}\nKho: ${result.warehouse.name}\nTrước: ${result.before === null ? 'Chưa khởi tạo' : result.before}\nThay đổi: ${result.delta > 0 ? '+' : ''}${result.delta}\nSau: ${result.after}\nĐang giữ: ${result.reserved}\nKhả dụng: ${result.available}\nAdmin: ${ctx.from.id}`
+      `✅ ${action} thành công\n${productLine(result.product)}\nKho: ${result.warehouse.name}\nTrước: ${result.before === null ? 'Chưa khởi tạo' : result.before}\nThay đổi: ${result.delta > 0 ? '+' : ''}${result.delta}\nTồn kho sau cập nhật: ${result.after}\nAdmin: ${ctx.from.id}`
     );
   } catch (error) { await reportError(ctx, error); }
 }
