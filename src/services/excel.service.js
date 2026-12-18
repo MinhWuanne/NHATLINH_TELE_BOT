@@ -3,7 +3,10 @@ import { pool } from '../db/pool.js';
 import { env } from '../config/env.js';
 import { normalizeBrandName } from '../shared/normalize.js';
 export async function importWorkbook(buffer,adminId){
+ if (!Buffer.isBuffer(buffer) || buffer.length === 0) throw Error('Tệp Excel rỗng hoặc không hợp lệ.');
+ if (buffer.length > 10 * 1024 * 1024) throw Error('File vượt giới hạn 10 MB.');
  const wb=new ExcelJS.Workbook();await wb.xlsx.load(buffer);const sh=wb.worksheets[0];if(!sh)throw Error('File không có worksheet.');
+ if (sh.rowCount > 5001) throw Error('File vượt giới hạn 5.000 dòng dữ liệu. Hãy chia nhỏ tệp trước khi nhập.');
  const headers={};sh.getRow(1).eachCell((c,i)=>headers[String(c.value??'').trim().toLowerCase()]=i);
  for(const h of ['category_id','name'])if(!headers[h])throw Error('Thiếu cột bắt buộc '+h);
  const conn=await pool.getConnection();let imported=0,skipped=0;const errors=[];
