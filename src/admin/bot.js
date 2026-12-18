@@ -305,7 +305,7 @@ adminBot.action('admin:categories:list', async ctx => {
  await ctx.answerCbQuery();
  try { await sendCategoryPage(ctx,1); } catch(e) { await fail(ctx,e); }
 });
-adminBot.action(/^admin:categories:page:(\\d+)$/,async ctx=>{
+adminBot.action(/^admin:categories:page:(\d+)$/,async ctx=>{
  await ctx.answerCbQuery();
  try { await sendCategoryPage(ctx,Number(ctx.match[1]),true); } catch(e) { await fail(ctx,e); }
 });
@@ -334,7 +334,7 @@ adminBot.action('admin:audit:view',async ctx=>{
  await ctx.answerCbQuery();
  try { await sendAuditPage(ctx,1); } catch(e) { await fail(ctx,e); }
 });
-adminBot.action(/^admin:audit:page:(\\d+)$/,async ctx=>{
+adminBot.action(/^admin:audit:page:(\d+)$/,async ctx=>{
  await ctx.answerCbQuery();
  try { await sendAuditPage(ctx,Number(ctx.match[1]),true); } catch(e) { await fail(ctx,e); }
 });
