@@ -1,11 +1,208 @@
 import { pool } from '../db/pool.js';
 import { env } from '../config/env.js';
-const warehouseCode=env.defaultWarehouseCode;
-export async function getTopCategories(){const [r]=await pool.execute('SELECT id,name FROM categories WHERE parent_id IS NULL AND is_active=1 ORDER BY sort_order,name');return r;}
-export async function getChildCategories(id){const [r]=await pool.execute('SELECT id,name FROM categories WHERE parent_id=? AND is_active=1 ORDER BY sort_order,name',[id]);return r;}
-const inv=`LEFT JOIN inventory_balances ib ON ib.product_id=p.id AND ib.warehouse_id=(SELECT id FROM warehouses WHERE code=? LIMIT 1)`;
-const cols=`p.id,p.name,p.sku,b.name brand_name,ib.quantity_on_hand,ib.quantity_reserved,ib.is_initialized,CASE WHEN ib.is_initialized=1 THEN GREATEST(ib.quantity_on_hand-ib.quantity_reserved,0) ELSE NULL END quantity_available`;
-export async function getProductsByCategory(id,limit,offset){const [r]=await pool.execute(`SELECT ${cols} FROM products p LEFT JOIN brands b ON b.id=p.brand_id ${inv} WHERE p.category_id=? AND p.is_active=1 ORDER BY p.name LIMIT ? OFFSET ?`,[warehouseCode,id,limit,offset]);return r;}
-export async function searchProducts(q,limit=20){const term='%'+q.trim()+'%';const [r]=await pool.execute(`SELECT DISTINCT ${cols} FROM products p LEFT JOIN brands b ON b.id=p.brand_id ${inv} LEFT JOIN product_identifiers pi ON pi.product_id=p.id WHERE p.is_active=1 AND (p.name LIKE ? OR p.sku LIKE ? OR p.model LIKE ? OR p.search_text LIKE ? OR pi.identifier_value LIKE ?) ORDER BY CASE WHEN p.sku=? OR pi.identifier_value=? THEN 0 ELSE 1 END,p.name LIMIT ?`,[warehouseCode,term,term,term,term,term,q,q,limit]);return r;}
-export async function searchProductsInCategory(id,q,limit=20){const term='%'+q.trim()+'%';const [r]=await pool.execute(`WITH RECURSIVE category_tree AS (SELECT id FROM categories WHERE id=? AND is_active=1 UNION ALL SELECT c.id FROM categories c JOIN category_tree t ON c.parent_id=t.id WHERE c.is_active=1) SELECT DISTINCT ${cols} FROM products p LEFT JOIN brands b ON b.id=p.brand_id ${inv} LEFT JOIN product_identifiers pi ON pi.product_id=p.id WHERE p.category_id IN (SELECT id FROM category_tree) AND p.is_active=1 AND (p.name LIKE ? OR p.sku LIKE ? OR p.model LIKE ? OR p.search_text LIKE ? OR pi.identifier_value LIKE ?) ORDER BY p.name LIMIT ?`,[id,warehouseCode,term,term,term,term,term,limit]);return r;}
-export async function getProductDetails(id){const [r]=await pool.execute(`SELECT p.*,c.name category_name,b.name brand_name,ib.quantity_on_hand,ib.quantity_reserved,ib.is_initialized,CASE WHEN ib.is_initialized=1 THEN GREATEST(ib.quantity_on_hand-ib.quantity_reserved,0) ELSE NULL END quantity_available FROM products p JOIN categories c ON c.id=p.category_id LEFT JOIN brands b ON b.id=p.brand_id ${inv} WHERE p.id=? AND p.is_active=1 LIMIT 1`,[warehouseCode,id]);if(!r[0])return null;const [a]=await pool.execute(`SELECT a.name,a.unit,COALESCE(pav.value_text,CAST(pav.value_number AS CHAR),IF(pav.value_boolean IS NULL,NULL,IF(pav.value_boolean=1,'Có','Không')),CAST(pav.value_date AS CHAR)) value FROM product_attribute_values pav JOIN attributes a ON a.id=pav.attribute_id WHERE pav.product_id=? ORDER BY a.sort_order,a.name`,[id]);return {...r[0],attributes:a};}
+
+const warehouseCode = env.defaultWarehouseCode;
+const inventoryJoin = `LEFT JOIN inventory_balances ib
+  ON ib.product_id = p.id
+ AND ib.warehouse_id = (SELECT id FROM warehouses WHERE code = ? LIMIT 1)`;
+const productColumns = `p.id, p.name, p.sku, p.model, b.name AS brand_name,
+  ib.quantity_on_hand, ib.quantity_reserved, ib.is_initialized,
+  CASE WHEN ib.is_initialized = 1
+    THEN GREATEST(ib.quantity_on_hand - ib.quantity_reserved, 0)
+    ELSE NULL END AS quantity_available`;
+
+export async function getTopCategories() {
+  const [rows] = await pool.execute(
+    'SELECT id, name FROM categories WHERE parent_id IS NULL AND is_active = 1 ORDER BY sort_order, name'
+  );
+  return rows;
+}
+
+export async function getChildCategories(id) {
+  const [rows] = await pool.execute(
+    'SELECT id, name FROM categories WHERE parent_id = ? AND is_active = 1 ORDER BY sort_order, name',
+    [id]
+  );
+  return rows;
+}
+
+export async function getCategoryProductCount(id) {
+  const [rows] = await pool.execute(
+    'SELECT COUNT(*) AS total FROM products WHERE category_id = ? AND is_active = 1',
+    [id]
+  );
+  return Number(rows[0]?.total || 0);
+}
+
+export async function getProductsByCategory(id, limit, offset) {
+  const [rows] = await pool.execute(
+    `SELECT ${productColumns}
+     FROM products p
+     LEFT JOIN brands b ON b.id = p.brand_id
+     ${inventoryJoin}
+     WHERE p.category_id = ? AND p.is_active = 1
+     ORDER BY p.name
+     LIMIT ? OFFSET ?`,
+    [warehouseCode, id, limit, offset]
+  );
+  return rows;
+}
+
+function normalize(value) {
+  return String(value ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function levenshtein(a, b) {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= b.length; j++) {
+      current[j] = Math.min(
+        current[j - 1] + 1,
+        previous[j] + 1,
+        previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+      );
+    }
+    previous = current;
+  }
+  return previous[b.length];
+}
+
+function scoreProduct(product, query) {
+  const q = normalize(query);
+  const tokens = q.split(/\s+/).filter(Boolean);
+  if (!tokens.length) return 0;
+
+  const fields = [
+    product.name,
+    product.sku,
+    product.model,
+    product.brand_name,
+    product.search_text,
+    product.identifiers
+  ].map(normalize).filter(Boolean);
+  const searchable = fields.join(' ');
+  const fieldTokens = [...new Set(searchable.split(/\s+/).filter(Boolean))];
+  let total = 0;
+  let exactTokens = 0;
+
+  for (const token of tokens) {
+    if (fieldTokens.includes(token)) {
+      total += 100;
+      exactTokens++;
+      continue;
+    }
+    if (fields.some(field => field.includes(token))) {
+      total += 82;
+      continue;
+    }
+
+    let best = 0;
+    for (const candidate of fieldTokens) {
+      if (Math.min(token.length, candidate.length) < 4) continue;
+      const distance = levenshtein(token, candidate);
+      const maxDistance = token.length >= 8 ? 2 : 1;
+      if (distance <= maxDistance) {
+        const score = distance === 1 ? 62 : 48;
+        if (score > best) best = score;
+      }
+    }
+    if (!best) return 0;
+    total += best;
+  }
+
+  let score = total / tokens.length;
+  if (searchable.includes(q)) score += 35;
+  if (exactTokens === tokens.length) score += 25;
+  if (product.sku && normalize(product.sku) === q) score += 100;
+  return score;
+}
+
+async function searchRows(query, categoryId = null) {
+  const categoryFilter = categoryId
+    ? `AND p.category_id IN (
+        WITH RECURSIVE category_tree AS (
+          SELECT id FROM categories WHERE id = ? AND is_active = 1
+          UNION ALL
+          SELECT c.id FROM categories c
+          JOIN category_tree t ON c.parent_id = t.id
+          WHERE c.is_active = 1
+        )
+        SELECT id FROM category_tree
+      )`
+    : '';
+  const params = [warehouseCode];
+  if (categoryId) params.push(categoryId);
+
+  const [rows] = await pool.execute(
+    `SELECT ${productColumns}, p.model, p.search_text,
+       GROUP_CONCAT(DISTINCT pi.identifier_value SEPARATOR ' ') AS identifiers
+     FROM products p
+     LEFT JOIN brands b ON b.id = p.brand_id
+     ${inventoryJoin}
+     LEFT JOIN product_identifiers pi ON pi.product_id = p.id
+     WHERE p.is_active = 1 ${categoryFilter}
+     GROUP BY p.id
+     ORDER BY p.id DESC`,
+    params
+  );
+
+  return rows
+    .map(product => ({ ...product, relevance: scoreProduct(product, query) }))
+    .filter(product => product.relevance >= 45)
+    .sort((a, b) => b.relevance - a.relevance || a.name.localeCompare(b.name, 'vi'));
+}
+
+export async function searchProducts(query, limit = 5, offset = 0) {
+  const rows = await searchRows(query);
+  return { rows: rows.slice(offset, offset + limit), total: rows.length };
+}
+
+export async function searchProductsInCategory(categoryId, query, limit = 5, offset = 0) {
+  const rows = await searchRows(query, categoryId);
+  return { rows: rows.slice(offset, offset + limit), total: rows.length };
+}
+
+export async function getProductDetails(id) {
+  const [rows] = await pool.execute(
+    `SELECT p.*, c.name AS category_name, b.name AS brand_name,
+       ib.quantity_on_hand, ib.quantity_reserved, ib.is_initialized,
+       CASE WHEN ib.is_initialized = 1
+         THEN GREATEST(ib.quantity_on_hand - ib.quantity_reserved, 0)
+         ELSE NULL END AS quantity_available
+     FROM products p
+     JOIN categories c ON c.id = p.category_id
+     LEFT JOIN brands b ON b.id = p.brand_id
+     ${inventoryJoin}
+     WHERE p.id = ? AND p.is_active = 1
+     LIMIT 1`,
+    [warehouseCode, id]
+  );
+  if (!rows[0]) return null;
+
+  const [attributes] = await pool.execute(
+    `SELECT a.name, a.unit,
+       COALESCE(
+         pav.value_text,
+         CAST(pav.value_number AS CHAR),
+         IF(pav.value_boolean IS NULL, NULL, IF(pav.value_boolean = 1, 'Có', 'Không')),
+         CAST(pav.value_date AS CHAR)
+       ) AS value
+     FROM product_attribute_values pav
+     JOIN attributes a ON a.id = pav.attribute_id
+     WHERE pav.product_id = ?
+     ORDER BY a.sort_order, a.name`,
+    [id]
+  );
+  return { ...rows[0], attributes };
+}
