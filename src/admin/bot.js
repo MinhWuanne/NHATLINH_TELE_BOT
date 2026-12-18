@@ -148,7 +148,7 @@ async function showProduct(ctx,id){
   const rows=await products(String(id));
   const p=rows.find(x=>Number(x.id)===Number(id));
   if(!p) return ctx.reply('Không tìm thấy sản phẩm. Hãy tìm lại trong danh sách.');
-  await ctx.reply('📦 SẢN PHẨM #'+p.id+'\n'+p.name+'\nSKU: '+(p.sku||'—')+'\nModel: '+(p.model||'—')+'\nDanh mục: '+(p.category_name||'—')+'\nTrạng thái: '+(Number(p.is_active)?'Đang hiển thị':'Đang ẩn'),productDetailKeyboard(p.id));
+  await ctx.reply('📦 SẢN PHẨM #'+p.id+'\n'+p.name+'\nSKU: '+(p.sku||'—')+'\nModel: '+(p.model||'—')+'\nDanh mục: '+(p.category_name||'—')+'\nThương hiệu: '+(p.brand_name||'—')+'\nMô tả: '+(p.short_description||'—')+'\nTrạng thái: '+(Number(p.is_active)?'Đang hiển thị':'Đang ẩn'),productDetailKeyboard(p.id));
 }
 adminBot.action('admin:product:search',async ctx=>{await ctx.answerCbQuery();categoryFlows.set(ctx.from.id,{step:'product-search'});await ctx.reply('🔎 Nhập tên, SKU, model hoặc ID sản phẩm cần tìm:',adminFlowBack());});
 adminBot.action('admin:product:add',async ctx=>{await ctx.answerCbQuery();const rows=await categories();categoryFlows.set(ctx.from.id,{step:'product-add-name',data:{}});categoryFlows.set(ctx.from.id,{step:'product-add-category'});await ctx.reply('➕ Chọn danh mục cho sản phẩm mới:',categoryButtons(rows));});
@@ -212,6 +212,7 @@ adminBot.on('text', async (ctx,next) => {
    const rows=flow.step.startsWith('inventory-')?await findInventoryProducts(value,10):await products(value);
    if(!rows.length)return ctx.reply('Không tìm thấy kết quả. Hãy thử từ khóa khác hoặc hủy.',adminFlowBack());
    if(flow.step==='inventory-search'||flow.step==='inventory-search-for-action')return ctx.reply('Chọn sản phẩm:',inventoryProductButtons(rows));
+   if(flow.step==='spec-product-search')return ctx.reply('Chọn sản phẩm cần quản lý thông số:',productButtons(rows,'admin:product:spec:'));
    return ctx.reply('🔎 KẾT QUẢ TÌM KIẾM',productButtons(rows));
   }
   if(flow.step==='product-add-name'){flow.data.name=value;categoryFlows.set(ctx.from.id,{...flow,step:'product-add-sku'});return ctx.reply('Nhập SKU (không có thì gửi dấu -):',adminFlowBack());}
