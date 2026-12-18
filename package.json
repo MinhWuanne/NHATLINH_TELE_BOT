@@ -1,0 +1,19 @@
+{
+  "name": "nhatlinh-telegram-catalog",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Telegram product catalogue and inventory lookup bots",
+  "scripts": {
+    "start": "node src/index.js",
+    "check": "node --check src/index.js && node --check src/client/bot.js && node --check src/admin/bot.js && node --check src/scripts/import-catalog.js",
+    "import:catalog": "node src/scripts/import-catalog.js",
+    "import:catalog:check": "node src/scripts/import-catalog.js --dry-run"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "mysql2": "^3.14.0",
+    "telegraf": "^4.16.3"
+  }
+}
