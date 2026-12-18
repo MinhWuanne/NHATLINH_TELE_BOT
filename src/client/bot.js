@@ -45,7 +45,7 @@ function homeButton() {
   return [Markup.button.callback('⬅️ TRANG CHỦ', 'client:home')];
 }
 
-async function showSearchResults(ctx, result, query, categoryId, page = 0) {
+async function showSearchResults(ctx, result, query, categoryId, page = 0, edit = false) {
   const pages = Math.max(1, Math.ceil(result.total / env.productsPerPage));
   if (!result.total) {
     const back = categoryId
@@ -67,11 +67,17 @@ async function showSearchResults(ctx, result, query, categoryId, page = 0) {
   if (categoryId) buttons.push([Markup.button.callback('🔎 TÌM LẠI TRONG DANH MỤC', 'client:catsearch:' + categoryId)]);
   buttons.push(homeButton());
 
-  await ctx.reply(
-    '🔍 KẾT QUẢ TÌM KIẾM\nTừ khóa: ' + query +
-    '\nTổng: ' + result.total + ' sản phẩm | Trang ' + (page + 1) + '/' + pages,
-    Markup.inlineKeyboard(buttons)
-  );
+  const message = '🔍 KẾT QUẢ TÌM KIẾM\nTừ khóa: ' + query +
+    '\nTổng: ' + result.total + ' sản phẩm | Trang ' + (page + 1) + '/' + pages;
+  const keyboard = Markup.inlineKeyboard(buttons);
+  if (edit) {
+    try { return await ctx.editMessageText(message, keyboard); }
+    catch (e) {
+      if (String(e.description || e.message).includes('message is not modified')) return;
+      throw e;
+    }
+  }
+  return ctx.reply(message, keyboard);
 }
 
 clientBot.start(async ctx => {
@@ -167,7 +173,8 @@ clientBot.action(/^client:searchpage:(\d+)$/, async ctx => {
     { rows: session.rows.slice(start, start + env.productsPerPage), total: session.total },
     session.query,
     session.categoryId,
-    page
+    page,
+    true
   );
 });
 
