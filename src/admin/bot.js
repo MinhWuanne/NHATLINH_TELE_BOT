@@ -175,7 +175,7 @@ async function sendProductSearchPage(ctx,query,page=1,mode='product',edit=false,
  if(!result.rows.length)return ctx.reply('Không còn kết quả ở trang này.',adminFlowBack());
  const heading=mode==='spec'?'🧩 CHỌN SẢN PHẨM QUẢN LÝ THÔNG SỐ':'🔎 KẾT QUẢ TÌM KIẾM';
  const filterText=mode==='product'?'\nBộ lọc: danh mục '+(filters.categoryId??'tất cả')+' · thương hiệu '+(filters.brandId??'tất cả')+' · '+({all:'mọi trạng thái',active:'đang hiển thị',hidden:'đang ẩn'}[filters.visibility||'all']):'';
- const message=heading+'\nTừ khóa: '+(query||'tất cả')+filterText+'\nTìm thấy: '+result.total+' sản phẩm · Trang '+result.page+'/'+result.pages;
+ const message=heading+'\nTừ khóa: '+(query||'tất cả')+filterText+'\nTìm thấy: '+result.total+' sản phẩm · Trang '+result.page+'/'+pages;
  const keyboard=productButtons(result.rows,result.page,result.total,mode);
  if(edit){try{return await ctx.editMessageText(message,keyboard);}catch(e){if(String(e.description||e.message).includes('message is not modified'))return;throw e;}}
  return ctx.reply(message,keyboard);
