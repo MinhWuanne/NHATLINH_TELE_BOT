@@ -149,7 +149,16 @@ async function sendProductSearchPage(ctx,query,page=1,mode='product',edit=false)
  const pages=Math.max(1,Math.ceil(result.total/PRODUCT_SEARCH_PAGE_SIZE));
  if(!result.rows.length)return ctx.reply('Không còn kết quả ở trang này.',adminFlowBack());
  const heading=mode==='spec'?'🧩 CHỌN SẢN PHẨM QUẢN LÝ THÔNG SỐ':'🔎 KẾT QUẢ TÌM KIẾM';
- const message=heading+'\nTừ khóa: '+query+'\nTìm thấy: '+result.total+' sản phẩm · Trang '+result.page+'/'+pages;\n const keyboard=productButtons(result.rows,result.page,result.total,mode);\n if(edit){try{return await ctx.editMessageText(message,keyboard);}catch(e){if(!String(e.description||e.message).includes('message is not modified'))throw e;return;}}\n return ctx.reply(message,keyboard);
+  const message=heading+'\nTừ khóa: '+query+'\nTìm thấy: '+result.total+' sản phẩm · Trang '+result.page+'/'+pages;
+  const keyboard=productButtons(result.rows,result.page,result.total,mode);
+  if(edit){
+    try { return await ctx.editMessageText(message,keyboard); }
+    catch(e) {
+      if(String(e.description||e.message).includes('message is not modified')) return;
+      throw e;
+    }
+  }
+  return ctx.reply(message,keyboard);
 }
 const productDetailKeyboard = id => Markup.inlineKeyboard([
   [Markup.button.callback('✏️ Sửa tên','admin:product:field:name:'+id),Markup.button.callback('🏷 SKU','admin:product:field:sku:'+id)],
