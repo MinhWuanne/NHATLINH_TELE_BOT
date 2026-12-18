@@ -28,8 +28,9 @@ async function userId(ctx) {
 }
 
 function productButton(product) {
-  const sku = product.sku ? ' · ' + product.sku : '';
-  return Markup.button.callback((product.name + sku).slice(0, 60), 'client:product:' + product.id);
+  // Keep the product name readable on narrow Telegram clients; SKU is shown in product details.
+  const label = Array.from('#' + product.id + ' · ' + product.name).slice(0, 64).join('');
+  return Markup.button.callback(label, 'client:product:' + product.id);
 }
 
 function chunk(items, size) {
