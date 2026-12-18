@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs';
 import { pool } from '../db/pool.js';
 import { env } from '../config/env.js';
+import { normalizeBrandName } from '../shared/normalize.js';
 export async function importWorkbook(buffer,adminId){
  const wb=new ExcelJS.Workbook();await wb.xlsx.load(buffer);const sh=wb.worksheets[0];if(!sh)throw Error('File không có worksheet.');
  const headers={};sh.getRow(1).eachCell((c,i)=>headers[String(c.value??'').trim().toLowerCase()]=i);
@@ -16,7 +17,7 @@ export async function importWorkbook(buffer,adminId){
    if(!name||!Number.isSafeInteger(cat)||cat<=0){skipped++;errors.push('Dòng '+n+': thiếu name hoặc category_id không hợp lệ.');continue;}
    const [[category]]=await conn.execute('SELECT id FROM categories WHERE id=? AND is_active=1',[cat]);if(!category){skipped++;errors.push('Dòng '+n+': danh mục không tồn tại.');continue;}
    const brand=String(v('brand')??'').trim();let brandId=null;
-   if(brand){const norm=brand.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();const [b]=await conn.execute('INSERT INTO brands(name,normalized_name,is_active) VALUES(?,?,1) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id),name=VALUES(name)',[brand,norm]);brandId=b.insertId||null;if(!brandId){const [[x]]=await conn.execute('SELECT id FROM brands WHERE normalized_name=?',[norm]);brandId=x.id;}}
+   if(brand){const norm=normalizeBrandName(brand);const [b]=await conn.execute('INSERT INTO brands(name,normalized_name,is_active) VALUES(?,?,1) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id),name=VALUES(name)',[brand,norm]);brandId=b.insertId||null;if(!brandId){const [[x]]=await conn.execute('SELECT id FROM brands WHERE normalized_name=?',[norm]);brandId=x.id;}}
    const sku=String(v('sku')??'').trim()||null,model=String(v('model')??'').trim()||null,desc=String(v('short_description')??'').trim()||null;
    const [p]=await conn.execute('INSERT INTO products(category_id,brand_id,sku,name,model,short_description,is_active,show_specs) VALUES(?,?,?,?,?,?,1,1)',[cat,brandId,sku,name,model,desc]);const pid=p.insertId;
    await conn.execute('INSERT INTO inventory_balances(product_id,warehouse_id,quantity_on_hand,quantity_reserved,is_initialized) VALUES(?,?,?,0,?)',[pid,wh.id,stock??0,stock===null?0:1]);
