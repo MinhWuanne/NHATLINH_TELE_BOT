@@ -13,20 +13,21 @@
 - Bấm ⭐ THEO DÕI SẢN PHẨM trong trang chi tiết. Mở ⭐ SẢN PHẨM ĐANG THEO DÕI ở menu chính để xem danh sách; mỗi sản phẩm có nút ❌ BỎ THEO DÕI.
 
 ## Admin Bot
-Tất cả lệnh chỉ dành cho Telegram ID trong ADMIN_TELEGRAM_IDS.
-- /cats: xem danh mục theo cấu trúc cây cha–con, kèm số sản phẩm và trạng thái.
-- /catadd <tên>: thêm danh mục gốc; /catadd <tên>|<parent_id>: thêm danh mục con.
-- /catedit <id> <tên mới>: đổi tên danh mục.
-- /catdelete <id>: ẩn danh mục (không xóa dữ liệu); chỉ thực hiện khi danh mục không còn danh mục con hoặc sản phẩm, kể cả mục đã ẩn.
-- /catrestore <id>: khôi phục danh mục đã ẩn; cần khôi phục danh mục cha trước nếu có.
-- /products <từ khóa>, /productadd <category_id>|<tên>|<SKU>|<model>|<thương hiệu>.
-- /productedit <id> <name|sku|model|description|category> <giá trị>.
-- /productdelete <id> để ẩn; /productrestore <id> để hiện.
-- /specset <id>|<tên thông số>|<giá trị>|<đơn vị>.
-- /spechide <id> và /specshow <id>.
-- /contactset <tên>|<điện thoại>|<email>|<ghi chú>; /contact.
-- /inventory, /stockfind, /stock, /stockinit, /stockin, /stockout, /stockadjust, /stockhistory.
-- /audit [số dòng] xem lịch sử thao tác.
+- Gõ /start để mở bảng điều khiển quản trị bằng nút bấm.
+- Bảng điều khiển chia thành 6 nhóm: Sản phẩm, Danh mục, Tồn kho, Nhập Excel, Thông tin liên hệ và Lịch sử thao tác.
+- Trong các màn hình chức năng có nút quay lại bảng điều khiển; nút Làm mới đưa về trang chính.
+- Danh mục: có thể xem cây danh mục ngay bằng nút Danh sách danh mục.
+- Thông tin liên hệ: xem thông tin hiện tại bằng nút tương ứng.
+- Lịch sử thao tác: xem 15 thao tác gần nhất bằng nút tương ứng.
+- Các nút hướng dẫn ở phiên bản giao diện đầu tiên vẫn dẫn đến cú pháp lệnh tương ứng. Các luồng thêm/sửa/tìm kiếm bằng hội thoại và nút bấm sẽ được chuyển đổi ở các giai đoạn tiếp theo.
+- Các lệnh quản trị hiện tại vẫn được giữ để dự phòng:
+  - /cats, /catadd <tên> hoặc /catadd <tên>|<parent_id>, /catedit <id> <tên mới>, /catdelete <id>, /catrestore <id>.
+  - /products <từ khóa>, /productadd <category_id>|<tên>|<SKU>|<model>|<thương hiệu>.
+  - /productedit <id> <name|sku|model|description|category|brand> <giá trị>, /productdelete <id>, /productrestore <id>.
+  - /specset <id>|<tên thông số>|<giá trị>|<đơn vị>, /spechide <id>, /specshow <id>.
+  - /contactset <tên>|<điện thoại>|<email>|<ghi chú>, /contact.
+  - /inventory, /stockfind, /stock, /stockinit, /stockin, /stockout, /stockadjust, /stockhistory.
+  - /audit [số dòng].
 - Nhập Excel: gửi file .xlsx có caption /import. Sheet đầu tiên cần các cột category_id, name, sku, model, brand, short_description, stock. Ô stock trống không cập nhật tồn kho; 0 là tồn kho đã xác nhận.
 
 ## Quy tắc
