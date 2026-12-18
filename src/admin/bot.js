@@ -299,7 +299,9 @@ adminBot.on('document',async ctx=>{
  try{
   const doc=ctx.message.document;
   if(!doc.file_name?.toLowerCase().endsWith('.xlsx'))return ctx.reply('Chỉ hỗ trợ file .xlsx.');
-  const flow=categoryFlows.get(ctx.from.id);\n  if(ctx.message.caption?.trim()!=='/import'&&flow?.step!=='await-import-file')return ctx.reply('Mở mục Nhập Excel hoặc gửi file với caption /import.');\n  categoryFlows.delete(ctx.from.id);
+  const flow=categoryFlows.get(ctx.from.id);
+  if(ctx.message.caption?.trim()!=='/import'&&flow?.step!=='await-import-file')return ctx.reply('Mở mục Nhập Excel hoặc gửi file với caption /import.');
+  categoryFlows.delete(ctx.from.id);
   if(doc.file_size>10*1024*1024)return ctx.reply('File vượt giới hạn 10 MB.');
   const {importWorkbook}=await import('../services/excel.service.js');
   const link=await ctx.telegram.getFileLink(doc.file_id);
