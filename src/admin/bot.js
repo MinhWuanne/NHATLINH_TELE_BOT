@@ -17,7 +17,7 @@ const sectionInfo = {
   contact: ['☎️ THÔNG TIN LIÊN HỆ', 'Thông tin hiển thị cho khách khi bấm “Xin giá sản phẩm này”.'],
   audit: ['📜 LỊCH SỬ THAO TÁC', 'Theo dõi các thay đổi do quản trị viên thực hiện.']
 };
-adminBot.command('help', ctx => ctx.reply('🛠 NHATLINH ADMIN\\n\\n/start — Mở bảng điều khiển\\n/help — Xem hướng dẫn\\n\\nSử dụng các nút trên bảng điều khiển để quản lý sản phẩm, danh mục, tồn kho, nhập Excel, thông tin liên hệ và lịch sử thao tác.'));
+adminBot.command('help', ctx => ctx.reply('🛠 NHATLINH ADMIN\n\n/start — Mở bảng điều khiển\n/help — Xem hướng dẫn\n\nSử dụng các nút trên bảng điều khiển để quản lý sản phẩm, danh mục, tồn kho, nhập Excel, thông tin liên hệ và lịch sử thao tác.'));
 adminBot.start(ctx => ctx.reply('🛠 NHATLINH ADMIN\nBảng điều khiển quản trị\n\nChọn nhóm chức năng bên dưới để bắt đầu.', adminHomeKeyboard()));
 adminBot.action('admin:home', async ctx => {
   await ctx.answerCbQuery();
@@ -32,6 +32,23 @@ adminBot.action(/^admin:(products|categories|inventory|import|contact|audit)$/, 
   catch { await ctx.reply(title+'\n'+description+'\n\nChọn thao tác:', adminSectionKeyboard(key)); }
 });
 const categoryFlows = new Map();
+const ADMIN_FLOW_TTL_MS = 30 * 60 * 1000;
+const MAX_ADMIN_FLOWS = 500;
+function setFlow(id, flow) {
+  categoryFlows.delete(id);
+  categoryFlows.set(id, { ...flow, updatedAt: Date.now() });
+  while (categoryFlows.size > MAX_ADMIN_FLOWS) categoryFlows.delete(categoryFlows.keys().next().value);
+}
+function getFlow(id) {
+  const flow = categoryFlows.get(id);
+  if (!flow) return null;
+  if (Date.now() - flow.updatedAt > ADMIN_FLOW_TTL_MS) {
+    categoryFlows.delete(id);
+    return null;
+  }
+  flow.updatedAt = Date.now();
+  return flow;
+}
 const categoryMenu = (rows, includeHidden = false) => {
   const visible = rows.filter(x => includeHidden || Number(x.is_active));
   const buttons = visible.map(x => [Markup.button.callback(
@@ -44,7 +61,7 @@ const categoryMenu = (rows, includeHidden = false) => {
 const categoryFlowBack = () => Markup.inlineKeyboard([[Markup.button.callback('❌ Hủy thao tác', 'admin:category:cancel')]]);
 adminBot.action('admin:category:add', async ctx => {
   await ctx.answerCbQuery();
-  categoryFlows.set(ctx.from.id,{step:'add-mode'});
+  setFlow(ctx.from.id,{step:'add-mode'});
   await ctx.reply('➕ THÊM DANH MỤC\nBạn muốn tạo danh mục gốc hay danh mục con?',Markup.inlineKeyboard([
     [Markup.button.callback('📁 Danh mục gốc','admin:category:add-root')],
     [Markup.button.callback('↳ Danh mục con','admin:category:add-child')],
@@ -53,7 +70,7 @@ adminBot.action('admin:category:add', async ctx => {
 });
 adminBot.action('admin:category:add-root', async ctx => {
   await ctx.answerCbQuery();
-  categoryFlows.set(ctx.from.id,{step:'add-name',parentId:null});
+  setFlow(ctx.from.id,{step:'add-name',parentId:null});
   await ctx.reply('Nhập tên danh mục gốc:',categoryFlowBack());
 });
 adminBot.action('admin:category:add-child', async ctx => {
@@ -62,13 +79,13 @@ adminBot.action('admin:category:add-child', async ctx => {
     const rows=await categories();
     const active=rows.filter(x=>Number(x.is_active));
     if(!active.length) return ctx.reply('Chưa có danh mục cha đang hoạt động.',categoryFlowBack());
-    categoryFlows.set(ctx.from.id,{step:'add-parent'});
+    setFlow(ctx.from.id,{step:'add-parent'});
     await ctx.reply('Chọn danh mục cha:',categoryMenu(active));
   } catch(e) { await fail(ctx,e); }
 });
 adminBot.action(/^admin:category:parent:(\d+)$/, async ctx => {
   await ctx.answerCbQuery();
-  categoryFlows.set(ctx.from.id,{step:'add-name',parentId:Number(ctx.match[1])});
+  setFlow(ctx.from.id,{step:'add-name',parentId:Number(ctx.match[1])});
   await ctx.reply('Nhập tên danh mục con:',categoryFlowBack());
 });
 adminBot.action('admin:category:edit', async ctx => {
@@ -76,7 +93,7 @@ adminBot.action('admin:category:edit', async ctx => {
   try {
     const rows=await categories();
     if(!rows.some(x=>Number(x.is_active))) return ctx.reply('Không có danh mục đang hoạt động.');
-    categoryFlows.set(ctx.from.id,{step:'edit-pick'});
+    setFlow(ctx.from.id,{step:'edit-pick'});
     await ctx.reply('Chọn danh mục muốn đổi tên:',categoryMenu(rows));
   } catch(e) { await fail(ctx,e); }
 });
@@ -84,27 +101,27 @@ adminBot.action('admin:category:visibility', async ctx => {
   await ctx.answerCbQuery();
   try {
     const rows=await categories();
-    categoryFlows.set(ctx.from.id,{step:'visibility-pick'});
+    setFlow(ctx.from.id,{step:'visibility-pick'});
     await ctx.reply('Chọn danh mục cần ẩn hoặc khôi phục:',categoryMenu(rows,true));
   } catch(e) { await fail(ctx,e); }
 });
 adminBot.action(/^admin:category:pick:(\d+)$/, async ctx => {
   await ctx.answerCbQuery();
   const id=Number(ctx.match[1]);
-  const flow=categoryFlows.get(ctx.from.id);
+  const flow=getFlow(ctx.from.id);
   if(!flow) return ctx.reply('Phiên thao tác đã hết. Hãy mở lại chức năng từ menu.');
   if(flow.step==='add-parent') {
-    categoryFlows.set(ctx.from.id,{step:'add-name',parentId:id});
+    setFlow(ctx.from.id,{step:'add-name',parentId:id});
     return ctx.reply('Nhập tên danh mục con:',categoryFlowBack());
   }
   if(flow.step==='edit-pick') {
-    categoryFlows.set(ctx.from.id,{step:'edit-name',categoryId:id});
+    setFlow(ctx.from.id,{step:'edit-name',categoryId:id});
     return ctx.reply('Nhập tên mới cho danh mục #'+id+':',categoryFlowBack());
   }
   if(flow.step==='visibility-pick') {
     const row=(await categories()).find(x=>Number(x.id)===id);
     if(!row) return ctx.reply('Không tìm thấy danh mục.');
-    categoryFlows.set(ctx.from.id,{step:'visibility-confirm',categoryId:id,active:Number(row.is_active)});
+    setFlow(ctx.from.id,{step:'visibility-confirm',categoryId:id,active:Number(row.is_active)});
     const action=Number(row.is_active)?'ẩn':'khôi phục';
     return ctx.reply('Bạn xác nhận '+action+' danh mục #'+id+' '+row.name+'?',Markup.inlineKeyboard([
       [Markup.button.callback('✅ Xác nhận','admin:category:visibility-confirm')],
@@ -114,7 +131,7 @@ adminBot.action(/^admin:category:pick:(\d+)$/, async ctx => {
 });
 adminBot.action('admin:category:visibility-confirm', async ctx => {
   await ctx.answerCbQuery();
-  const flow=categoryFlows.get(ctx.from.id);
+  const flow=getFlow(ctx.from.id);
   if(!flow||flow.step!=='visibility-confirm') return ctx.reply('Phiên thao tác đã hết. Hãy thực hiện lại.');
   try {
     if(flow.active) await categoryDelete(flow.categoryId,ctx.from.id);
@@ -178,29 +195,29 @@ async function showProduct(ctx,id){
   if(!p) return ctx.reply('Không tìm thấy sản phẩm. Hãy tìm lại trong danh sách.');
   await ctx.reply('📦 SẢN PHẨM #'+p.id+'\n'+p.name+'\nSKU: '+(p.sku||'—')+'\nModel: '+(p.model||'—')+'\nDanh mục: '+(p.category_name||'—')+'\nThương hiệu: '+(p.brand_name||'—')+'\nMô tả: '+(p.short_description||'—')+'\nTrạng thái: '+(Number(p.is_active)?'Đang hiển thị':'Đang ẩn'),productDetailKeyboard(p.id));
 }
-adminBot.action('admin:product:search',async ctx=>{await ctx.answerCbQuery();categoryFlows.set(ctx.from.id,{step:'product-search'});await ctx.reply('🔎 Nhập tên, SKU, model hoặc ID sản phẩm cần tìm:',adminFlowBack());});
-adminBot.action('admin:product:add',async ctx=>{await ctx.answerCbQuery();const rows=await categories();categoryFlows.set(ctx.from.id,{step:'product-add-name',data:{}});categoryFlows.set(ctx.from.id,{step:'product-add-category'});await ctx.reply('➕ Chọn danh mục cho sản phẩm mới:',categoryButtons(rows));});
-adminBot.action(/^admin:product:category:(\d+)$/,async ctx=>{await ctx.answerCbQuery();const f=categoryFlows.get(ctx.from.id);if(!f)return ctx.reply('Phiên thao tác đã hết.');if(f.step==='product-add-category'){categoryFlows.set(ctx.from.id,{step:'product-add-name',data:{categoryId:Number(ctx.match[1])}});return ctx.reply('Nhập tên sản phẩm:',adminFlowBack());}if(f.step==='product-edit-category'){try{await productEdit(f.productId,'category',ctx.match[1],ctx.from.id);categoryFlows.delete(ctx.from.id);return ctx.reply('✅ Đã đổi danh mục sản phẩm #'+f.productId+'.',adminSectionKeyboard('products'));}catch(e){return fail(ctx,e);}}return ctx.reply('Phiên thao tác không còn phù hợp.');});
-adminBot.action(/^admin:product:page:(\d+):(product|spec)$/,async ctx=>{await ctx.answerCbQuery();const flow=categoryFlows.get(ctx.from.id);if(!flow?.query)return ctx.reply('Phiên tìm kiếm đã hết. Hãy tìm lại.');const page=Number(ctx.match[1]),mode=ctx.match[2];categoryFlows.set(ctx.from.id,{...flow,page,step:mode==='spec'?'spec-product-search':'product-search'});try{await sendProductSearchPage(ctx,flow.query,page,mode,true);}catch(e){await fail(ctx,e);}});
+adminBot.action('admin:product:search',async ctx=>{await ctx.answerCbQuery();setFlow(ctx.from.id,{step:'product-search'});await ctx.reply('🔎 Nhập tên, SKU, model hoặc ID sản phẩm cần tìm:',adminFlowBack());});
+adminBot.action('admin:product:add',async ctx=>{await ctx.answerCbQuery();const rows=await categories();setFlow(ctx.from.id,{step:'product-add-name',data:{}});setFlow(ctx.from.id,{step:'product-add-category'});await ctx.reply('➕ Chọn danh mục cho sản phẩm mới:',categoryButtons(rows));});
+adminBot.action(/^admin:product:category:(\d+)$/,async ctx=>{await ctx.answerCbQuery();const f=getFlow(ctx.from.id);if(!f)return ctx.reply('Phiên thao tác đã hết.');if(f.step==='product-add-category'){setFlow(ctx.from.id,{step:'product-add-name',data:{categoryId:Number(ctx.match[1])}});return ctx.reply('Nhập tên sản phẩm:',adminFlowBack());}if(f.step==='product-edit-category'){try{await productEdit(f.productId,'category',ctx.match[1],ctx.from.id);categoryFlows.delete(ctx.from.id);return ctx.reply('✅ Đã đổi danh mục sản phẩm #'+f.productId+'.',adminSectionKeyboard('products'));}catch(e){return fail(ctx,e);}}return ctx.reply('Phiên thao tác không còn phù hợp.');});
+adminBot.action(/^admin:product:page:(\d+):(product|spec)$/,async ctx=>{await ctx.answerCbQuery();const flow=getFlow(ctx.from.id);if(!flow?.query)return ctx.reply('Phiên tìm kiếm đã hết. Hãy tìm lại.');const page=Number(ctx.match[1]),mode=ctx.match[2];setFlow(ctx.from.id,{...flow,page,step:mode==='spec'?'spec-product-search':'product-search'});try{await sendProductSearchPage(ctx,flow.query,page,mode,true);}catch(e){await fail(ctx,e);}});
 adminBot.action(/^admin:product:open:(\d+)$/,async ctx=>{await ctx.answerCbQuery();try{await showProduct(ctx,Number(ctx.match[1]));}catch(e){await fail(ctx,e);}});
 adminBot.action(/^admin:product:field:(name|sku|model|description|category|brand):(\d+)$/,async ctx=>{
  await ctx.answerCbQuery();const field=ctx.match[1],id=Number(ctx.match[2]);
- if(field==='category'){try{categoryFlows.set(ctx.from.id,{step:'product-edit-category',productId:id});await ctx.reply('Chọn danh mục mới:',categoryButtons(await categories()));}catch(e){await fail(ctx,e);}return;}
- categoryFlows.set(ctx.from.id,{step:'product-edit-field',productId:id,field});
+ if(field==='category'){try{setFlow(ctx.from.id,{step:'product-edit-category',productId:id});await ctx.reply('Chọn danh mục mới:',categoryButtons(await categories()));}catch(e){await fail(ctx,e);}return;}
+ setFlow(ctx.from.id,{step:'product-edit-field',productId:id,field});
  const labels={name:'tên sản phẩm',sku:'SKU (để trống nếu muốn xóa)',model:'model (để trống nếu muốn xóa)',description:'mô tả (để trống nếu muốn xóa)',brand:'thương hiệu (để trống nếu muốn xóa)'};
  await ctx.reply('Nhập '+labels[field]+':',adminFlowBack());
 });
 adminBot.action(/^admin:product:visibility:(\d+)$/,async ctx=>{
  await ctx.answerCbQuery();const id=Number(ctx.match[1]);
  try{const rows=await products(String(id));const p=rows.find(x=>Number(x.id)===id);if(!p)return ctx.reply('Không tìm thấy sản phẩm.');
- const active=Number(p.is_active)===1;categoryFlows.set(ctx.from.id,{step:'product-visibility-confirm',productId:id,active});
+ const active=Number(p.is_active)===1;setFlow(ctx.from.id,{step:'product-visibility-confirm',productId:id,active});
  await ctx.reply('Xác nhận '+(active?'ẩn':'khôi phục')+' sản phẩm #'+id+' '+p.name+'?',Markup.inlineKeyboard([[Markup.button.callback('✅ Xác nhận','admin:product:visibility:confirm')],[Markup.button.callback('❌ Hủy','admin:flow:cancel')]]));
  }catch(e){await fail(ctx,e);}
 });
-adminBot.action('admin:product:visibility:confirm',async ctx=>{await ctx.answerCbQuery();const f=categoryFlows.get(ctx.from.id);if(!f||f.step!=='product-visibility-confirm')return ctx.reply('Phiên thao tác đã hết.');try{await productVisibility(f.productId,!f.active,ctx.from.id);categoryFlows.delete(ctx.from.id);await ctx.reply('✅ Đã '+(f.active?'ẩn':'khôi phục')+' sản phẩm.',adminSectionKeyboard('products'));}catch(e){await fail(ctx,e);}});
-adminBot.action('admin:product:specs',async ctx=>{await ctx.answerCbQuery();categoryFlows.set(ctx.from.id,{step:'spec-product-search'});await ctx.reply('Nhập ID hoặc tên sản phẩm cần quản lý thông số:',adminFlowBack());});
+adminBot.action('admin:product:visibility:confirm',async ctx=>{await ctx.answerCbQuery();const f=getFlow(ctx.from.id);if(!f||f.step!=='product-visibility-confirm')return ctx.reply('Phiên thao tác đã hết.');try{await productVisibility(f.productId,!f.active,ctx.from.id);categoryFlows.delete(ctx.from.id);await ctx.reply('✅ Đã '+(f.active?'ẩn':'khôi phục')+' sản phẩm.',adminSectionKeyboard('products'));}catch(e){await fail(ctx,e);}});
+adminBot.action('admin:product:specs',async ctx=>{await ctx.answerCbQuery();setFlow(ctx.from.id,{step:'spec-product-search'});await ctx.reply('Nhập ID hoặc tên sản phẩm cần quản lý thông số:',adminFlowBack());});
 adminBot.action(/^admin:product:spec:(\d+)$/,async ctx=>{await ctx.answerCbQuery();const id=Number(ctx.match[1]);await ctx.reply('🧩 THÔNG SỐ KỸ THUẬT · SẢN PHẨM #'+id,Markup.inlineKeyboard([[Markup.button.callback('➕ Thêm / cập nhật thông số','admin:product:spec-add:'+id)],[Markup.button.callback('🙈 Ẩn thông số với khách','admin:product:spec-hide:'+id)],[Markup.button.callback('👁 Hiện thông số với khách','admin:product:spec-show:'+id)],[Markup.button.callback('⬅️ Quay lại sản phẩm','admin:product:open:'+id)]]));});
-adminBot.action(/^admin:product:spec-add:(\d+)$/,async ctx=>{await ctx.answerCbQuery();categoryFlows.set(ctx.from.id,{step:'spec-add-name',productId:Number(ctx.match[1])});await ctx.reply('Nhập tên thông số kỹ thuật:',adminFlowBack());});
+adminBot.action(/^admin:product:spec-add:(\d+)$/,async ctx=>{await ctx.answerCbQuery();setFlow(ctx.from.id,{step:'spec-add-name',productId:Number(ctx.match[1])});await ctx.reply('Nhập tên thông số kỹ thuật:',adminFlowBack());});
 adminBot.action(/^admin:product:spec-(hide|show):(\d+)$/,async ctx=>{await ctx.answerCbQuery();const visible=ctx.match[1]==='show',id=Number(ctx.match[2]);try{await specsVisibility(id,visible,ctx.from.id);await ctx.reply('✅ Đã '+(visible?'hiện':'ẩn')+' thông số kỹ thuật của sản phẩm #'+id+'.');}catch(e){await fail(ctx,e);}});
 adminBot.action('admin:flow:cancel',async ctx=>{await ctx.answerCbQuery('Đã hủy');categoryFlows.delete(ctx.from.id);await ctx.reply('Đã hủy thao tác.',adminHomeKeyboard());});
 
@@ -222,43 +239,43 @@ async function showInventoryProduct(ctx,id){
 async function sendInventoryPage(ctx,page){const r=await listInventory(page,10);const rows=[...r.rows.map(p=>[Markup.button.callback('#'+p.id+' · '+p.name.slice(0,42),'admin:inventory:product:'+p.id)])];const pages=Math.max(1,Math.ceil(r.total/r.pageSize));const nav=[];if(r.page>1)nav.push(Markup.button.callback('⬅️ Trước','admin:inventory:page:'+(r.page-1)));nav.push(Markup.button.callback(r.page+'/'+pages,'admin:inventory:list'));if(r.page<pages)nav.push(Markup.button.callback('Tiếp ➡️','admin:inventory:page:'+(r.page+1)));if(nav.length)rows.push(nav);rows.push([Markup.button.callback('⬅️ Menu tồn kho','admin:inventory')]);await ctx.reply('🏬 TỒN KHO · Trang '+r.page+'/'+pages+' · '+r.total+' sản phẩm\n'+r.rows.map(p=>'#'+p.id+' '+p.name+' · '+(p.is_initialized?p.quantity_on_hand+' cái':'Chưa khởi tạo')).join('\n'),Markup.inlineKeyboard(rows));}
 adminBot.action('admin:inventory:list',async ctx=>{await ctx.answerCbQuery();try{await sendInventoryPage(ctx,1);}catch(e){await fail(ctx,e);}});
 adminBot.action(/^admin:inventory:page:(\d+)$/,async ctx=>{await ctx.answerCbQuery();try{await sendInventoryPage(ctx,Number(ctx.match[1]));}catch(e){await fail(ctx,e);}});
-adminBot.action('admin:inventory:search',async ctx=>{await ctx.answerCbQuery();categoryFlows.set(ctx.from.id,{step:'inventory-search'});await ctx.reply('Nhập tên, SKU, model hoặc ID sản phẩm:',adminFlowBack());});
-adminBot.action('admin:inventory:in',async ctx=>{await ctx.answerCbQuery();categoryFlows.set(ctx.from.id,{step:'inventory-search-for-action',types:['INITIALIZE','IN']});await ctx.reply('Nhập tên, SKU, model hoặc ID sản phẩm:',adminFlowBack());});
-adminBot.action('admin:inventory:out',async ctx=>{await ctx.answerCbQuery();categoryFlows.set(ctx.from.id,{step:'inventory-search-for-action',types:['OUT','ADJUST']});await ctx.reply('Nhập tên, SKU, model hoặc ID sản phẩm:',adminFlowBack());});
+adminBot.action('admin:inventory:search',async ctx=>{await ctx.answerCbQuery();setFlow(ctx.from.id,{step:'inventory-search'});await ctx.reply('Nhập tên, SKU, model hoặc ID sản phẩm:',adminFlowBack());});
+adminBot.action('admin:inventory:in',async ctx=>{await ctx.answerCbQuery();setFlow(ctx.from.id,{step:'inventory-search-for-action',types:['INITIALIZE','IN']});await ctx.reply('Nhập tên, SKU, model hoặc ID sản phẩm:',adminFlowBack());});
+adminBot.action('admin:inventory:out',async ctx=>{await ctx.answerCbQuery();setFlow(ctx.from.id,{step:'inventory-search-for-action',types:['OUT','ADJUST']});await ctx.reply('Nhập tên, SKU, model hoặc ID sản phẩm:',adminFlowBack());});
 adminBot.action(/^admin:inventory:product:(\d+)$/,async ctx=>{await ctx.answerCbQuery();try{await showInventoryProduct(ctx,Number(ctx.match[1]));}catch(e){await fail(ctx,e);}});
-adminBot.action(/^admin:inventory:do:(INITIALIZE|IN|OUT|ADJUST):(\d+)$/,async ctx=>{await ctx.answerCbQuery();const type=ctx.match[1],id=Number(ctx.match[2]);categoryFlows.set(ctx.from.id,{step:'inventory-quantity',type,productId:id});await ctx.reply((({INITIALIZE:'Nhập số tồn ban đầu',IN:'Nhập số lượng nhập thêm',OUT:'Nhập số lượng xuất kho',ADJUST:'Nhập số tồn thực tế mới'})[type])+':',adminFlowBack());});
+adminBot.action(/^admin:inventory:do:(INITIALIZE|IN|OUT|ADJUST):(\d+)$/,async ctx=>{await ctx.answerCbQuery();const type=ctx.match[1],id=Number(ctx.match[2]);setFlow(ctx.from.id,{step:'inventory-quantity',type,productId:id});await ctx.reply((({INITIALIZE:'Nhập số tồn ban đầu',IN:'Nhập số lượng nhập thêm',OUT:'Nhập số lượng xuất kho',ADJUST:'Nhập số tồn thực tế mới'})[type])+':',adminFlowBack());});
 adminBot.action(/^admin:inventory:history:(\d+)$/,async ctx=>{await ctx.answerCbQuery();try{const rows=await getInventoryHistory(Number(ctx.match[1]),15);await ctx.reply('🕘 LỊCH SỬ TỒN KHO\n'+(rows.map(x=>x.movement_type+' · '+(x.quantity_before??'—')+' → '+x.quantity_after+' · '+new Date(x.created_at).toLocaleString('vi-VN')+(x.note?' · '+x.note:'')).join('\n')||'Chưa có lịch sử.'));}catch(e){await fail(ctx,e);}});
-adminBot.action('admin:contact:edit',async ctx=>{await ctx.answerCbQuery();categoryFlows.set(ctx.from.id,{step:'contact-name',data:{}});await ctx.reply('Nhập tên người liên hệ:',adminFlowBack());});
-adminBot.action('admin:import:start',async ctx=>{await ctx.answerCbQuery();categoryFlows.set(ctx.from.id,{step:'await-import-file'});await ctx.reply('📥 Gửi tệp .xlsx ngay trong cuộc trò chuyện này. Bot sẽ kiểm tra và nhập worksheet đầu tiên. Ô stock trống vẫn được giữ là chưa cập nhật tồn kho.',adminFlowBack());});
+adminBot.action('admin:contact:edit',async ctx=>{await ctx.answerCbQuery();setFlow(ctx.from.id,{step:'contact-name',data:{}});await ctx.reply('Nhập tên người liên hệ:',adminFlowBack());});
+adminBot.action('admin:import:start',async ctx=>{await ctx.answerCbQuery();setFlow(ctx.from.id,{step:'await-import-file'});await ctx.reply('📥 Gửi tệp .xlsx ngay trong cuộc trò chuyện này. Bot sẽ kiểm tra và nhập worksheet đầu tiên. Ô stock trống vẫn được giữ là chưa cập nhật tồn kho.',adminFlowBack());});
 
 adminBot.on('text', async (ctx,next) => {
- const flow=categoryFlows.get(ctx.from.id);if(!flow)return next();
+ const flow=getFlow(ctx.from.id);if(!flow)return next();
  const value=ctx.message.text.trim();if(!value)return ctx.reply('Nội dung không được để trống.',adminFlowBack());
  try{
   if(flow.step==='add-name'){const id=await categoryAdd(value,flow.parentId,ctx.from.id);categoryFlows.delete(ctx.from.id);return ctx.reply('✅ Đã tạo danh mục #'+id+'.',adminSectionKeyboard('categories'));}
   if(flow.step==='edit-name'){await categoryEdit(flow.categoryId,value,ctx.from.id);categoryFlows.delete(ctx.from.id);return ctx.reply('✅ Đã đổi tên danh mục #'+flow.categoryId+'.',adminSectionKeyboard('categories'));}
   if(flow.step==='product-search'||flow.step==='spec-product-search'||flow.step==='inventory-search'||flow.step==='inventory-search-for-action'){
    if(flow.step.startsWith('inventory-')){const rows=await findInventoryProducts(value,10);if(!rows.length)return ctx.reply('Không tìm thấy kết quả. Hãy thử từ khóa khác hoặc hủy.',adminFlowBack());return ctx.reply('Chọn sản phẩm (tối đa 10 kết quả phù hợp nhất):',inventoryProductButtons(rows));}
-   categoryFlows.set(ctx.from.id,{step:flow.step,query:value,page:1});
+   setFlow(ctx.from.id,{step:flow.step,query:value,page:1});
    return sendProductSearchPage(ctx,value,1,flow.step==='spec-product-search'?'spec':'product');
   }
-  if(flow.step==='product-add-name'){flow.data.name=value;categoryFlows.set(ctx.from.id,{...flow,step:'product-add-sku'});return ctx.reply('Nhập SKU (không có thì gửi dấu -):',adminFlowBack());}
-  if(flow.step==='product-add-sku'){flow.data.sku=value==='-'?'':value;categoryFlows.set(ctx.from.id,{...flow,step:'product-add-model'});return ctx.reply('Nhập model (không có thì gửi dấu -):',adminFlowBack());}
-  if(flow.step==='product-add-model'){flow.data.model=value==='-'?'':value;categoryFlows.set(ctx.from.id,{...flow,step:'product-add-brand'});return ctx.reply('Nhập thương hiệu (không có thì gửi dấu -):',adminFlowBack());}
+  if(flow.step==='product-add-name'){flow.data.name=value;setFlow(ctx.from.id,{...flow,step:'product-add-sku'});return ctx.reply('Nhập SKU (không có thì gửi dấu -):',adminFlowBack());}
+  if(flow.step==='product-add-sku'){flow.data.sku=value==='-'?'':value;setFlow(ctx.from.id,{...flow,step:'product-add-model'});return ctx.reply('Nhập model (không có thì gửi dấu -):',adminFlowBack());}
+  if(flow.step==='product-add-model'){flow.data.model=value==='-'?'':value;setFlow(ctx.from.id,{...flow,step:'product-add-brand'});return ctx.reply('Nhập thương hiệu (không có thì gửi dấu -):',adminFlowBack());}
   if(flow.step==='product-add-brand'){const d=flow.data;const id=await productAdd(d.categoryId,d.name,d.sku,d.model,value==='-'?'':value,ctx.from.id);categoryFlows.delete(ctx.from.id);return ctx.reply('✅ Đã tạo sản phẩm #'+id+'.',adminSectionKeyboard('products'));}
   if(flow.step==='product-edit-field'){await productEdit(flow.productId,flow.field,value,ctx.from.id);categoryFlows.delete(ctx.from.id);return ctx.reply('✅ Đã cập nhật sản phẩm #'+flow.productId+'.',adminSectionKeyboard('products'));}
   if(flow.step==='product-edit-category'){await productEdit(flow.productId,'category',value,ctx.from.id);categoryFlows.delete(ctx.from.id);return ctx.reply('✅ Đã đổi danh mục sản phẩm #'+flow.productId+'.',adminSectionKeyboard('products'));}
-  if(flow.step==='spec-add-name'){categoryFlows.set(ctx.from.id,{...flow,step:'spec-add-value',specName:value});return ctx.reply('Nhập giá trị thông số:',adminFlowBack());}
-  if(flow.step==='spec-add-value'){categoryFlows.set(ctx.from.id,{...flow,step:'spec-add-unit',specValue:value});return ctx.reply('Nhập đơn vị (không có thì gửi dấu -):',adminFlowBack());}
+  if(flow.step==='spec-add-name'){setFlow(ctx.from.id,{...flow,step:'spec-add-value',specName:value});return ctx.reply('Nhập giá trị thông số:',adminFlowBack());}
+  if(flow.step==='spec-add-value'){setFlow(ctx.from.id,{...flow,step:'spec-add-unit',specValue:value});return ctx.reply('Nhập đơn vị (không có thì gửi dấu -):',adminFlowBack());}
   if(flow.step==='spec-add-unit'){await specSet(flow.productId,flow.specName,flow.specValue,value==='-'?'':value,ctx.from.id);categoryFlows.delete(ctx.from.id);return ctx.reply('✅ Đã lưu thông số cho sản phẩm #'+flow.productId+'.',adminSectionKeyboard('products'));}
-  if(flow.step==='inventory-quantity'){if(!/^\d+$/.test(value)|| (flow.type!=='ADJUST'&&Number(value)<=0))return ctx.reply(flow.type==='ADJUST'?'Số lượng phải là số nguyên không âm. Nhập lại:':'Số lượng phải là số nguyên lớn hơn 0. Nhập lại:',adminFlowBack());categoryFlows.set(ctx.from.id,{...flow,quantity:Number(value),step:'inventory-note'});return ctx.reply('Nhập ghi chú (không có thì gửi dấu -):',adminFlowBack());}
+  if(flow.step==='inventory-quantity'){if(!/^\d+$/.test(value)|| (flow.type!=='ADJUST'&&Number(value)<=0))return ctx.reply(flow.type==='ADJUST'?'Số lượng phải là số nguyên không âm. Nhập lại:':'Số lượng phải là số nguyên lớn hơn 0. Nhập lại:',adminFlowBack());setFlow(ctx.from.id,{...flow,quantity:Number(value),step:'inventory-note'});return ctx.reply('Nhập ghi chú (không có thì gửi dấu -):',adminFlowBack());}
   if(flow.step==='inventory-note'){const r=await changeInventory({productId:flow.productId,type:flow.type,quantity:flow.quantity,note:value==='-'?'':value,adminTelegramId:ctx.from.id});categoryFlows.delete(ctx.from.id);return ctx.reply('✅ Đã cập nhật tồn kho\n'+line(r.product)+'\n'+(r.before===null?'Chưa khởi tạo':r.before)+' → '+r.after+' (thay đổi '+(r.delta>0?'+':'')+r.delta+')',adminSectionKeyboard('inventory'));}
-  if(flow.step==='contact-name'){flow.data.name=value;categoryFlows.set(ctx.from.id,{...flow,step:'contact-phone'});return ctx.reply('Nhập số điện thoại:',adminFlowBack());}
-  if(flow.step==='contact-phone'){flow.data.phone=value;categoryFlows.set(ctx.from.id,{...flow,step:'contact-email'});return ctx.reply('Nhập email (không có thì gửi dấu -):',adminFlowBack());}
-  if(flow.step==='contact-email'){flow.data.email=value==='-'?'':value;categoryFlows.set(ctx.from.id,{...flow,step:'contact-note'});return ctx.reply('Nhập ghi chú (không có thì gửi dấu -):',adminFlowBack());}
+  if(flow.step==='contact-name'){flow.data.name=value;setFlow(ctx.from.id,{...flow,step:'contact-phone'});return ctx.reply('Nhập số điện thoại:',adminFlowBack());}
+  if(flow.step==='contact-phone'){flow.data.phone=value;setFlow(ctx.from.id,{...flow,step:'contact-email'});return ctx.reply('Nhập email (không có thì gửi dấu -):',adminFlowBack());}
+  if(flow.step==='contact-email'){flow.data.email=value==='-'?'':value;setFlow(ctx.from.id,{...flow,step:'contact-note'});return ctx.reply('Nhập ghi chú (không có thì gửi dấu -):',adminFlowBack());}
   if(flow.step==='contact-note'){const r=await contactSet(flow.data.name,flow.data.phone,flow.data.email,value==='-'?'':value,ctx.from.id);categoryFlows.delete(ctx.from.id);return ctx.reply('✅ Đã lưu thông tin liên hệ: '+r.contact_name+' · '+r.phone,adminSectionKeyboard('contact'));}
   return next();
- }catch(e){if(flow.step==='inventory-note'){categoryFlows.set(ctx.from.id,{step:'inventory-quantity',type:flow.type,productId:flow.productId});return ctx.reply('❌ '+(e.message||'Không thể cập nhật tồn kho.')+'\nNhập lại số lượng:',adminFlowBack());}return ctx.reply('❌ '+(e.message||'Không thể thực hiện.')+'\nBạn có thể nhập lại hoặc hủy thao tác.',adminFlowBack());}
+ }catch(e){if(flow.step==='inventory-note'){setFlow(ctx.from.id,{step:'inventory-quantity',type:flow.type,productId:flow.productId});return ctx.reply('❌ '+(e.message||'Không thể cập nhật tồn kho.')+'\nNhập lại số lượng:',adminFlowBack());}return ctx.reply('❌ '+(e.message||'Không thể thực hiện.')+'\nBạn có thể nhập lại hoặc hủy thao tác.',adminFlowBack());}
 });
 adminBot.action('admin:categories:list', async ctx => {
   await ctx.answerCbQuery();
@@ -331,7 +348,7 @@ adminBot.on('document',async ctx=>{
  try{
   const doc=ctx.message.document;
   if(!doc.file_name?.toLowerCase().endsWith('.xlsx'))return ctx.reply('Chỉ hỗ trợ file .xlsx.');
-  const flow=categoryFlows.get(ctx.from.id);
+  const flow=getFlow(ctx.from.id);
   if(ctx.message.caption?.trim()!=='/import'&&flow?.step!=='await-import-file')return ctx.reply('Mở mục Nhập Excel hoặc gửi file với caption /import.');
   categoryFlows.delete(ctx.from.id);
   if(doc.file_size>10*1024*1024)return ctx.reply('File vượt giới hạn 10 MB.');
