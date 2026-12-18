@@ -16,10 +16,10 @@
 - Gõ /start để mở bảng điều khiển quản trị bằng nút bấm.
 - Bảng điều khiển chia thành 6 nhóm: Sản phẩm, Danh mục, Tồn kho, Nhập Excel, Thông tin liên hệ và Lịch sử thao tác.
 - Trong các màn hình chức năng có nút quay lại bảng điều khiển; nút Làm mới đưa về trang chính.
-- Danh mục: có thể xem cây danh mục ngay bằng nút Danh sách danh mục.
+- Danh mục: xem cây danh mục; thêm danh mục gốc/con bằng cách chọn loại, chọn danh mục cha (nếu là danh mục con) rồi nhập tên; đổi tên bằng cách chọn danh mục rồi nhập tên mới; ẩn/khôi phục bằng cách chọn danh mục và xác nhận. Các quy tắc an toàn hiện có của database/service vẫn được áp dụng.
 - Thông tin liên hệ: xem thông tin hiện tại bằng nút tương ứng.
 - Lịch sử thao tác: xem 15 thao tác gần nhất bằng nút tương ứng.
-- Các nút hướng dẫn ở phiên bản giao diện đầu tiên vẫn dẫn đến cú pháp lệnh tương ứng. Các luồng thêm/sửa/tìm kiếm bằng hội thoại và nút bấm sẽ được chuyển đổi ở các giai đoạn tiếp theo.
+- Các luồng CRUD danh mục đã chuyển sang nút bấm và nhập liệu theo từng bước. Các luồng sản phẩm, tồn kho, nhập Excel và cập nhật liên hệ hiện vẫn có nút hướng dẫn cú pháp; sẽ được chuyển đổi tiếp ở các giai đoạn sau.
 - Các lệnh quản trị hiện tại vẫn được giữ để dự phòng:
   - /cats, /catadd <tên> hoặc /catadd <tên>|<parent_id>, /catedit <id> <tên mới>, /catdelete <id>, /catrestore <id>.
   - /products <từ khóa>, /productadd <category_id>|<tên>|<SKU>|<model>|<thương hiệu>.
