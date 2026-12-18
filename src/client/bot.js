@@ -126,7 +126,12 @@ clientBot.action(/^client:cat:(\d+):(\d+)$/, async ctx => {
     ), 3);
     rows.push([Markup.button.callback('🔎 TÌM TRONG NHÓM NÀY', 'client:catsearch:' + id)]);
     rows.push(homeButton());
-    return ctx.reply('📂 DANH MỤC CON', Markup.inlineKeyboard(rows));
+    const keyboard = Markup.inlineKeyboard(rows);
+    try { return await ctx.editMessageText('📂 DANH MỤC CON', keyboard); }
+    catch (e) {
+      if (String(e.description || e.message).includes('message is not modified')) return;
+      return ctx.reply('📂 DANH MỤC CON', keyboard);
+    }
   }
 
   const total = await getCategoryProductCount(id);
@@ -148,10 +153,13 @@ clientBot.action(/^client:cat:(\d+):(\d+)$/, async ctx => {
   rows.push([Markup.button.callback('🔎 TÌM TRONG DANH MỤC', 'client:catsearch:' + id)]);
   rows.push(homeButton());
 
-  await ctx.reply(
-    '📦 SẢN PHẨM TRONG DANH MỤC\nTổng: ' + total + ' sản phẩm | Trang ' + (page + 1) + '/' + pages,
-    Markup.inlineKeyboard(rows)
-  );
+  const message = '📦 SẢN PHẨM TRONG DANH MỤC\nTổng: ' + total + ' sản phẩm | Trang ' + (page + 1) + '/' + pages;
+  const keyboard = Markup.inlineKeyboard(rows);
+  try { return await ctx.editMessageText(message, keyboard); }
+  catch (e) {
+    if (String(e.description || e.message).includes('message is not modified')) return;
+    return ctx.reply(message, keyboard);
+  }
 });
 
 clientBot.action(/^client:catsearch:(\d+)$/, async ctx => {
