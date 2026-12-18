@@ -9,7 +9,7 @@ export async function importWorkbook(buffer,adminId){
  if (sh.rowCount > 5001) throw Error('File vượt giới hạn 5.000 dòng dữ liệu. Hãy chia nhỏ tệp trước khi nhập.');
  const headers={};sh.getRow(1).eachCell((c,i)=>headers[String(c.value??'').trim().toLowerCase()]=i);
  for(const h of ['category_id','name'])if(!headers[h])throw Error('Thiếu cột bắt buộc '+h);
- const conn=await pool.getConnection();let imported=0,skipped=0,errorCount=0;const errors=[];const addError=message=>{errorCount++;if(errors.length<30)addError(message);};
+ const conn=await pool.getConnection();let imported=0,skipped=0,errorCount=0;const errors=[];const addError=message=>{errorCount++;if(errors.length<30)errors.push(message);};
  try{
   await conn.beginTransaction();const [[wh]]=await conn.execute('SELECT id FROM warehouses WHERE code=? AND is_active=1',[env.defaultWarehouseCode]);if(!wh)throw Error('Không tìm thấy kho mặc định.');
   for(let n=2;n<=sh.rowCount;n++){
