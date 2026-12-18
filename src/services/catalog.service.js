@@ -89,7 +89,8 @@ function scoreProduct(product, query) {
     product.model,
     product.brand_name,
     product.search_text,
-    product.identifiers
+    product.identifiers,
+    product.searchable_specs
   ].map(normalize).filter(Boolean);
   const searchable = fields.join(' ');
   const fieldTokens = [...new Set(searchable.split(/\s+/).filter(Boolean))];
@@ -144,13 +145,14 @@ async function searchRows(query, categoryId = null) {
   const [rows] = await pool.execute(
     `${categoryCte}
      SELECT ${productColumns}, p.model, p.search_text,
-       GROUP_CONCAT(DISTINCT pi.identifier_value SEPARATOR ' ') AS identifiers
+       (SELECT GROUP_CONCAT(pi.identifier_value SEPARATOR ' ')
+        FROM product_identifiers pi WHERE pi.product_id = p.id) AS identifiers,
+       (SELECT GROUP_CONCAT(COALESCE(pav.value_text, CAST(pav.value_number AS CHAR)) SEPARATOR ' ')
+        FROM product_attribute_values pav WHERE pav.product_id = p.id) AS searchable_specs
      FROM products p
      LEFT JOIN brands b ON b.id = p.brand_id
      ${inventoryJoin}
-     LEFT JOIN product_identifiers pi ON pi.product_id = p.id
      WHERE p.is_active = 1 ${categoryFilter}
-     GROUP BY p.id
      ORDER BY p.id DESC`,
     params
   );
