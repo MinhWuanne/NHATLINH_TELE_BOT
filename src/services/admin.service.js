@@ -10,6 +10,42 @@ export async function categoryEdit(id,name,admin){return tx(async c=>{const cate
 export async function categoryDelete(id,admin){return tx(async c=>{const categoryId=Number(id);if(!Number.isSafeInteger(categoryId)||categoryId<=0)throw Error('ID danh mục không hợp lệ.');const [[o]]=await c.execute('SELECT * FROM categories WHERE id=? FOR UPDATE',[categoryId]);if(!o)throw Error('Không tìm thấy danh mục.');if(!Number(o.is_active))throw Error('Danh mục đã được ẩn trước đó.');const [[n]]=await c.execute('SELECT (SELECT COUNT(*) FROM categories WHERE parent_id=?) child_count,(SELECT COUNT(*) FROM products WHERE category_id=?) product_count',[categoryId,categoryId]);if(Number(n.child_count)||Number(n.product_count))throw Error('Không thể ẩn danh mục này vì vẫn còn '+n.child_count+' danh mục con và '+n.product_count+' sản phẩm (kể cả dữ liệu đã ẩn). Hãy xử lý các mục bên trong trước.');await c.execute('UPDATE categories SET is_active=0 WHERE id=?',[categoryId]);await log(c,admin,'CATEGORY_DELETE','category',categoryId,o,{...o,is_active:0});});}
 export async function categoryRestore(id,admin){return tx(async c=>{const categoryId=Number(id);if(!Number.isSafeInteger(categoryId)||categoryId<=0)throw Error('ID danh mục không hợp lệ.');const [[o]]=await c.execute('SELECT * FROM categories WHERE id=? FOR UPDATE',[categoryId]);if(!o)throw Error('Không tìm thấy danh mục.');if(Number(o.is_active))throw Error('Danh mục đang hoạt động.');if(o.parent_id){const [[p]]=await c.execute('SELECT id FROM categories WHERE id=? AND is_active=1',[o.parent_id]);if(!p)throw Error('Không thể khôi phục: danh mục cha đang bị ẩn. Hãy khôi phục danh mục cha trước.');}await ensureUniqueSibling(c,o.name,o.parent_id,categoryId);await c.execute('UPDATE categories SET is_active=1 WHERE id=?',[categoryId]);await log(c,admin,'CATEGORY_RESTORE','category',categoryId,o,{...o,is_active:1});});}
 export async function searchProductsPage(q,page=1,pageSize=8){const query=String(q??'').trim();const t='%'+query+'%';const numeric=/^#?\d+$/.test(query)?Number(query.replace('#','')):null;const current=Math.max(1,Number(page)||1);const offset=(current-1)*pageSize;const where='(p.name LIKE ? OR p.sku LIKE ? OR p.model LIKE ? OR CAST(p.id AS CHAR)=?)';const params=[t,t,t,numeric??query];const [[count]]=await pool.execute('SELECT COUNT(DISTINCT p.id) total FROM products p WHERE '+where,params);const [rows]=await pool.execute('SELECT p.id,p.name,p.sku,p.model,p.short_description,p.is_active,c.name category_name,b.name brand_name FROM products p JOIN categories c ON c.id=p.category_id LEFT JOIN brands b ON b.id=p.brand_id WHERE '+where+' ORDER BY CASE WHEN p.id=? THEN 0 WHEN p.sku=? THEN 1 ELSE 2 END,p.name LIMIT ? OFFSET ?',[...params,numeric??-1,query,pageSize,offset]);return {rows,total:Number(count.total),page:current,pageSize};}
+export async function adminProductFilterOptions(){
+ const [categoryRows]=await pool.execute('SELECT id,name FROM categories WHERE is_active=1 ORDER BY name,id');
+ const [brandRows]=await pool.execute('SELECT id,name FROM brands WHERE is_active=1 ORDER BY name,id');
+ return {categories:categoryRows,brands:brandRows};
+}
+export async function searchAdminProductsPage(filters={},page=1,pageSize=5){
+ const query=String(filters.query??'').trim();
+ const categoryId=filters.categoryId?Number(filters.categoryId):null;
+ const brandId=filters.brandId?Number(filters.brandId):null;
+ const visibility=['active','hidden'].includes(filters.visibility)?filters.visibility:'all';
+ if(categoryId!==null&&(!Number.isSafeInteger(categoryId)||categoryId<=0))throw Error('ID danh mục lọc không hợp lệ.');
+ if(brandId!==null&&(!Number.isSafeInteger(brandId)||brandId<=0))throw Error('ID thương hiệu lọc không hợp lệ.');
+ const clauses=[],params=[];
+ if(query){
+  const term='%'+query+'%';
+  const numeric=/^#?\\d+$/.test(query)?Number(query.replace('#','')):null;
+  clauses.push('(p.name LIKE ? OR p.sku LIKE ? OR p.model LIKE ? OR CAST(p.id AS CHAR)=?)');
+  params.push(term,term,term,numeric??query);
+ }
+ if(categoryId!==null){clauses.push('p.category_id=?');params.push(categoryId);}
+ if(brandId!==null){clauses.push('p.brand_id=?');params.push(brandId);}
+ if(visibility==='active')clauses.push('p.is_active=1');
+ if(visibility==='hidden')clauses.push('p.is_active=0');
+ const where=clauses.length?' WHERE '+clauses.join(' AND '):'';
+ const size=Math.min(20,Math.max(1,Number(pageSize)||5));
+ const current=Math.max(1,Number(page)||1);
+ const [[count]]=await pool.execute('SELECT COUNT(*) total FROM products p'+where,params);
+ const total=Number(count.total),pages=Math.max(1,Math.ceil(total/size)),safePage=Math.min(current,pages);
+ const orderQuery=query&&/^#?\\d+$/.test(query)?Number(query.replace('#','')):-1;
+ const [rows]=await pool.execute(
+  'SELECT p.id,p.name,p.sku,p.model,p.short_description,p.is_active,c.name category_name,b.name brand_name FROM products p JOIN categories c ON c.id=p.category_id LEFT JOIN brands b ON b.id=p.brand_id'+where+
+  ' ORDER BY CASE WHEN p.id=? THEN 0 WHEN p.sku=? THEN 1 ELSE 2 END,p.name,p.id LIMIT ? OFFSET ?',
+  [...params,orderQuery,query,size,(safePage-1)*size]
+ );
+ return {rows,total,page:safePage,pageSize:size,pages,filters:{query,categoryId,brandId,visibility}};
+}
 export async function products(q){const t='%'+q+'%';const [r]=await pool.execute('SELECT p.id,p.name,p.sku,p.model,p.short_description,p.is_active,c.name category_name,b.name brand_name FROM products p JOIN categories c ON c.id=p.category_id LEFT JOIN brands b ON b.id=p.brand_id WHERE p.name LIKE ? OR p.sku LIKE ? OR p.model LIKE ? OR CAST(p.id AS CHAR)=? ORDER BY p.name LIMIT 20',[t,t,t,q]);return r;}
 export async function productAdd(cat,name,sku,model,brand,admin){return tx(async c=>{const [[x]]=await c.execute('SELECT id FROM categories WHERE id=? AND is_active=1',[cat]);if(!x)throw Error('Danh mục không hợp lệ.');let bid=null;if(brand){const norm=normalizeBrandName(brand);const [b]=await c.execute('INSERT INTO brands(name,normalized_name) VALUES(?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id),name=VALUES(name)',[brand,norm]);bid=b.insertId||null;if(!bid){const [[z]]=await c.execute('SELECT id FROM brands WHERE normalized_name=?',[norm]);bid=z.id;}}const [r]=await c.execute('INSERT INTO products(category_id,brand_id,sku,name,model,is_active,show_specs) VALUES(?,?,?,?,?,1,1)',[cat,bid,sku||null,name,model||null]);await log(c,admin,'PRODUCT_CREATE','product',r.insertId,null,{cat,name,sku,model,brand});return r.insertId;});}
 export async function productEdit(id,field,value,admin){const cols={name:'name',sku:'sku',model:'model',description:'short_description',category:'category_id',brand:'brand_id'};const col=cols[field];if(!col)throw Error('Trường hợp lệ: name, sku, model, description, category.');return tx(async c=>{const [[o]]=await c.execute('SELECT * FROM products WHERE id=?',[id]);if(!o)throw Error('Không tìm thấy sản phẩm.');let v=value;if(field==='category'){v=Number(value);const [[z]]=await c.execute('SELECT id FROM categories WHERE id=? AND is_active=1',[v]);if(!z)throw Error('Danh mục không hợp lệ.');}if(field==='brand'){const brand=String(value).trim();if(!brand)v=null;else{const norm=normalizeBrandName(brand);const [b]=await c.execute('INSERT INTO brands(name,normalized_name,is_active) VALUES(?,?,1) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id),name=VALUES(name)',[brand,norm]);v=b.insertId||null;if(!v){const [[z]]=await c.execute('SELECT id FROM brands WHERE normalized_name=?',[norm]);v=z.id;}}}await c.execute('UPDATE products SET '+col+'=? WHERE id=?',[v||null,id]);await log(c,admin,'PRODUCT_UPDATE','product',id,{[col]:o[col]},{[col]:v});});}
