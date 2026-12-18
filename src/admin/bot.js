@@ -1,7 +1,7 @@
 import { Telegraf } from 'telegraf';
 import { env } from '../config/env.js';
 import { requireAdmin } from '../shared/access.js';
-import { adminHomeKeyboard } from '../shared/keyboards.js';
+import { adminHomeKeyboard, adminSectionKeyboard } from '../shared/keyboards.js';
 import { changeInventory,findInventoryProducts,getInventoryHistory,getInventoryProduct,listInventory } from '../services/inventory.service.js';
 import { categories,categoryAdd,categoryEdit,categoryDelete,categoryRestore,products,productAdd,productEdit,productVisibility,specsVisibility,specSet,contactGet,contactSet,auditList } from '../services/admin.service.js';
 export const adminBot=new Telegraf(env.adminBotToken);adminBot.use(requireAdmin);
@@ -9,8 +9,70 @@ const fail=(ctx,e)=>ctx.reply('❌ '+(e.message||'Có lỗi xảy ra.'));
 const split=s=>s.split('|').map(x=>x.trim());
 const line=p=>'#'+p.id+' · '+p.name+(p.sku?' · SKU '+p.sku:'');
 function status(p){return !p||!Number(p.is_initialized)?'⚪ Chưa cập nhật tồn kho':Number(p.quantity_on_hand)>0?'🟢 Còn hàng':'🔴 Hết hàng';}
-adminBot.start(ctx=>ctx.reply('🛠 NhatLinh Admin',adminHomeKeyboard()));
-adminBot.action(/^admin:(products|categories|inventory|import|audit)$/,async ctx=>{await ctx.answerCbQuery();const msg={products:'/products <từ khóa> · /productadd <category_id>|<tên>|<SKU>|<model>|<brand> · /productedit <id> <name|sku|model|description|category|brand> <giá trị> · /productdelete <id> · /productrestore <id> · /specset <id>|<tên>|<giá trị>|<đơn vị> · /spechide <id> · /specshow <id>',categories:'/cats · /catadd <tên> hoặc /catadd <tên>|<parent_id> · /catedit <id> <tên mới> · /catdelete <id> (ẩn) · /catrestore <id>',inventory:'/inventory · /stockfind <từ khóa> · /stock <id> · /stockinit|stockin|stockout|stockadjust <id> <số lượng> [ghi chú] · /stockhistory <id>',import:'Gửi file .xlsx với caption /import. Cột: category_id, name, sku, model, brand, short_description, stock.',audit:'/audit [số dòng]',};await ctx.reply(msg[ctx.match[1]]);});
+const sectionInfo = {
+  products: ['📦 QUẢN LÝ SẢN PHẨM', 'Quản lý danh sách, thông tin và thông số kỹ thuật sản phẩm.'],
+  categories: ['📂 QUẢN LÝ DANH MỤC', 'Quản lý danh mục gốc và danh mục con.'],
+  inventory: ['🏬 QUẢN LÝ TỒN KHO', 'Tra cứu tồn kho, nhập, xuất, khởi tạo và điều chỉnh số lượng.'],
+  import: ['📥 NHẬP DỮ LIỆU EXCEL', 'Nhập danh sách sản phẩm từ tệp .xlsx.'],
+  contact: ['☎️ THÔNG TIN LIÊN HỆ', 'Thông tin hiển thị cho khách khi bấm “Xin giá sản phẩm này”.'],
+  audit: ['📜 LỊCH SỬ THAO TÁC', 'Theo dõi các thay đổi do quản trị viên thực hiện.']
+};
+adminBot.start(ctx => ctx.reply('🛠 NHATLINH ADMIN\\nBảng điều khiển quản trị\\n\\nChọn nhóm chức năng bên dưới để bắt đầu.', adminHomeKeyboard()));
+adminBot.action('admin:home', async ctx => {
+  await ctx.answerCbQuery();
+  try { await ctx.editMessageText('🛠 NHATLINH ADMIN\\nBảng điều khiển quản trị\\n\\nChọn nhóm chức năng:', adminHomeKeyboard()); }
+  catch { await ctx.reply('🛠 NHATLINH ADMIN\\nBảng điều khiển quản trị', adminHomeKeyboard()); }
+});
+adminBot.action(/^admin:(products|categories|inventory|import|contact|audit)$/, async ctx => {
+  await ctx.answerCbQuery();
+  const key = ctx.match[1];
+  const [title, description] = sectionInfo[key];
+  try { await ctx.editMessageText(title+'\\n'+description+'\\n\\nChọn thao tác:', adminSectionKeyboard(key)); }
+  catch { await ctx.reply(title+'\\n'+description+'\\n\\nChọn thao tác:', adminSectionKeyboard(key)); }
+});
+adminBot.action('admin:categories:list', async ctx => {
+  await ctx.answerCbQuery();
+  try {
+    const rows = await categories();
+    const text = categoryTreeLines(rows).join('\\n') || 'Chưa có danh mục.';
+    await ctx.reply('📂 DANH SÁCH DANH MỤC\\n\\n'+text, adminSectionKeyboard('categories'));
+  } catch (e) { await fail(ctx,e); }
+});
+adminBot.action('admin:contact:view', async ctx => {
+  await ctx.answerCbQuery();
+  try {
+    const r = await contactGet();
+    await ctx.reply(r ? '☎️ THÔNG TIN LIÊN HỆ\\n'+r.contact_name+' · '+r.phone+(r.email?' · '+r.email:'')+(r.note?'\\n'+r.note:'') : 'Chưa thiết lập thông tin liên hệ.', adminSectionKeyboard('contact'));
+  } catch (e) { await fail(ctx,e); }
+});
+adminBot.action('admin:audit:view', async ctx => {
+  await ctx.answerCbQuery();
+  try {
+    const rows = await auditList(15);
+    await ctx.reply('📜 15 THAO TÁC GẦN NHẤT\\n'+(rows.map(x=>'#'+x.id+' '+x.action+' '+x.entity_type+'#'+x.entity_id+' · '+new Date(x.created_at).toLocaleString('vi-VN')).join('\\n')||'Chưa có lịch sử.'), adminSectionKeyboard('audit'));
+  } catch (e) { await fail(ctx,e); }
+});
+const actionHints = {
+  'product-search':'Tìm sản phẩm hiện dùng lệnh /products <từ khóa>.',
+  'product-add':'Thêm sản phẩm hiện dùng /productadd <category_id>|<tên>|<SKU>|<model>|<brand>.',
+  'product-edit':'Chỉnh sửa: /productedit <id> <name|sku|model|description|category|brand> <giá trị>. Ẩn/khôi phục: /productdelete <id> hoặc /productrestore <id>.',
+  'product-specs':'Thông số: /specset <id>|<tên>|<giá trị>|<đơn vị>; /spechide <id>; /specshow <id>.',
+  'category-add':'Thêm danh mục gốc: /catadd <tên>. Danh mục con: /catadd <tên>|<parent_id>.',
+  'category-edit':'Đổi tên: /catedit <id> <tên mới>.',
+  'category-hide':'Ẩn: /catdelete <id>. Khôi phục: /catrestore <id>. Danh mục phải không có sản phẩm hoặc danh mục con.',
+  'inventory-list':'Xem danh sách tồn kho: /inventory [trang].',
+  'inventory-search':'Tìm sản phẩm trong kho: /stockfind <từ khóa>.',
+  'stock-in':'Khởi tạo: /stockinit <id> <số lượng>. Nhập thêm: /stockin <id> <số lượng> [ghi chú].',
+  'stock-out':'Xuất: /stockout <id> <số lượng> [ghi chú]. Điều chỉnh: /stockadjust <id> <số lượng_mới> [ghi chú].',
+  'stock-history':'Lịch sử tồn kho: /stockhistory <id>.',
+  'import':'Gửi tệp .xlsx kèm caption /import. Các cột bắt buộc: category_id, name.',
+  'contact-edit':'Cập nhật: /contactset <tên>|<điện thoại>|<email>|<ghi chú>.'
+};
+adminBot.action(/^admin:hint:(.+)$/, async ctx => {
+  await ctx.answerCbQuery();
+  const message = actionHints[ctx.match[1]];
+  if (message) await ctx.reply('ℹ️ HƯỚNG DẪN\\n'+message, adminSectionKeyboard(ctx.match[1].startsWith('category-')?'categories':ctx.match[1].startsWith('product-')?'products':ctx.match[1].startsWith('stock-')||ctx.match[1].startsWith('inventory-')?'inventory':ctx.match[1]==='import'?'import':'contact'));
+});
 function categoryTreeLines(rows){const byParent=new Map();for(const row of rows){const key=row.parent_id===null?'root':String(row.parent_id);if(!byParent.has(key))byParent.set(key,[]);byParent.get(key).push(row);}const out=[];const walk=(parent,depth)=>{for(const row of byParent.get(parent)||[]){out.push('  '.repeat(depth)+(depth?'↳ ':'')+'#'+row.id+' '+row.name+' · '+row.product_count+' SP · '+(Number(row.is_active)?'Đang dùng':'Đã ẩn'));walk(String(row.id),depth+1);}};walk('root',0);return out;}
 adminBot.command('cats',async ctx=>{try{const r=await categories();const lines=categoryTreeLines(r);await ctx.reply(lines.join('\n')||'Chưa có danh mục.');}catch(e){return fail(ctx,e);}});
 adminBot.command('catadd',async ctx=>{try{const raw=ctx.message.text.replace(/^\/catadd(?:@\w+)?\s*/,'').trim();if(!raw)return ctx.reply('Cú pháp: /catadd <tên> hoặc /catadd <tên>|<parent_id>');const parts=raw.split('|').map(x=>x.trim());if(parts.length>2||!parts[0]||(parts.length===2&&!/^\d+$/.test(parts[1])))return ctx.reply('Cú pháp: /catadd <tên> hoặc /catadd <tên>|<parent_id>');const parent=parts.length===2?Number(parts[1]):null;const id=await categoryAdd(parts[0],parent,ctx.from.id);await ctx.reply('✅ Đã thêm danh mục #'+id+(parent?' (danh mục con của #'+parent+')':' (danh mục gốc)'));}catch(e){return fail(ctx,e);}});
