@@ -10,6 +10,12 @@ import {
 import { contactGet } from '../services/admin.service.js';
 
 export const clientBot = new Telegraf(env.clientBotToken);
+clientBot.catch((error, ctx) => {
+  console.error('Client bot update failed:', error);
+  return ctx.reply('Đã xảy ra lỗi khi xử lý yêu cầu. Vui lòng thử lại sau.').catch(replyError => {
+    console.error('Client bot error reply failed:', replyError);
+  });
+});
 const pendingCategorySearch = new Map();
 const searchSessions = new Map();
 const SESSION_TTL_MS = 15 * 60 * 1000;
