@@ -3,7 +3,7 @@ import { env } from '../config/env.js';
 import { requireAdmin } from '../shared/access.js';
 import { adminHomeKeyboard, adminSectionKeyboard } from '../shared/keyboards.js';
 import { changeInventory,findInventoryProducts,getInventoryHistory,getInventoryProduct,listInventory } from '../services/inventory.service.js';
-import { categories,categoryAdd,categoryEdit,categoryDelete,categoryRestore,products,searchProductsPage,productAdd,productEdit,productVisibility,specsVisibility,specSet,contactGet,contactSet,auditList } from '../services/admin.service.js';
+import { categories,categoryAdd,categoryEdit,categoryDelete,categoryRestore,products,searchProductsPage,productAdd,productEdit,productVisibility,specsVisibility,specSet,contactGet,contactSet,auditList,auditPage } from '../services/admin.service.js';
 export const adminBot=new Telegraf(env.adminBotToken);
 adminBot.catch((error, ctx) => {
   console.error('Admin bot update failed:', error);
@@ -284,13 +284,30 @@ adminBot.on('text', async (ctx,next) => {
   return next();
  }catch(e){if(flow.step==='inventory-note'){setFlow(ctx.from.id,{step:'inventory-quantity',type:flow.type,productId:flow.productId});return ctx.reply('❌ '+(e.message||'Không thể cập nhật tồn kho.')+'\nNhập lại số lượng:',adminFlowBack());}return ctx.reply('❌ '+(e.message||'Không thể thực hiện.')+'\nBạn có thể nhập lại hoặc hủy thao tác.',adminFlowBack());}
 });
+async function sendCategoryPage(ctx,page=1,edit=false){
+ const rows=await categories();
+ const lines=categoryTreeLines(rows);
+ const pageSize=10,pages=Math.max(1,Math.ceil(lines.length/pageSize));
+ const current=Math.min(Math.max(1,Number(page)||1),pages);
+ const shown=lines.slice((current-1)*pageSize,current*pageSize);
+ const buttons=[];
+ const nav=[];
+ if(current>1)nav.push(Markup.button.callback('⬅️ Trước','admin:categories:page:'+(current-1)));
+ nav.push(Markup.button.callback(current+'/'+pages,'admin:categories:list'));
+ if(current<pages)nav.push(Markup.button.callback('Tiếp ➡️','admin:categories:page:'+(current+1)));
+ buttons.push(nav);
+ buttons.push([Markup.button.callback('⬅️ Danh mục','admin:categories')]);
+ const message='📂 DANH SÁCH DANH MỤC · Trang '+current+'/'+pages+'\nTổng: '+lines.length+' danh mục\n\n'+(shown.join('\n')||'Chưa có danh mục.');
+ if(edit){try{return await ctx.editMessageText(message,Markup.inlineKeyboard(buttons));}catch(e){if(String(e.description||e.message).includes('message is not modified'))return;throw e;}}
+ return ctx.reply(message,Markup.inlineKeyboard(buttons));
+}
 adminBot.action('admin:categories:list', async ctx => {
-  await ctx.answerCbQuery();
-  try {
-    const rows = await categories();
-    const text = categoryTreeLines(rows).join('\n') || 'Chưa có danh mục.';
-    await ctx.reply('📂 DANH SÁCH DANH MỤC\n\n'+text, adminSectionKeyboard('categories'));
-  } catch (e) { await fail(ctx,e); }
+ await ctx.answerCbQuery();
+ try { await sendCategoryPage(ctx,1); } catch(e) { await fail(ctx,e); }
+});
+adminBot.action(/^admin:categories:page:(\\d+)$/,async ctx=>{
+ await ctx.answerCbQuery();
+ try { await sendCategoryPage(ctx,Number(ctx.match[1]),true); } catch(e) { await fail(ctx,e); }
 });
 adminBot.action('admin:contact:view', async ctx => {
   await ctx.answerCbQuery();
@@ -299,12 +316,27 @@ adminBot.action('admin:contact:view', async ctx => {
     await ctx.reply(r ? '☎️ THÔNG TIN LIÊN HỆ\n'+r.contact_name+' · '+r.phone+(r.email?' · '+r.email:'')+(r.note?'\n'+r.note:'') : 'Chưa thiết lập thông tin liên hệ.', adminSectionKeyboard('contact'));
   } catch (e) { await fail(ctx,e); }
 });
-adminBot.action('admin:audit:view', async ctx => {
-  await ctx.answerCbQuery();
-  try {
-    const rows = await auditList(15);
-    await ctx.reply('📜 15 THAO TÁC GẦN NHẤT\n'+(rows.map(x=>'#'+x.id+' '+x.action+' '+x.entity_type+'#'+x.entity_id+' · '+new Date(x.created_at).toLocaleString('vi-VN')).join('\n')||'Chưa có lịch sử.'), adminSectionKeyboard('audit'));
-  } catch (e) { await fail(ctx,e); }
+async function sendAuditPage(ctx,page=1,edit=false){
+ const result=await auditPage(page,10);
+ const rows=result.rows;
+ const buttons=[],nav=[];
+ if(result.page>1)nav.push(Markup.button.callback('⬅️ Trước','admin:audit:page:'+(result.page-1)));
+ nav.push(Markup.button.callback(result.page+'/'+result.pages,'admin:audit:view'));
+ if(result.page<result.pages)nav.push(Markup.button.callback('Tiếp ➡️','admin:audit:page:'+(result.page+1)));
+ buttons.push(nav);
+ buttons.push([Markup.button.callback('⬅️ Lịch sử thao tác','admin:audit')]);
+ const body=rows.map(x=>'#'+x.id+' '+x.action+' '+x.entity_type+'#'+(x.entity_id??'—')+' · '+new Date(x.created_at).toLocaleString('vi-VN')).join('\n');
+ const message='📜 LỊCH SỬ THAO TÁC · Trang '+result.page+'/'+result.pages+'\nTổng: '+result.total+' thao tác\n\n'+(body||'Chưa có lịch sử.');
+ if(edit){try{return await ctx.editMessageText(message,Markup.inlineKeyboard(buttons));}catch(e){if(String(e.description||e.message).includes('message is not modified'))return;throw e;}}
+ return ctx.reply(message,Markup.inlineKeyboard(buttons));
+}
+adminBot.action('admin:audit:view',async ctx=>{
+ await ctx.answerCbQuery();
+ try { await sendAuditPage(ctx,1); } catch(e) { await fail(ctx,e); }
+});
+adminBot.action(/^admin:audit:page:(\\d+)$/,async ctx=>{
+ await ctx.answerCbQuery();
+ try { await sendAuditPage(ctx,Number(ctx.match[1]),true); } catch(e) { await fail(ctx,e); }
 });
 const actionHints = {
   'product-search':'Tìm sản phẩm hiện dùng lệnh /products <từ khóa>.',
