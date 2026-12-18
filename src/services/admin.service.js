@@ -25,7 +25,7 @@ export async function searchAdminProductsPage(filters={},page=1,pageSize=5){
  const clauses=[],params=[];
  if(query){
   const term='%'+query+'%';
-  const numeric=/^#?\\d+$/.test(query)?Number(query.replace('#','')):null;
+  const numeric=/^#?\d+$/.test(query)?Number(query.replace('#','')):null;
   clauses.push('(p.name LIKE ? OR p.sku LIKE ? OR p.model LIKE ? OR CAST(p.id AS CHAR)=?)');
   params.push(term,term,term,numeric??query);
  }
@@ -38,7 +38,7 @@ export async function searchAdminProductsPage(filters={},page=1,pageSize=5){
  const current=Math.max(1,Number(page)||1);
  const [[count]]=await pool.execute('SELECT COUNT(*) total FROM products p'+where,params);
  const total=Number(count.total),pages=Math.max(1,Math.ceil(total/size)),safePage=Math.min(current,pages);
- const orderQuery=query&&/^#?\\d+$/.test(query)?Number(query.replace('#','')):-1;
+ const orderQuery=query&&/^#?\d+$/.test(query)?Number(query.replace('#','')):-1;
  const [rows]=await pool.execute(
   'SELECT p.id,p.name,p.sku,p.model,p.short_description,p.is_active,c.name category_name,b.name brand_name FROM products p JOIN categories c ON c.id=p.category_id LEFT JOIN brands b ON b.id=p.brand_id'+where+
   ' ORDER BY CASE WHEN p.id=? THEN 0 WHEN p.sku=? THEN 1 ELSE 2 END,p.name,p.id LIMIT ? OFFSET ?',
