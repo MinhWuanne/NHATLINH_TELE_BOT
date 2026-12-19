@@ -173,6 +173,29 @@ export async function searchProductsInCategory(categoryId, query, limit = 5, off
   return { rows: rows.slice(offset, offset + limit), total: rows.length };
 }
 
+async function searchAnyRows(queries, categoryId = null) {
+  const unique = new Map();
+  for (const query of queries) {
+    const matches = await searchRows(query, categoryId);
+    for (const product of matches) {
+      const current = unique.get(product.id);
+      if (!current || product.relevance > current.relevance) unique.set(product.id, product);
+    }
+  }
+  return [...unique.values()]
+    .sort((a, b) => b.relevance - a.relevance || a.name.localeCompare(b.name, 'vi'));
+}
+
+export async function searchProductsAny(queries, limit = 5, offset = 0) {
+  const rows = await searchAnyRows(queries);
+  return { rows: rows.slice(offset, offset + limit), total: rows.length };
+}
+
+export async function searchProductsAnyInCategory(categoryId, queries, limit = 5, offset = 0) {
+  const rows = await searchAnyRows(queries, categoryId);
+  return { rows: rows.slice(offset, offset + limit), total: rows.length };
+}
+
 export async function getProductDetails(id) {
   const [rows] = await pool.execute(
     `SELECT p.*, c.name AS category_name, b.name AS brand_name,
