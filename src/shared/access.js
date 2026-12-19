@@ -37,14 +37,17 @@ export async function requireAdmin(ctx, next) {
   }
   if (attempt && now - attempt.startedAt >= LOCK_WINDOW_MS) failedAttempts.delete(id);
 
-  if (ctx.message?.text?.startsWith('/logout')) {
+  if (ctx.message?.text?.trim() === '/logout') {
     adminSessions.delete(id);
     await ctx.reply('🔒 Đã khóa phiên Admin. Gửi PIN để mở khóa lại.');
     return;
   }
 
   const session = adminSessions.get(id);
-  if (session && now - session.authenticatedAt < SESSION_TTL_MS) return next();
+  if (session && now - session.lastActivityAt < SESSION_TTL_MS) {
+    session.lastActivityAt = now;
+    return next();
+  }
   adminSessions.delete(id);
 
   if (ctx.message?.text && !ctx.message.text.startsWith('/')) {
@@ -56,8 +59,8 @@ export async function requireAdmin(ctx, next) {
     }
     if (await verifyPin(pin)) {
       failedAttempts.delete(id);
-      adminSessions.set(id, { authenticatedAt: now });
-      await ctx.reply('✅ Xác thực Admin thành công. Phiên sẽ tự khóa sau 30 phút không xác thực lại.');
+      adminSessions.set(id, { lastActivityAt: now });
+      await ctx.reply('✅ Xác thực Admin thành công. Phiên sẽ tự khóa sau 30 phút không hoạt động.');
       return;
     }
     const current = failedAttempts.get(id);
