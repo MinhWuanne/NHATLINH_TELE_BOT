@@ -154,7 +154,11 @@ adminBot.action(/^admin:account:approve:(\d+)$/, async ctx => {
     } catch(deliveryError) {
       console.error('Member credential delivery failed:',deliveryError);
       await renderScreen(ctx,'⚠️ Tài khoản '+credentials.username+' đã được tạo và liên kết Telegram ID '+telegramId+', nhưng không gửi được tin nhắn đến Member. Người dùng cần mở Member Bot và nhấn /start; hãy liên hệ Admin để được hỗ trợ cấp lại thông tin đăng nhập sau khi xác minh danh tính.',
-        Markup.inlineKeyboard([[Markup.button.callback('📋 Danh sách tài khoản','admin:account:list')],[Markup.button.callback('⬅️ Yêu cầu truy cập','admin:accounts')]]));
+        Markup.inlineKeyboard([
+          [Markup.button.callback('🔁 Tạo mật khẩu mới và gửi lại','admin:account:reset:'+credentials.username)],
+          [Markup.button.callback('📋 Danh sách tài khoản','admin:account:list')],
+          [Markup.button.callback('⬅️ Yêu cầu truy cập','admin:accounts')]
+        ]));
     }
   } catch(e) { await fail(ctx,e); }
 });
