@@ -387,19 +387,19 @@ clientBot.action('client:favorites', async ctx => {
   await showFavorites(ctx, 0, true);
 });
 
-clientBot.action(/^client:favorites:page:(\\d+)$/, async ctx => {
+clientBot.action(/^client:favorites:page:(\d+)$/, async ctx => {
   await ctx.answerCbQuery();
   await showFavorites(ctx, Number(ctx.match[1]), true);
 });
 
-clientBot.action(/^client:favorite:remove:(\\d+):(\\d+)$/, async ctx => {
+clientBot.action(/^client:favorite:remove:(\d+):(\d+)$/, async ctx => {
   await ctx.answerCbQuery();
   const uid = await userId(ctx);
   await pool.execute('DELETE FROM user_favorites WHERE bot_user_id = ? AND product_id = ?', [uid, Number(ctx.match[1])]);
   await showFavorites(ctx, Number(ctx.match[2]), true);
 });
 
-clientBot.action(/^client:favorite:remove:(\\d+)$/, async ctx => {
+clientBot.action(/^client:favorite:remove:(\d+)$/, async ctx => {
   await ctx.answerCbQuery();
   const uid = await userId(ctx);
   await pool.execute('DELETE FROM user_favorites WHERE bot_user_id = ? AND product_id = ?', [uid, Number(ctx.match[1])]);
