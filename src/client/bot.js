@@ -440,7 +440,7 @@ clientBot.action('client:favorites', async ctx => {
   return showFavorites(ctx, 0);
 });
 
-clientBot.action(/^client:favorites:page:(\\d+)$/, async ctx => {
+clientBot.action(/^client:favorites:page:(\d+)$/, async ctx => {
   await ctx.answerCbQuery();
   return showFavorites(ctx, Number(ctx.match[1]));
 });
