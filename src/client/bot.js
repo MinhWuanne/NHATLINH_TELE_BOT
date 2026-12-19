@@ -8,7 +8,7 @@ import {
   getProductsByCategory, searchProducts, searchProductsInCategory, searchProductsAny, searchProductsAnyInCategory, getProductDetails
 } from '../services/catalog.service.js';
 import { contactGet } from '../services/admin.service.js';
-import { claimTelegramAccount, establishMemberSession, getAuthorizedMember, verifyMemberLogin } from '../services/member-auth.service.js';
+import { registerMemberAccessRequest, getAuthorizedMember } from '../services/member-auth.service.js';
 
 export const clientBot = new Telegraf(env.clientBotToken);
 clientBot.catch((error, ctx) => {
@@ -144,14 +144,15 @@ clientBot.command('help', async ctx => ctx.reply('🔎 NHATLINH PRODUCT CATALOG\
 
 clientBot.start(async ctx => {
   authFlows.delete(ctx.from.id);
-  const claimed = await claimTelegramAccount(ctx.from.id, ctx.from.username);
-  if (claimed) return ctx.reply('⏳ Đã ghi nhận yêu cầu liên kết Telegram với tài khoản '+claimed+'. Vui lòng chờ Admin xác nhận quyền truy cập.');
   const account = await getAuthorizedMember(ctx.from.id);
   if (account) {
     await userId(ctx);
-    return ctx.reply('⚡ **NHATLINH | PRODUCT CATALOG**\n━━━━━━━━━━━━━━━━━━\nChào mừng bạn quay lại. Chọn chức năng bên dưới.', { parse_mode: 'Markdown', ...clientHomeKeyboard() });
+    return ctx.reply('⚡ **NHATLINH | PRODUCT CATALOG**\\n━━━━━━━━━━━━━━━━━━\\nChào mừng '+account.username+' quay lại. Chọn chức năng bên dưới.', { parse_mode: 'Markdown', ...clientHomeKeyboard() });
   }
-  return ctx.reply('🔒 NHATLINH MEMBER\nBạn cần đăng nhập bằng tài khoản do Admin cấp và sử dụng đúng Telegram được cho phép.', loginKeyboard());
+  const request = await registerMemberAccessRequest(ctx.from);
+  if (request.status === 'approved') return ctx.reply('🔒 Tài khoản '+request.username+' đã được cấp nhưng hiện đang bị khóa. Vui lòng liên hệ Admin.');
+  return ctx.reply('👋 NHATLINH MEMBER\\nĐã gửi yêu cầu truy cập đến Admin. Bạn sẽ được thông báo khi tài khoản được cấp quyền.');
+
 });
 
 clientBot.command('login', async ctx => ctx.reply('Nhấn nút bên dưới để đăng nhập.', loginKeyboard()));
