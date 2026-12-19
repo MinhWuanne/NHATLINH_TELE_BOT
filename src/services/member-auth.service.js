@@ -129,3 +129,57 @@ export async function unbindMemberTelegram(username, adminId) {
     [String(adminId), 'UNBIND_MEMBER_TELEGRAM', 'member_account', rows[0].id, JSON.stringify({ username })]
   );
 }
+
+
+export async function registerMemberAccessRequest(user) {
+  const telegramId = String(user.id);
+  const [accounts] = await pool.execute('SELECT username,is_active FROM member_accounts WHERE telegram_user_id=? LIMIT 1',[telegramId]);
+  if (accounts[0]) return { status: 'approved', username: accounts[0].username, active: Number(accounts[0].is_active) === 1 };
+  await pool.execute(
+    `INSERT INTO member_access_requests(telegram_user_id,telegram_username,first_name,last_name,status)
+     VALUES(?,?,?,?, 'PENDING')
+     ON DUPLICATE KEY UPDATE telegram_username=VALUES(telegram_username),first_name=VALUES(first_name),last_name=VALUES(last_name),
+       status=IF(status='APPROVED','APPROVED','PENDING'),updated_at=CURRENT_TIMESTAMP`,
+    [telegramId, user.username ?? null, user.first_name ?? null, user.last_name ?? null]
+  );
+  return { status: 'pending' };
+}
+
+export async function listMemberAccessRequests() {
+  const [rows] = await pool.execute(
+    "SELECT telegram_user_id,telegram_username,first_name,last_name,created_at FROM member_access_requests WHERE status='PENDING' ORDER BY created_at ASC LIMIT 100"
+  );
+  return rows;
+}
+
+export async function createMemberAccountForTelegram({ username, password, telegramId, createdBy }) {
+  const normalizedUsername = String(username ?? '').trim();
+  if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(normalizedUsername)) throw new Error('Tên đăng nhập phải có 3–32 ký tự gồm chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.');
+  if (String(password ?? '').length < 8 || String(password ?? '').length > 128) throw new Error('Mật khẩu phải có từ 8 đến 128 ký tự.');
+  const id = String(telegramId);
+  const salt = randomBytes(16).toString('hex');
+  const hash = await passwordParts(password, salt);
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [requests] = await connection.execute("SELECT telegram_user_id FROM member_access_requests WHERE telegram_user_id=? AND status='PENDING' FOR UPDATE",[id]);
+    if (!requests[0]) throw new Error('Yêu cầu này không còn chờ cấp quyền. Hãy tải lại danh sách.');
+    const [insert] = await connection.execute(
+      "INSERT INTO member_accounts(username,password_salt,password_hash,allowed_telegram_username,telegram_user_id,created_by) VALUES(?,?,?,'',?,?)",
+      [normalizedUsername,salt,hash,id,String(createdBy)]
+    );
+    await connection.execute(
+      "INSERT INTO member_account_sessions(account_id,telegram_user_id,revoked_at) VALUES(?,?,NULL)",
+      [insert.insertId,id]
+    );
+    await connection.execute("UPDATE member_access_requests SET status='APPROVED',processed_by=?,processed_at=CURRENT_TIMESTAMP WHERE telegram_user_id=? AND status='PENDING'",[String(createdBy),id]);
+    await connection.execute(
+      "INSERT INTO admin_audit_logs(admin_telegram_id,action,entity_type,entity_id,new_data) VALUES(?,?,?,?,?)",
+      [String(createdBy),'CREATE_AND_AUTHORIZE_MEMBER','member_account',insert.insertId,JSON.stringify({username:normalizedUsername,telegram_user_id:id})]
+    );
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally { connection.release(); }
+}
