@@ -1,0 +1,93 @@
+import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+import { pool } from '../db/pool.js';
+
+const scrypt = promisify(scryptCallback);
+const normalizeTelegramUsername = value => String(value ?? '').trim().replace(/^@/, '').toLowerCase();
+
+async function passwordParts(password, salt) {
+  const key = await scrypt(String(password), salt, 64);
+  return Buffer.from(key).toString('hex');
+}
+
+export async function createMemberAccount({ username, password, telegramUsername, createdBy }) {
+  const normalizedUsername = String(username ?? '').trim();
+  const allowed = normalizeTelegramUsername(telegramUsername);
+  if (!/^[a-zA-Z0-9_.-]{3,100}$/.test(normalizedUsername)) throw new Error('Tên đăng nhập phải có 3–100 ký tự gồm chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.');
+  if (String(password ?? '').length < 8) throw new Error('Mật khẩu phải có ít nhất 8 ký tự.');
+  if (!/^[a-z0-9_]{5,32}$/.test(allowed)) throw new Error('Telegram username không hợp lệ; cần nhập username không có dấu @.');
+  const salt = randomBytes(16).toString('hex');
+  const hash = await passwordParts(password, salt);
+  await pool.execute(
+    'INSERT INTO member_accounts(username,password_salt,password_hash,allowed_telegram_username,created_by) VALUES(?,?,?,?,?)',
+    [normalizedUsername, salt, hash, allowed, String(createdBy)]
+  );
+}
+
+export async function claimTelegramAccount(telegramId, telegramUsername) {
+  const username = normalizeTelegramUsername(telegramUsername);
+  if (!username) return null;
+  const [rows] = await pool.execute(
+    'SELECT id,username FROM member_accounts WHERE is_active=1 AND allowed_telegram_username=? AND telegram_user_id IS NULL',
+    [username]
+  );
+  if (rows.length !== 1) return null;
+  await pool.execute(
+    'UPDATE member_accounts SET pending_telegram_user_id=? WHERE id=? AND telegram_user_id IS NULL',
+    [String(telegramId), rows[0].id]
+  );
+  return rows[0].username;
+}
+
+export async function listMemberAccounts() {
+  const [rows] = await pool.execute(
+    'SELECT id,username,allowed_telegram_username,telegram_user_id,pending_telegram_user_id,is_active,created_at FROM member_accounts ORDER BY id DESC LIMIT 100'
+  );
+  return rows;
+}
+
+export async function approveMemberTelegram(username, adminId) {
+  const [rows] = await pool.execute(
+    'SELECT id,pending_telegram_user_id FROM member_accounts WHERE username=? AND pending_telegram_user_id IS NOT NULL LIMIT 1',
+    [username]
+  );
+  if (!rows[0]) throw new Error('Không có yêu cầu liên kết đang chờ cho tài khoản này.');
+  await pool.execute(
+    'UPDATE member_accounts SET telegram_user_id=pending_telegram_user_id,pending_telegram_user_id=NULL WHERE id=?',
+    [rows[0].id]
+  );
+  await pool.execute(
+    'INSERT INTO admin_audit_logs(admin_telegram_id,action,entity_type,entity_id,new_data) VALUES(?,?,?,?,?)',
+    [String(adminId), 'APPROVE_MEMBER_TELEGRAM', 'member_account', rows[0].id, JSON.stringify({ telegram_user_id: String(rows[0].pending_telegram_user_id) })]
+  );
+}
+
+export async function setMemberAccountActive(username, active, adminId) {
+  const [result] = await pool.execute('UPDATE member_accounts SET is_active=? WHERE username=?', [active ? 1 : 0, username]);
+  if (!result.affectedRows) throw new Error('Không tìm thấy tài khoản.');
+  await pool.execute(
+    'INSERT INTO admin_audit_logs(admin_telegram_id,action,entity_type,new_data) VALUES(?,?,?,?)',
+    [String(adminId), active ? 'ENABLE_MEMBER_ACCOUNT' : 'DISABLE_MEMBER_ACCOUNT', 'member_account', JSON.stringify({ username })]
+  );
+}
+
+export async function verifyMemberLogin(username, password, telegramId) {
+  const [rows] = await pool.execute(
+    'SELECT id,username,password_salt,password_hash,telegram_user_id,is_active FROM member_accounts WHERE username=? LIMIT 1',
+    [String(username ?? '').trim()]
+  );
+  const account = rows[0];
+  if (!account || !Number(account.is_active) || account.telegram_user_id === null || String(account.telegram_user_id) !== String(telegramId)) return false;
+  const candidate = await passwordParts(password, account.password_salt);
+  const expected = Buffer.from(account.password_hash, 'hex');
+  const actual = Buffer.from(candidate, 'hex');
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+
+export async function getAuthorizedMember(telegramId) {
+  const [rows] = await pool.execute(
+    'SELECT id,username FROM member_accounts WHERE telegram_user_id=? AND is_active=1 LIMIT 1',
+    [String(telegramId)]
+  );
+  return rows[0] ?? null;
+}
