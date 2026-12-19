@@ -13,16 +13,44 @@
 - **Hướng dẫn:** giải thích cách tìm kiếm, duyệt danh mục, xem chi tiết/tồn kho, liên hệ và theo dõi sản phẩm.
 
 ## Admin Bot
-- /start mở bảng điều khiển quản trị. Toàn bộ chức năng thường dùng có thể thao tác bằng nút bấm và nhập liệu theo từng bước; các lệnh cũ vẫn được giữ.
+- /start mở bảng điều khiển quản trị. Menu có nút **Hướng dẫn & lệnh /** để xem cú pháp lệnh ngay trong Telegram; gửi /help cũng mở cùng nội dung.
 - **Sản phẩm:** tìm theo tên/SKU/model/ID; chọn sản phẩm để xem chi tiết; thêm sản phẩm bằng cách chọn danh mục rồi nhập tên, SKU, model, thương hiệu; sửa từng trường; đổi danh mục; ẩn/khôi phục có xác nhận; thêm thông số kỹ thuật.
-- **Danh mục:** xem cây danh mục; thêm danh mục gốc/con; đổi tên; ẩn/khôi phục có xác nhận. Quy tắc service hiện tại ngăn ẩn danh mục còn sản phẩm hoặc danh mục con.
-- **Tồn kho:** xem danh sách; tìm sản phẩm; mở chi tiết tồn; khởi tạo, nhập thêm, xuất, điều chỉnh; xem lịch sử. Bot giữ nguyên quy tắc chưa khởi tạo/đã khởi tạo, kiểm tra tồn khả dụng và số lượng giữ chỗ.
+- **Danh mục:** xem cây danh mục; thêm danh mục gốc/con; đổi tên; ẩn/khôi phục có xác nhận. Service ngăn ẩn danh mục còn sản phẩm hoặc danh mục con.
+- **Tồn kho:** xem danh sách; tìm sản phẩm; mở chi tiết tồn; khởi tạo, nhập thêm, xuất, điều chỉnh; xem lịch sử. Bot phân biệt chưa khởi tạo với tồn bằng 0.
 - **Nhập Excel:** bấm Nhận file Excel rồi gửi tệp .xlsx; vẫn hỗ trợ gửi file kèm caption /import. Sheet đầu tiên cần category_id và name. Ô stock trống nghĩa là chưa cập nhật tồn; số 0 nghĩa là đã xác nhận hết hàng.
-- **Thông tin liên hệ:** xem và cập nhật theo từng trường nhập. Khi xem liên hệ, Admin có thể bấm Gọi điện để mở trình gọi của thiết bị hoặc Soạn email để mở ứng dụng email mặc định (Outlook/Gmail nếu đã cài đặt và được cấu hình).
+- **Thông tin liên hệ:** xem và cập nhật theo từng trường nhập. Member có thể sao chép số điện thoại/email từ thông tin liên hệ.
 - **Lịch sử thao tác:** xem theo trang, hiển thị mô tả tiếng Việt, loại đối tượng, mã đối tượng, Admin thực hiện và thời điểm.
-- **Đặt lại mật khẩu Member:** trong danh sách tài khoản đã cấp, chọn Đặt lại mật khẩu cạnh tài khoản. Hệ thống tạo mật khẩu ngẫu nhiên mới, thu hồi phiên cũ và gửi mật khẩu mới riêng qua Member Bot. Member phải đăng nhập lại. Chỉ dùng khi đã xác minh đúng người; không gửi mật khẩu vào nhóm.
-- Các lệnh dự phòng vẫn hoạt động: /cats, /catadd, /catedit, /catdelete, /catrestore, /products, /productadd, /productedit, /productdelete, /productrestore, /specset, /spechide, /specshow, /contactset, /contact, /inventory, /stockfind, /stock, /stockinit, /stockin, /stockout, /stockadjust, /stockhistory, /audit.
+- **Tài khoản Member:** duyệt yêu cầu truy cập sau khi xác minh Telegram ID; tìm tài khoản, khóa/mở khóa, gỡ liên kết và đặt lại mật khẩu.
+- **Đặt lại mật khẩu Member:** hệ thống tạo mật khẩu ngẫu nhiên mới, thu hồi phiên cũ và gửi mật khẩu mới riêng qua Member Bot. Member phải đăng nhập lại. Chỉ dùng khi đã xác minh đúng người; không gửi mật khẩu vào nhóm.
 
+### Lệnh nhanh Admin
+
+Gửi lệnh trong cuộc trò chuyện riêng với Admin Bot. Thay phần trong dấu `< >` bằng dữ liệu thật; không gõ dấu `< >`.
+
+| Lệnh | Cú pháp / tác dụng |
+|---|---|
+| `/start` | Mở bảng điều khiển |
+| `/help` | Hướng dẫn và danh sách lệnh |
+| `/cats` | Xem cây danh mục |
+| `/catadd` | `/catadd Tên` hoặc `/catadd Tên|parent_id` |
+| `/catedit` | `/catedit id Tên_mới` |
+| `/catdelete`, `/catrestore` | Ẩn / khôi phục danh mục theo ID |
+| `/products` | `/products từ_khóa` |
+| `/productadd` | `/productadd category_id|Tên|SKU|Model|Thương_hiệu` |
+| `/productedit` | `/productedit id name|sku|model|description|category|brand Giá_trị` |
+| `/productdelete`, `/productrestore` | Ẩn / khôi phục sản phẩm theo ID |
+| `/specset` | `/specset product_id|Tên|Giá_trị|Đơn_vị` |
+| `/spechide`, `/specshow` | Ẩn / hiện thông số theo ID thông số |
+| `/inventory` | `/inventory [trang]` |
+| `/stockfind` | `/stockfind từ_khóa` |
+| `/stock` | `/stock product_id` |
+| `/stockinit`, `/stockin`, `/stockout`, `/stockadjust` | `/stockin product_id số_lượng [ghi_chú]` (các lệnh còn lại dùng cùng cấu trúc) |
+| `/stockhistory` | `/stockhistory product_id` |
+| `/contact` | Xem người liên hệ hiện tại |
+| `/contactset` | `/contactset Tên|Điện_thoại|Email|Ghi_chú` |
+| `/audit` | `/audit [số_lượng]` |
+
+**Lưu ý:** Các lệnh thêm/sửa có thể dùng menu thay thế để giảm sai cú pháp. Với `/stockinit`, `/stockin`, `/stockout`, `/stockadjust`, tham số là khoảng trắng, ví dụ `/stockin 123 5 Nhap hang`. Các trường dùng dấu `|` như `/productadd` phải giữ đúng thứ tự.
 ## Quy tắc
 - SKU có thể trùng; dùng product_id để sửa sản phẩm.
 - Danh mục được ẩn thay vì xóa vật lý; danh mục có sản phẩm hoặc danh mục con (kể cả đã ẩn) không thể ẩn.
