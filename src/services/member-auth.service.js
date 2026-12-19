@@ -165,7 +165,7 @@ export async function createMemberAccountForTelegram({ username, password, teleg
     const [requests] = await connection.execute("SELECT telegram_user_id FROM member_access_requests WHERE telegram_user_id=? AND status='PENDING' FOR UPDATE",[id]);
     if (!requests[0]) throw new Error('Yêu cầu này không còn chờ cấp quyền. Hãy tải lại danh sách.');
     const [insert] = await connection.execute(
-      "INSERT INTO member_accounts(username,password_salt,password_hash,allowed_telegram_username,telegram_user_id,created_by) VALUES(?,?,?,'',?,?)",
+      "INSERT INTO member_accounts(username,password_salt,password_hash,allowed_telegram_username,telegram_user_id,created_by) VALUES(?,?,?,NULL,?,?)",
       [normalizedUsername,salt,hash,id,String(createdBy)]
     );
     await connection.execute(
