@@ -6,6 +6,15 @@ const scrypt = promisify(scryptCallback);
 const loginAttempts = new Map();
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const MAX_LOGIN_ATTEMPTS = 5;
+const MAX_LOGIN_TRACKED_USERS = 5000;
+function pruneLoginAttempts(now = Date.now()) {
+  for (const [id, attempt] of loginAttempts) {
+    if (now - attempt.startedAt > LOGIN_WINDOW_MS) loginAttempts.delete(id);
+  }
+  while (loginAttempts.size > MAX_LOGIN_TRACKED_USERS) {
+    loginAttempts.delete(loginAttempts.keys().next().value);
+  }
+}
 const normalizeTelegramUsername = value => String(value ?? '').trim().replace(/^@/, '').toLowerCase();
 
 async function passwordParts(password, salt) {
@@ -112,6 +121,7 @@ export async function setMemberAccountActive(username, active, adminId) {
 export async function verifyMemberLogin(username, password, telegramId) {
   const key = String(telegramId);
   const now = Date.now();
+  pruneLoginAttempts(now);
   let attempt = loginAttempts.get(key);
   if (!attempt || now - attempt.startedAt > LOGIN_WINDOW_MS) {
     attempt = { startedAt: now, count: 0 };
