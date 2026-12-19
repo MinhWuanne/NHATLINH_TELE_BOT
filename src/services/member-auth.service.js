@@ -66,12 +66,22 @@ export async function approveMemberTelegram(username, adminId) {
 }
 
 export async function setMemberAccountActive(username, active, adminId) {
-  const [result] = await pool.execute('UPDATE member_accounts SET is_active=? WHERE username=?', [active ? 1 : 0, username]);
-  if (!result.affectedRows) throw new Error('Không tìm thấy tài khoản.');
-  await pool.execute(
-    'INSERT INTO admin_audit_logs(admin_telegram_id,action,entity_type,new_data) VALUES(?,?,?,?)',
-    [String(adminId), active ? 'ENABLE_MEMBER_ACCOUNT' : 'DISABLE_MEMBER_ACCOUNT', 'member_account', JSON.stringify({ username })]
-  );
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [rows] = await connection.execute('SELECT id FROM member_accounts WHERE username=? LIMIT 1 FOR UPDATE', [username]);
+    if (!rows[0]) throw new Error('Không tìm thấy tài khoản.');
+    await connection.execute('UPDATE member_accounts SET is_active=? WHERE id=?', [active ? 1 : 0, rows[0].id]);
+    if (!active) await connection.execute(
+      'UPDATE member_account_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE account_id=? AND revoked_at IS NULL', [rows[0].id]
+    );
+    await connection.execute(
+      'INSERT INTO admin_audit_logs(admin_telegram_id,action,entity_type,entity_id,new_data) VALUES(?,?,?,?,?)',
+      [String(adminId), active ? 'ENABLE_MEMBER_ACCOUNT' : 'DISABLE_MEMBER_ACCOUNT', 'member_account', rows[0].id, JSON.stringify({ username })]
+    );
+    await connection.commit();
+  } catch (error) { await connection.rollback(); throw error; }
+  finally { connection.release(); }
 }
 
 export async function verifyMemberLogin(username, password, telegramId) {
@@ -121,20 +131,37 @@ export async function getAuthorizedMember(telegramId) {
 }
 
 export async function unbindMemberTelegram(username, adminId) {
-  const [rows] = await pool.execute('SELECT id FROM member_accounts WHERE username=? LIMIT 1', [username]);
-  if (!rows[0]) throw new Error('Không tìm thấy tài khoản.');
-  await pool.execute('UPDATE member_accounts SET telegram_user_id=NULL,pending_telegram_user_id=NULL WHERE id=?', [rows[0].id]);
-  await pool.execute(
-    'INSERT INTO admin_audit_logs(admin_telegram_id,action,entity_type,entity_id,new_data) VALUES(?,?,?,?,?)',
-    [String(adminId), 'UNBIND_MEMBER_TELEGRAM', 'member_account', rows[0].id, JSON.stringify({ username })]
-  );
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [rows] = await connection.execute('SELECT id FROM member_accounts WHERE username=? LIMIT 1 FOR UPDATE', [username]);
+    if (!rows[0]) throw new Error('Không tìm thấy tài khoản.');
+    await connection.execute(
+      'UPDATE member_account_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE account_id=? AND revoked_at IS NULL', [rows[0].id]
+    );
+    await connection.execute('UPDATE member_accounts SET telegram_user_id=NULL,pending_telegram_user_id=NULL WHERE id=?', [rows[0].id]);
+    await connection.execute(
+      'INSERT INTO admin_audit_logs(admin_telegram_id,action,entity_type,entity_id,new_data) VALUES(?,?,?,?,?)',
+      [String(adminId), 'UNBIND_MEMBER_TELEGRAM', 'member_account', rows[0].id, JSON.stringify({ username })]
+    );
+    await connection.commit();
+  } catch (error) { await connection.rollback(); throw error; }
+  finally { connection.release(); }
 }
 
 
 export async function registerMemberAccessRequest(user) {
   const telegramId = String(user.id);
-  const [accounts] = await pool.execute('SELECT username,is_active FROM member_accounts WHERE telegram_user_id=? LIMIT 1',[telegramId]);
-  if (accounts[0]) return { status: 'approved', username: accounts[0].username, active: Number(accounts[0].is_active) === 1 };
+  if (!/^\\d+$/.test(telegramId) || BigInt(telegramId) <= 0n) throw new Error('Telegram ID không hợp lệ.');
+  const [accounts] = await pool.execute(
+    `SELECT a.username,a.is_active,(s.account_id IS NOT NULL AND s.revoked_at IS NULL) AS has_active_session
+     FROM member_accounts a
+     LEFT JOIN member_account_sessions s ON s.account_id=a.id AND s.telegram_user_id=a.telegram_user_id
+     WHERE a.telegram_user_id=? LIMIT 1`,
+    [telegramId]
+  );
+  if (accounts[0]) return { status: 'approved', username: accounts[0].username,
+    active: Number(accounts[0].is_active) === 1, sessionActive: Number(accounts[0].has_active_session) === 1 };
   await pool.execute(
     `INSERT INTO member_access_requests(telegram_user_id,telegram_username,first_name,last_name,status)
      VALUES(?,?,?,?, 'PENDING')
