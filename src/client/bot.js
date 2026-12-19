@@ -181,7 +181,7 @@ clientBot.start(async ctx => {
   const account = await getAuthorizedMember(ctx.from.id);
   if (account) {
     await userId(ctx);
-    return ctx.reply('⚡ **NHATLINH | PRODUCT CATALOG**\n━━━━━━━━━━━━━━━━━━\nChào mừng '+account.username+' quay lại. Chọn chức năng bên dưới.', { parse_mode: 'Markdown', ...clientHomeKeyboard() });
+    return ctx.reply('⚡ NHATLINH | PRODUCT CATALOG\n━━━━━━━━━━━━━━━━━━\nChào mừng '+account.username+' quay lại. Chọn chức năng bên dưới.', clientHomeKeyboard());
   }
   const request = await registerMemberAccessRequest(ctx.from);
   if (request.status === 'approved') {
@@ -190,7 +190,7 @@ clientBot.start(async ctx => {
     return ctx.reply('Tài khoản đã được cấp quyền. Vui lòng gửi /start lại để mở menu.');
   }
   const displayName = [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(' ') || 'Chưa cung cấp';
-  return ctx.reply('👋 **NHATLINH | ĐĂNG KÝ TRUY CẬP**\n━━━━━━━━━━━━━━━━━━\nYêu cầu truy cập của bạn đã được gửi đến quản trị viên.\n\n**Thông tin Telegram đã gửi:**\n• Tên hiển thị: ' + displayName + '\n• Username: ' + (ctx.from.username ? '@' + ctx.from.username : 'Chưa thiết lập') + '\n• Telegram ID: ' + ctx.from.id + '\n\nQuản trị viên sẽ kiểm tra thông tin và cấp tài khoản nếu được duyệt. Bạn vui lòng giữ cuộc trò chuyện này và chờ thông báo. Nếu chưa có username, bạn nên thiết lập trong Telegram để quản trị viên dễ tìm và liên hệ.', { parse_mode: 'Markdown' });
+  return ctx.reply('👋 NHATLINH | ĐĂNG KÝ TRUY CẬP\n━━━━━━━━━━━━━━━━━━\nYêu cầu truy cập của bạn đã được gửi đến quản trị viên.\n\nThông tin Telegram đã gửi:\n• Tên hiển thị: ' + displayName + '\n• Username: ' + (ctx.from.username ? '@' + ctx.from.username : 'Chưa thiết lập') + '\n• Telegram ID: ' + ctx.from.id + '\n\nQuản trị viên sẽ kiểm tra thông tin và cấp tài khoản nếu được duyệt. Bạn vui lòng giữ cuộc trò chuyện này và chờ thông báo. Nếu chưa có username, bạn nên thiết lập trong Telegram để quản trị viên dễ tìm và liên hệ.');
 
 });
 
