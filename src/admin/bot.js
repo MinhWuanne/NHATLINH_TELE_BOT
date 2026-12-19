@@ -58,23 +58,23 @@ adminBot.action('admin:accounts', async ctx => {
   buttons.push([Markup.button.callback('📋 Danh sách tài khoản đã cấp','admin:account:list')]);
   buttons.push([Markup.button.callback('🔄 Làm mới yêu cầu','admin:accounts')]);
   buttons.push([Markup.button.callback('⬅️ Bảng điều khiển','admin:home')]);
-  await renderScreen(ctx,'👤 YÊU CẦU TRUY CẬP MEMBER\\nChọn đúng người dựa trên Telegram username và ID trước khi cấp tài khoản.\\n\\n'+(requests.length?'Yêu cầu đang chờ: '+requests.length:'Hiện không có yêu cầu chờ.'),Markup.inlineKeyboard(buttons));
+  await renderScreen(ctx,'👤 YÊU CẦU TRUY CẬP MEMBER\nChọn đúng người dựa trên Telegram username và ID trước khi cấp tài khoản.\n\n'+(requests.length?'Yêu cầu đang chờ: '+requests.length:'Hiện không có yêu cầu chờ.'),Markup.inlineKeyboard(buttons));
 });
-adminBot.action(/^admin:account:request:(\\d+)$/, async ctx => {
+adminBot.action(/^admin:account:request:(\d+)$/, async ctx => {
   await ctx.answerCbQuery();
   const telegramId=ctx.match[1];
   setFlow(ctx.from.id,{step:'account-username',telegramId});
-  await renderScreen(ctx,'🔐 CẤP TÀI KHOẢN CHO TELEGRAM ID '+telegramId+'\\nKiểm tra username hiển thị ở yêu cầu trước đó.\\n\\nNhập tên đăng nhập (3–32 ký tự):',adminFlowBack());
+  await renderScreen(ctx,'🔐 CẤP TÀI KHOẢN CHO TELEGRAM ID '+telegramId+'\nKiểm tra username hiển thị ở yêu cầu trước đó.\n\nNhập tên đăng nhập (3–32 ký tự):',adminFlowBack());
 });
 adminBot.action('admin:account:list', async ctx => {
   await ctx.answerCbQuery();
   try {
     const rows = await listMemberAccounts();
-    const body = rows.map(x => '#'+x.id+' · '+x.username+' · '+(x.is_active?'Đang mở':'Đã khóa')+' · Telegram ID '+(x.telegram_user_id||'Chưa liên kết')).join('\\n');
+    const body = rows.map(x => '#'+x.id+' · '+x.username+' · '+(x.is_active?'Đang mở':'Đã khóa')+' · Telegram ID '+(x.telegram_user_id||'Chưa liên kết')).join('\n');
     const buttons = [];
     for (const x of rows) buttons.push([Markup.button.callback((x.is_active?'🔒 Khóa ':'🔓 Mở khóa ')+x.username, 'admin:account:toggle:'+x.username+':'+(x.is_active?'0':'1'))]);
     buttons.push([Markup.button.callback('⬅️ Yêu cầu truy cập','admin:accounts')]);
-    await renderScreen(ctx,'📋 TÀI KHOẢN MEMBER\\n'+(body||'Chưa có tài khoản.'),Markup.inlineKeyboard(buttons));
+    await renderScreen(ctx,'📋 TÀI KHOẢN MEMBER\n'+(body||'Chưa có tài khoản.'),Markup.inlineKeyboard(buttons));
   } catch(e) { await fail(ctx,e); }
 });
 adminBot.action(/^admin:account:toggle:([a-zA-Z0-9_.-]+):(0|1)$/, async ctx => {
