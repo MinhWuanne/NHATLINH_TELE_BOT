@@ -57,5 +57,5 @@ Không dùng tài khoản MySQL root không mật khẩu trong môi trường th
 - Admin: quản lý danh mục; thêm/sửa/ẩn/hiện sản phẩm; sửa thông số; ẩn/hiện toàn bộ thông số chi tiết; quản lý người liên hệ; quản lý tồn kho; xem nhật ký.
 - Member: duyệt danh mục, tìm độc lập hoặc trong danh mục (bao gồm danh mục con), xem chi tiết, xin thông tin liên hệ và quản lý danh sách theo dõi.
 - Excel: gửi file .xlsx trong Admin Bot với caption /import. Hiện tại quy trình nhập tạo sản phẩm mới, không cập nhật đè sản phẩm cũ. Cột tối thiểu: category_id, name; cột tùy chọn: sku, model, brand, short_description, stock. Ô stock trống = chưa cập nhật; số 0 = tồn kho đã xác nhận bằng 0.
-- Migration cho database cũ: chạy một lần `database/migrations/002_admin_member_features.sql`. Database tạo mới dùng schema.sql.
+- Migration cho database cũ: chạy lần lượt `database/migrations/002_admin_member_features.sql` và `database/migrations/003_member_account_authorization.sql`. Database tạo mới dùng `database/schema.sql`.
 - Hướng dẫn thao tác: `docs/USER_GUIDE.md`.
