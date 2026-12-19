@@ -6,12 +6,12 @@ const SEARCH_STOP_WORDS = new Set([
 export function tokenizeSearchQuery(value) {
   const normalized = String(value ?? '')
     .normalize('NFD')
-    .replace(/[\\u0300-\\u036f]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .replace(/đ/g, 'd')
     .replace(/Đ/g, 'd')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 
-  return normalized.split(/\\s+/).filter(token => token && !SEARCH_STOP_WORDS.has(token));
+  return normalized.split(/\s+/).filter(token => token && !SEARCH_STOP_WORDS.has(token));
 }
