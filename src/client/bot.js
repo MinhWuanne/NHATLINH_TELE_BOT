@@ -379,43 +379,24 @@ clientBot.action(/^client:product:(\d+)$/, async ctx => {
   }
 });
 
-clientBot.action('client:contact:call', async ctx => {
-  await ctx.answerCbQuery();
-  const contact = await contactGet();
-  if (!contact?.phone) return ctx.reply('Chưa có số điện thoại liên hệ.');
-  const phone = String(contact.phone).replace(/[^+\d]/g, '');
-  if (!phone) return ctx.reply('Số điện thoại liên hệ không hợp lệ.');
-  return ctx.replyWithContact(phone, contact.contact_name || 'NHATLINH');
-});
-
-clientBot.action(/^client:contact:email:(\d+)$/, async ctx => {
-  await ctx.answerCbQuery();
-  const product = await getProductDetails(Number(ctx.match[1]));
-  const contact = await contactGet();
-  if (!product) return ctx.reply('Sản phẩm không còn khả dụng.');
-  if (!contact?.email) return ctx.reply('Chưa có địa chỉ email liên hệ.');
-  return ctx.reply(
-    '✉️ EMAIL LIÊN HỆ XIN GIÁ\n' + contact.email + '\n\nTiêu đề gợi ý: Yêu cầu thông tin sản phẩm: ' + product.name,
-    Markup.inlineKeyboard([[Markup.button.copyText('📋 SAO CHÉP EMAIL', contact.email)]])
-  );
-});
-
 clientBot.action(/^client:contact:(\d+)$/, async ctx => {
   await ctx.answerCbQuery();
   const product = await getProductDetails(Number(ctx.match[1]));
   const contact = await contactGet();
   if (!product) return ctx.reply('Sản phẩm không còn khả dụng.');
   if (!contact) return ctx.reply('Chưa có thông tin người liên hệ.');
-  const buttons = [[Markup.button.callback('📞 GỬI THẺ LIÊN HỆ ĐỂ GỌI', 'client:contact:call')]];
-  if (contact.email) buttons.push([Markup.button.callback('✉️ HIỂN THỊ EMAIL LIÊN HỆ', 'client:contact:email:' + product.id)]);
-  buttons.push([Markup.button.callback('⬅️ QUAY LẠI SẢN PHẨM', 'client:product:' + product.id)],homeButton());
+  const phone = String(contact.phone || '').replace(/[^+\d]/g, '');
+  const buttons = [];
+  if (phone) buttons.push([{ text: '📋 SAO CHÉP SỐ ĐIỆN THOẠI', copy_text: { text: phone } }]);
+  if (contact.email) buttons.push([{ text: '📋 SAO CHÉP EMAIL', copy_text: { text: contact.email } }]);
+  buttons.push([Markup.button.callback('⬅️ QUAY LẠI SẢN PHẨM', 'client:product:' + product.id)], homeButton());
   await renderScreen(ctx,
     '💬 THÔNG TIN LIÊN HỆ XIN GIÁ\nSản phẩm: ' + product.name +
     '\nNgười liên hệ: ' + contact.contact_name +
     '\nĐiện thoại: ' + contact.phone +
     (contact.email ? '\nEmail: ' + contact.email : '') +
-    (contact.note ? '\nGhi chú: ' + contact.note : '')+
-    '\n\nChọn Gọi điện để gọi trực tiếp hoặc Soạn email để mở ứng dụng email mặc định trên thiết bị.',
+    (contact.note ? '\nGhi chú: ' + contact.note : '') +
+    '\n\nChọn nút tương ứng để sao chép số điện thoại hoặc email.',
     Markup.inlineKeyboard(buttons)
   );
 });
