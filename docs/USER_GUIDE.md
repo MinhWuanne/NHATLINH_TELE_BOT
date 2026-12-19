@@ -26,9 +26,11 @@
 - Không có giá bán, giỏ hàng, đơn hàng hoặc thanh toán.
 - Chưa tích hợp MISA; chỉ sử dụng dữ liệu nội bộ hiện tại.
 \n## Cấp quyền tài khoản Member
-- Người dùng chỉ cần mở Member Bot và gửi /start. Bot ghi nhận Telegram ID, username và tên hiển thị vào hàng đợi yêu cầu truy cập.
+- Người dùng mở Member Bot và gửi /start. Bot ghi nhận Telegram ID, username và tên hiển thị vào hàng đợi yêu cầu truy cập.
 - Admin mở **Tài khoản Member → Yêu cầu truy cập**, đối chiếu Telegram username và Telegram ID rồi chọn đúng người.
-- Admin nhập tên đăng nhập và mật khẩu. Hệ thống tạo tài khoản, liên kết trực tiếp Telegram ID đã chọn và tạo phiên truy cập; người dùng không cần đăng nhập lại.
+- Admin nhấn **Duyệt & tạo tài khoản**. Hệ thống tự sinh username và mật khẩu ngẫu nhiên, lưu mật khẩu dưới dạng hash, liên kết tài khoản với Telegram ID và đánh dấu yêu cầu đã duyệt trong cùng transaction.
+- Member Bot gửi riêng thông tin đăng nhập cho đúng Telegram ID. Người dùng đăng nhập bằng username và mật khẩu tạm thời; tài khoản chưa có phiên đăng nhập trước đó.
+- Nếu gửi tin nhắn thất bại, tài khoản vẫn được tạo và liên kết; Admin cần xác minh người dùng và hỗ trợ cấp lại thông tin đăng nhập. Không nhấn duyệt lại vì yêu cầu đã được xử lý.
 - Danh sách tài khoản đã cấp cho phép khóa/mở khóa. Khi khóa hoặc gỡ liên kết Telegram, phiên Member hiện tại bị thu hồi; sau khi Admin mở khóa, người dùng cần đăng nhập lại. Không thể cấp một Telegram ID cho hai tài khoản.
 - Không cấp quyền chỉ dựa trên tên hiển thị; hãy đối chiếu Telegram ID. Không gửi mật khẩu qua nhóm chat.
 
