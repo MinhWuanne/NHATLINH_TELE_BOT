@@ -35,8 +35,63 @@ const sectionInfo = {
   contact: ['☎️ THÔNG TIN LIÊN HỆ', 'Thông tin hiển thị cho khách khi bấm “Xin giá sản phẩm này”.'],
   audit: ['📜 LỊCH SỬ THAO TÁC', 'Theo dõi các thay đổi do quản trị viên thực hiện.']
 };
-adminBot.command('help', ctx => ctx.reply('🛠 NHATLINH ADMIN\n\n/start — Mở bảng điều khiển\n/help — Xem hướng dẫn\n\nSử dụng các nút trên bảng điều khiển để quản lý sản phẩm, danh mục, tồn kho, nhập Excel, thông tin liên hệ và lịch sử thao tác.'));
+const adminHelpText = [
+  '🛠 HƯỚNG DẪN NHATLINH ADMIN',
+  '━━━━━━━━━━━━━━━━━━',
+  'MENU VÀ LỆNH CHUNG',
+  '/start — Mở bảng điều khiển.',
+  '/help — Mở hướng dẫn và danh sách lệnh.',
+  '',
+  '1. DANH MỤC',
+  '/cats — Xem cây danh mục.',
+  '/catadd Tên',
+  '/catadd Tên|parent_id — Thêm danh mục gốc hoặc danh mục con.',
+  '/catedit id Tên mới — Đổi tên danh mục.',
+  '/catdelete id — Ẩn danh mục.',
+  '/catrestore id — Khôi phục danh mục.',
+  '',
+  '2. SẢN PHẨM',
+  '/products từ_khóa — Tìm sản phẩm theo từ khóa.',
+  '/productadd category_id|Tên|SKU|Model|Thương_hiệu — Thêm sản phẩm.',
+  '/productedit id name|sku|model|description|category|brand Giá_trị — Sửa thông tin.',
+  '/productdelete id — Ẩn sản phẩm.',
+  '/productrestore id — Khôi phục sản phẩm.',
+  'Dùng dấu | để phân cách các trường khi thêm sản phẩm.',
+  '',
+  '3. THÔNG SỐ KỸ THUẬT',
+  '/specset product_id|Tên|Giá_trị|Đơn_vị — Thêm/cập nhật thông số.',
+  '/spechide spec_id — Ẩn thông số.',
+  '/specshow spec_id — Hiện thông số.',
+  '',
+  '4. TỒN KHO',
+  '/inventory [trang] — Xem danh sách tồn kho.',
+  '/stockfind từ_khóa — Tìm sản phẩm trong kho.',
+  '/stock product_id — Xem tồn kho một sản phẩm.',
+  '/stockinit product_id|số_lượng — Khởi tạo tồn.',
+  '/stockin product_id|số_lượng|ghi_chú — Nhập kho.',
+  '/stockout product_id|số_lượng|ghi_chú — Xuất kho.',
+  '/stockadjust product_id|số_lượng_mới|ghi_chú — Điều chỉnh tồn.',
+  '/stockhistory product_id — Xem lịch sử tồn kho.',
+  '',
+  '5. LIÊN HỆ VÀ NHẬT KÝ',
+  '/contact — Xem thông tin liên hệ hiện tại.',
+  '/contactset Tên|Điện_thoại|Email|Ghi_chú — Cập nhật liên hệ.',
+  '/audit [số_lượng] — Xem lịch sử thao tác quản trị.',
+  '',
+  '6. THAO TÁC BẰNG MENU',
+  'Có thể dùng các nút Sản phẩm, Danh mục, Tồn kho, Nhập Excel, Thông tin liên hệ, Lịch sử thao tác và Tài khoản Member trên bảng điều khiển. Nhập liệu theo hướng dẫn của bot; menu là cách khuyến nghị để tránh sai cú pháp.',
+  '',
+  'LƯU Ý AN TOÀN',
+  'Chỉ thao tác sau khi đã xác minh đúng sản phẩm/tài khoản. Xóa sản phẩm và danh mục là ẩn dữ liệu, không phải xóa vật lý. Không gửi PIN, mật khẩu hoặc thông tin bí mật vào nhóm chat.'
+].join('\\n');
+adminBot.command('help', ctx => ctx.reply(adminHelpText));
 adminBot.start(ctx => ctx.reply('🛠 NHATLINH ADMIN\nBảng điều khiển quản trị\n\nChọn nhóm chức năng bên dưới để bắt đầu.', adminHomeKeyboard()));
+adminBot.action('admin:help', async ctx => {
+  await ctx.answerCbQuery();
+  return renderScreen(ctx, adminHelpText, Markup.inlineKeyboard([
+    [Markup.button.callback('⬅️ Bảng điều khiển', 'admin:home')]
+  ]));
+});
 adminBot.action('admin:home', async ctx => {
   await ctx.answerCbQuery();
   try { await ctx.editMessageText('🛠 NHATLINH ADMIN\nBảng điều khiển quản trị\n\nChọn nhóm chức năng:', adminHomeKeyboard()); }
