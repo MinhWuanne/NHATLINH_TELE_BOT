@@ -183,3 +183,11 @@ export async function createMemberAccountForTelegram({ username, password, teleg
     throw error;
   } finally { connection.release(); }
 }
+
+export async function getMemberAccessRequest(telegramId) {
+  const [rows] = await pool.execute(
+    "SELECT telegram_user_id,telegram_username,first_name,last_name FROM member_access_requests WHERE telegram_user_id=? AND status='PENDING' LIMIT 1",
+    [String(telegramId)]
+  );
+  return rows[0] ?? null;
+}
