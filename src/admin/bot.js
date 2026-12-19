@@ -1,11 +1,12 @@
-import { Telegraf, Markup } from 'telegraf';
+import { Telegraf, Telegram, Markup } from 'telegraf';
 import { env } from '../config/env.js';
-import { createMemberAccountForTelegram, getMemberAccessRequest, listMemberAccounts, listMemberAccessRequests, setMemberAccountActive, unbindMemberTelegram } from '../services/member-auth.service.js';
+import { approveMemberAccessRequest, getMemberAccessRequest, listMemberAccounts, listMemberAccessRequests, setMemberAccountActive, unbindMemberTelegram } from '../services/member-auth.service.js';
 import { requireAdmin } from '../shared/access.js';
 import { adminHomeKeyboard, adminSectionKeyboard } from '../shared/keyboards.js';
 import { changeInventory,findInventoryProducts,getInventoryHistory,getInventoryProduct,listInventory } from '../services/inventory.service.js';
 import { categories,categoryAdd,categoryEdit,categoryDelete,categoryRestore,products,searchProductsPage,productAdd,productEdit,productVisibility,specsVisibility,specSet,contactGet,contactSet,auditList,auditPage,searchAdminProductsPage,adminProductFilterOptions } from '../services/admin.service.js';
 export const adminBot=new Telegraf(env.adminBotToken);
+const clientTelegram = new Telegram(env.clientBotToken);
 adminBot.catch((error, ctx) => {
   console.error('Admin bot update failed:', error);
   return ctx.reply('❌ Đã xảy ra lỗi khi xử lý thao tác. Vui lòng thử lại.').catch(replyError => {
@@ -65,14 +66,38 @@ adminBot.action(/^admin:account:request:(\d+)$/, async ctx => {
   const telegramId=ctx.match[1];
   const request=await getMemberAccessRequest(telegramId);
   if(!request)return renderScreen(ctx,'Yêu cầu này không còn chờ cấp quyền.',Markup.inlineKeyboard([[Markup.button.callback('⬅️ Quay lại','admin:accounts')]]));
-  setFlow(ctx.from.id,{step:'account-username',telegramId});
   const displayName=[request.first_name,request.last_name].filter(Boolean).join(' ') || 'Chưa cung cấp';
   const profileLine=request.telegram_username?'Username: @'+request.telegram_username:'Username: Chưa thiết lập';
   const detailKeyboard=Markup.inlineKeyboard([
+    [Markup.button.callback('✅ DUYỆT & TẠO TÀI KHOẢN','admin:account:approve:'+telegramId)],
     ...(request.telegram_username?[[Markup.button.url('🔗 MỞ HỒ SƠ TELEGRAM','https://t.me/'+request.telegram_username)]]:[]),
     [Markup.button.callback('⬅️ Quay lại yêu cầu','admin:accounts')]
   ]);
-  await renderScreen(ctx,'🔐 THÔNG TIN NGƯỜI YÊU CẦU TRUY CẬP\n\nTên hiển thị: '+displayName+'\n'+profileLine+'\nTelegram ID: '+request.telegram_user_id+'\nThời điểm gửi: '+new Date(request.created_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})+'\n\nHãy kiểm tra đúng người trước khi cấp tài khoản.\n\nNhập tên đăng nhập (3–32 ký tự):',detailKeyboard);
+  await renderScreen(ctx,'🔐 THÔNG TIN NGƯỜI YÊU CẦU TRUY CẬP\n\nTên hiển thị: '+displayName+'\n'+profileLine+'\nTelegram ID: '+request.telegram_user_id+'\nThời điểm gửi: '+new Date(request.created_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})+'\n\nHãy xác minh đúng người trước khi duyệt. Khi xác nhận, hệ thống tự tạo username và mật khẩu tạm thời rồi gửi trực tiếp qua Member Bot.',detailKeyboard);
+});
+adminBot.action(/^admin:account:approve:(\d+)$/, async ctx => {
+  await ctx.answerCbQuery('Đang tạo tài khoản...');
+  const telegramId=ctx.match[1];
+  try {
+    const credentials=await approveMemberAccessRequest({telegramId,createdBy:ctx.from.id});
+    try {
+      await clientTelegram.sendMessage(telegramId,
+        '🎉 TÀI KHOẢN MEMBER ĐÃ ĐƯỢC CẤP QUYỀN\\n\\n'+
+        'Yêu cầu truy cập của bạn đã được Admin phê duyệt.\\n\\n'+
+        '🔐 THÔNG TIN ĐĂNG NHẬP\\n'+
+        'Tài khoản: '+credentials.username+'\\n'+
+        'Mật khẩu tạm thời: '+credentials.password+'\\n\\n'+
+        'Hãy lưu thông tin này an toàn và đăng nhập bằng nút bên dưới. Không chia sẻ mật khẩu cho người khác.',
+        Markup.inlineKeyboard([[Markup.button.callback('🔐 ĐĂNG NHẬP','client:login')]])
+      );
+      await renderScreen(ctx,'✅ ĐÃ CẤP TÀI KHOẢN MEMBER\\n\\nTên hiển thị: '+credentials.displayName+'\\nUsername: '+credentials.username+'\\nTelegram ID: '+telegramId+'\\n\\nHệ thống đã gửi thông tin đăng nhập trực tiếp đến Member Bot. Mật khẩu chỉ hiển thị trong tin nhắn gửi cho Member.',
+        Markup.inlineKeyboard([[Markup.button.callback('📋 Danh sách tài khoản','admin:account:list')],[Markup.button.callback('⬅️ Yêu cầu truy cập','admin:accounts')]]));
+    } catch(deliveryError) {
+      console.error('Member credential delivery failed:',deliveryError);
+      await renderScreen(ctx,'⚠️ Tài khoản '+credentials.username+' đã được tạo và liên kết Telegram ID '+telegramId+', nhưng không gửi được tin nhắn đến Member. Người dùng cần mở Member Bot và nhấn /start; Admin có thể hỗ trợ đặt lại mật khẩu sau khi xác minh danh tính.',
+        Markup.inlineKeyboard([[Markup.button.callback('📋 Danh sách tài khoản','admin:account:list')],[Markup.button.callback('⬅️ Yêu cầu truy cập','admin:accounts')]]));
+    }
+  } catch(e) { await fail(ctx,e); }
 });
 adminBot.action('admin:account:list', async ctx => {
   await ctx.answerCbQuery();
@@ -307,18 +332,6 @@ adminBot.on('text', async (ctx,next) => {
  const flow=getFlow(ctx.from.id);if(!flow)return next();
  const value=ctx.message.text.trim();if(!value)return ctx.reply('Nội dung không được để trống.',adminFlowBack());
  try{
-  if(flow.step==='account-username'){
-   if(!/^[a-zA-Z0-9_.-]{3,32}$/.test(value))return ctx.reply('Tên đăng nhập không hợp lệ. Nhập lại:',adminFlowBack());
-   setFlow(ctx.from.id,{step:'account-password',username:value,telegramId:flow.telegramId});
-   return ctx.reply('Nhập mật khẩu (8–128 ký tự). Tin nhắn mật khẩu sẽ được xóa sau khi nhận:',adminFlowBack());
-  }
-  if(flow.step==='account-password'){
-   try{await ctx.deleteMessage();}catch{}
-   if(value.length<8||value.length>128)return ctx.reply('Mật khẩu phải có từ 8 đến 128 ký tự. Nhập lại:',adminFlowBack());
-   await createMemberAccountForTelegram({username:flow.username,password:value,telegramId:flow.telegramId,createdBy:ctx.from.id});
-   categoryFlows.delete(ctx.from.id);
-   return ctx.reply('✅ Đã cấp tài khoản '+flow.username+' và liên kết trực tiếp với Telegram ID '+flow.telegramId+'. Người dùng có thể sử dụng Member Bot ngay, không cần đăng nhập.',Markup.inlineKeyboard([[Markup.button.callback('👤 Quản lý tài khoản','admin:accounts')]]));
-  }
   if(flow.step==='add-name'){const id=await categoryAdd(value,flow.parentId,ctx.from.id);categoryFlows.delete(ctx.from.id);return ctx.reply('✅ Đã tạo danh mục #'+id+'.',adminSectionKeyboard('categories'));}
   if(flow.step==='edit-name'){await categoryEdit(flow.categoryId,value,ctx.from.id);categoryFlows.delete(ctx.from.id);return ctx.reply('✅ Đã đổi tên danh mục #'+flow.categoryId+'.',adminSectionKeyboard('categories'));}
   if(flow.step==='product-search'||flow.step==='spec-product-search'||flow.step==='inventory-search'||flow.step==='inventory-search-for-action'){
