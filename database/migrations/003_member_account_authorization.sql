@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS member_accounts (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   UNIQUE KEY uq_member_accounts_username(username),
+  UNIQUE KEY uq_member_accounts_allowed_telegram(allowed_telegram_username),
   UNIQUE KEY uq_member_accounts_telegram(telegram_user_id),
   UNIQUE KEY uq_member_accounts_pending_telegram(pending_telegram_user_id),
   KEY idx_member_accounts_active(is_active, allowed_telegram_username)
