@@ -52,7 +52,7 @@ adminBot.action('admin:accounts', async ctx => {
   await ctx.answerCbQuery();
   const requests = await listMemberAccessRequests();
   const buttons = requests.map(x => [Markup.button.callback(
-    '👤 '+(x.first_name||'Người dùng')+' · '+(x.telegram_username?'@'+x.telegram_username:'Không có username')+' · ID '+x.telegram_user_id,
+    '👤 '+([x.first_name,x.last_name].filter(Boolean).join(' ')||'Người dùng')+' · '+(x.telegram_username?'@'+x.telegram_username:'Chưa có username'),
     'admin:account:request:'+x.telegram_user_id
   )]);
   buttons.push([Markup.button.callback('📋 Danh sách tài khoản đã cấp','admin:account:list')]);
