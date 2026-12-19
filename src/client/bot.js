@@ -150,7 +150,11 @@ clientBot.start(async ctx => {
     return ctx.reply('⚡ **NHATLINH | PRODUCT CATALOG**\\n━━━━━━━━━━━━━━━━━━\\nChào mừng '+account.username+' quay lại. Chọn chức năng bên dưới.', { parse_mode: 'Markdown', ...clientHomeKeyboard() });
   }
   const request = await registerMemberAccessRequest(ctx.from);
-  if (request.status === 'approved') return ctx.reply('🔒 Tài khoản '+request.username+' đã được cấp nhưng hiện đang bị khóa. Vui lòng liên hệ Admin.');
+  if (request.status === 'approved') {
+    if (!request.active) return ctx.reply('🔒 Tài khoản '+request.username+' hiện đang bị Admin khóa. Vui lòng liên hệ Admin.');
+    if (!request.sessionActive) return ctx.reply('🔐 Tài khoản '+request.username+' đã được cấp quyền nhưng phiên đăng nhập chưa hoạt động. Bấm Đăng nhập để xác thực lại.', loginKeyboard());
+    return ctx.reply('Tài khoản đã được cấp quyền. Vui lòng gửi /start lại để mở menu.');
+  }
   return ctx.reply('👋 NHATLINH MEMBER\\nĐã gửi yêu cầu truy cập đến Admin. Bạn sẽ được thông báo khi tài khoản được cấp quyền.');
 
 });
