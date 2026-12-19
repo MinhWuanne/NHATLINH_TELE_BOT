@@ -93,7 +93,8 @@ adminBot.action(/^admin:account:toggle:([a-zA-Z0-9_.-]+):(0|1)$/, async ctx => {
   try { await setMemberAccountActive(ctx.match[1],ctx.match[2]==='1',ctx.from.id); await ctx.reply('✅ Đã cập nhật trạng thái tài khoản '+ctx.match[1]+'.',Markup.inlineKeyboard([[Markup.button.callback('📋 Quay lại danh sách','admin:account:list')]])); }
   catch(e) { await fail(ctx,e); }
 });
-\nconst categoryFlows = new Map();
+
+const categoryFlows = new Map();
 const ADMIN_FLOW_TTL_MS = 30 * 60 * 1000;
 const MAX_ADMIN_FLOWS = 500;
 function setFlow(id, flow) {
