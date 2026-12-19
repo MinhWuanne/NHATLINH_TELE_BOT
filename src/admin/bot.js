@@ -82,15 +82,15 @@ adminBot.action(/^admin:account:approve:(\d+)$/, async ctx => {
     const credentials=await approveMemberAccessRequest({telegramId,createdBy:ctx.from.id});
     try {
       await clientTelegram.sendMessage(telegramId,
-        '🎉 TÀI KHOẢN MEMBER ĐÃ ĐƯỢC CẤP QUYỀN\\n\\n'+
-        'Yêu cầu truy cập của bạn đã được Admin phê duyệt.\\n\\n'+
-        '🔐 THÔNG TIN ĐĂNG NHẬP\\n'+
-        'Tài khoản: '+credentials.username+'\\n'+
-        'Mật khẩu tạm thời: '+credentials.password+'\\n\\n'+
+        '🎉 TÀI KHOẢN MEMBER ĐÃ ĐƯỢC CẤP QUYỀN\n\n'+
+        'Yêu cầu truy cập của bạn đã được Admin phê duyệt.\n\n'+
+        '🔐 THÔNG TIN ĐĂNG NHẬP\n'+
+        'Tài khoản: '+credentials.username+'\n'+
+        'Mật khẩu tạm thời: '+credentials.password+'\n\n'+
         'Hãy lưu thông tin này an toàn và đăng nhập bằng nút bên dưới. Không chia sẻ mật khẩu cho người khác.',
         Markup.inlineKeyboard([[Markup.button.callback('🔐 ĐĂNG NHẬP','client:login')]])
       );
-      await renderScreen(ctx,'✅ ĐÃ CẤP TÀI KHOẢN MEMBER\\n\\nTên hiển thị: '+credentials.displayName+'\\nUsername: '+credentials.username+'\\nTelegram ID: '+telegramId+'\\n\\nHệ thống đã gửi thông tin đăng nhập trực tiếp đến Member Bot. Mật khẩu chỉ hiển thị trong tin nhắn gửi cho Member.',
+      await renderScreen(ctx,'✅ ĐÃ CẤP TÀI KHOẢN MEMBER\n\nTên hiển thị: '+credentials.displayName+'\nUsername: '+credentials.username+'\nTelegram ID: '+telegramId+'\n\nHệ thống đã gửi thông tin đăng nhập trực tiếp đến Member Bot. Mật khẩu chỉ hiển thị trong tin nhắn gửi cho Member.',
         Markup.inlineKeyboard([[Markup.button.callback('📋 Danh sách tài khoản','admin:account:list')],[Markup.button.callback('⬅️ Yêu cầu truy cập','admin:accounts')]]));
     } catch(deliveryError) {
       console.error('Member credential delivery failed:',deliveryError);
