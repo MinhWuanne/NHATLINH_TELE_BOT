@@ -1,5 +1,6 @@
 import { pool } from '../db/pool.js';
 import { env } from '../config/env.js';
+import { tokenizeSearchQuery } from '../shared/search.js';
 
 const warehouseCode = env.defaultWarehouseCode;
 const inventoryJoin = `LEFT JOIN inventory_balances ib
@@ -79,8 +80,8 @@ function levenshtein(a, b) {
 }
 
 function scoreProduct(product, query) {
-  const q = normalize(query);
-  const tokens = q.split(/\s+/).filter(Boolean);
+  const tokens = tokenizeSearchQuery(query);
+  const q = tokens.join(' ');
   if (!tokens.length) return 0;
 
   const fields = [
