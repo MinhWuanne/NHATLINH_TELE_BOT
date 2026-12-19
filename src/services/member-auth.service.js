@@ -35,11 +35,11 @@ export async function claimTelegramAccount(telegramId, telegramUsername) {
     [username]
   );
   if (rows.length !== 1) return null;
-  await pool.execute(
+  const [result] = await pool.execute(
     'UPDATE member_accounts SET pending_telegram_user_id=? WHERE id=? AND telegram_user_id IS NULL AND (pending_telegram_user_id IS NULL OR pending_telegram_user_id=?)',
     [String(telegramId), rows[0].id, String(telegramId)]
   );
-  return rows[0].username;
+  return result.affectedRows ? rows[0].username : null;
 }
 
 export async function listMemberAccounts() {
