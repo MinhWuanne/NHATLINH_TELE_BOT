@@ -118,6 +118,7 @@ export async function establishMemberSession(username, telegramId) {
     'INSERT INTO member_account_sessions(account_id,telegram_user_id,revoked_at) VALUES(?,?,NULL) ON DUPLICATE KEY UPDATE telegram_user_id=VALUES(telegram_user_id),authenticated_at=CURRENT_TIMESTAMP,revoked_at=NULL',
     [rows[0].id, String(telegramId)]
   );
+  await pool.execute('INSERT INTO member_account_access_logs(account_id,telegram_user_id,event_type) VALUES(?,?,\'LOGIN\')',[rows[0].id,String(telegramId)]);
 }
 
 export async function getMemberAccountForTelegram(telegramId) {
@@ -262,4 +263,58 @@ export async function getMemberAccessRequest(telegramId) {
     [String(telegramId)]
   );
   return rows[0] ?? null;
+}
+
+export async function getMemberProfile(telegramId) {
+  const [rows] = await pool.execute(
+    `SELECT a.id,a.username,a.is_active,a.created_at,a.updated_at,a.telegram_user_id,
+      u.first_name,u.last_name,u.username AS telegram_username
+     FROM member_accounts a
+     LEFT JOIN bot_users u ON u.telegram_id=a.telegram_user_id
+     WHERE a.telegram_user_id=? AND a.is_active=1 LIMIT 1`,
+    [String(telegramId)]
+  );
+  return rows[0] ?? null;
+}
+
+export async function listMemberAccessHistory(telegramId, limit=20) {
+  const [rows] = await pool.execute(
+    `SELECT l.event_type,l.created_at
+     FROM member_account_access_logs l
+     JOIN member_accounts a ON a.id=l.account_id
+     WHERE a.telegram_user_id=? AND l.telegram_user_id=?
+     ORDER BY l.id DESC LIMIT ?`,
+    [String(telegramId),String(telegramId),Math.min(50,Math.max(1,Number(limit)||20))]
+  );
+  return rows;
+}
+
+export async function endMemberSession(telegramId) {
+  const [rows] = await pool.execute('SELECT id FROM member_accounts WHERE telegram_user_id=? AND is_active=1 LIMIT 1',[String(telegramId)]);
+  if (!rows[0]) return false;
+  await pool.execute('UPDATE member_account_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE account_id=? AND telegram_user_id=? AND revoked_at IS NULL',[rows[0].id,String(telegramId)]);
+  await pool.execute("INSERT INTO member_account_access_logs(account_id,telegram_user_id,event_type) VALUES(?,?, 'LOGOUT')",[rows[0].id,String(telegramId)]);
+  return true;
+}
+
+export async function resetMemberPassword(username, adminId) {
+  const password = randomBytes(18).toString('base64url');
+  const salt = randomBytes(16).toString('hex');
+  const hash = await passwordParts(password,salt);
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [rows] = await connection.execute('SELECT id,telegram_user_id FROM member_accounts WHERE username=? LIMIT 1 FOR UPDATE',[String(username)]);
+    if (!rows[0]) throw new Error('Không tìm thấy tài khoản Member.');
+    if (!rows[0].telegram_user_id) throw new Error('Tài khoản chưa liên kết Telegram ID nên không thể gửi mật khẩu mới.');
+    await connection.execute('UPDATE member_accounts SET password_salt=?,password_hash=? WHERE id=?',[salt,hash,rows[0].id]);
+    await connection.execute('UPDATE member_account_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE account_id=? AND revoked_at IS NULL',[rows[0].id]);
+    await connection.execute(
+      "INSERT INTO admin_audit_logs(admin_telegram_id,action,entity_type,entity_id,new_data) VALUES(?,?,?,?,?)",
+      [String(adminId),'RESET_MEMBER_PASSWORD','member_account',rows[0].id,JSON.stringify({username:String(username)})]
+    );
+    await connection.commit();
+    return {password,telegramId:String(rows[0].telegram_user_id)};
+  } catch(error) { await connection.rollback(); throw error; }
+  finally { connection.release(); }
 }
