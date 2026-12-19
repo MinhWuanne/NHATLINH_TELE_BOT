@@ -12,6 +12,7 @@ export const adminHomeKeyboard = () => Markup.inlineKeyboard([
   [Markup.button.callback('🏬 Tồn kho', 'admin:inventory'), Markup.button.callback('📥 Nhập Excel', 'admin:import')],
   [Markup.button.callback('☎️ Thông tin liên hệ', 'admin:contact'), Markup.button.callback('📜 Lịch sử thao tác', 'admin:audit')],
   [Markup.button.callback('👤 Tài khoản Member', 'admin:accounts')],
+  [Markup.button.callback('📘 Hướng dẫn & lệnh /', 'admin:help')],
   [Markup.button.callback('🔄 Làm mới', 'admin:home')]
 ]);
 
