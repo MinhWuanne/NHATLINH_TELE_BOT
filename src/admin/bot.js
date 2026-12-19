@@ -66,7 +66,7 @@ adminBot.action(/^admin:account:request:(\d+)$/, async ctx => {
   const request=await getMemberAccessRequest(telegramId);
   if(!request)return renderScreen(ctx,'Yêu cầu này không còn chờ cấp quyền.',Markup.inlineKeyboard([[Markup.button.callback('⬅️ Quay lại','admin:accounts')]]));
   setFlow(ctx.from.id,{step:'account-username',telegramId});
-  await renderScreen(ctx,'🔐 XÁC NHẬN NGƯỜI ĐƯỢC CẤP QUYỀN\\nTên: '+(request.first_name||'Chưa có')+' '+(request.last_name||'')+'\\nTelegram: '+(request.telegram_username?'@'+request.telegram_username:'Không có username')+'\\nTelegram ID: '+request.telegram_user_id+'\\n\\nChỉ tiếp tục nếu đã xác minh đúng người.\\nNhập tên đăng nhập (3–32 ký tự):',adminFlowBack());
+  await renderScreen(ctx,'🔐 XÁC NHẬN NGƯỜI ĐƯỢC CẤP QUYỀN\nTên: '+(request.first_name||'Chưa có')+' '+(request.last_name||'')+'\nTelegram: '+(request.telegram_username?'@'+request.telegram_username:'Không có username')+'\nTelegram ID: '+request.telegram_user_id+'\n\nChỉ tiếp tục nếu đã xác minh đúng người.\nNhập tên đăng nhập (3–32 ký tự):',adminFlowBack());
 });
 adminBot.action('admin:account:list', async ctx => {
   await ctx.answerCbQuery();
