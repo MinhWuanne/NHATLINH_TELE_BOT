@@ -5,7 +5,7 @@ import { clientHomeKeyboard } from '../shared/keyboards.js';
 import { stockLabel } from '../shared/format.js';
 import {
   getTopCategories, getChildCategories, getCategoryProductCount,
-  getProductsByCategory, searchProducts, searchProductsInCategory, getProductDetails
+  getProductsByCategory, searchProducts, searchProductsInCategory, searchProductsAny, searchProductsAnyInCategory, getProductDetails
 } from '../services/catalog.service.js';
 import { contactGet } from '../services/admin.service.js';
 
@@ -215,8 +215,12 @@ clientBot.action(/^client:searchpage:(\d+)$/, async ctx => {
   if (!session) return ctx.reply('Phiên tìm kiếm đã hết. Vui lòng tìm kiếm lại.');
   const page = Number(ctx.match[1]);
   const result = session.categoryId
-    ? await searchProductsInCategory(session.categoryId, session.query, env.productsPerPage, page * env.productsPerPage)
-    : await searchProducts(session.query, env.productsPerPage, page * env.productsPerPage);
+    ? session.queries.length > 1
+      ? await searchProductsAnyInCategory(session.categoryId, session.queries, env.productsPerPage, page * env.productsPerPage)
+      : await searchProductsInCategory(session.categoryId, session.query, env.productsPerPage, page * env.productsPerPage)
+    : session.queries.length > 1
+      ? await searchProductsAny(session.queries, env.productsPerPage, page * env.productsPerPage)
+      : await searchProducts(session.query, env.productsPerPage, page * env.productsPerPage);
   const pages = Math.max(1, Math.ceil(result.total / env.productsPerPage));
   if (page < 0 || page >= pages) return;
   session.total = result.total;
@@ -381,13 +385,21 @@ clientBot.action('client:help', async ctx => {
 clientBot.on('text', async ctx => {
   const query = ctx.message.text.trim();
   if (!query || query.startsWith('/')) return;
+  // Comma-separated terms are alternatives (OR); spaces within a term retain existing AND matching.
+  const queries = [...new Set(query.split(',').map(term => term.trim()).filter(Boolean))];
+  if (!queries.length) return ctx.reply('Vui lòng nhập ít nhất một từ khóa hợp lệ.');
+  if (queries.length > 10) return ctx.reply('Bạn chỉ có thể tìm tối đa 10 từ khóa trong một lần.');
   const pending = pendingCategorySearch.get(ctx.from.id);
   const categoryId = pending && Date.now() - pending.createdAt <= SESSION_TTL_MS ? pending.categoryId : null;
   pendingCategorySearch.delete(ctx.from.id);
 
   const result = categoryId
-    ? await searchProductsInCategory(categoryId, query, env.productsPerPage, 0)
-    : await searchProducts(query, env.productsPerPage, 0);
+    ? queries.length > 1
+      ? await searchProductsAnyInCategory(categoryId, queries, env.productsPerPage, 0)
+      : await searchProductsInCategory(categoryId, queries[0], env.productsPerPage, 0)
+    : queries.length > 1
+      ? await searchProductsAny(queries, env.productsPerPage, 0)
+      : await searchProducts(queries[0], env.productsPerPage, 0);
 
   const uid = await userId(ctx);
   await pool.execute(
@@ -398,6 +410,7 @@ clientBot.on('text', async ctx => {
   pruneSessions(searchSessions);
   searchSessions.set(ctx.from.id, {
     query,
+    queries,
     categoryId,
     total: result.total,
     createdAt: Date.now()
