@@ -189,7 +189,7 @@ export async function listMemberAccessRequests() {
 
 export async function approveMemberAccessRequest({ telegramId, createdBy }) {
   const id = String(telegramId);
-  if (!/^\\d+$/.test(id) || BigInt(id) <= 0n) throw new Error('Telegram ID không hợp lệ.');
+  if (!/^\d+$/.test(id) || BigInt(id) <= 0n) throw new Error('Telegram ID không hợp lệ.');
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
