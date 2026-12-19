@@ -84,9 +84,23 @@ export async function verifyMemberLogin(username, password, telegramId) {
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
+export async function establishMemberSession(username, telegramId) {
+  const [rows] = await pool.execute(
+    'SELECT id FROM member_accounts WHERE username=? AND telegram_user_id=? AND is_active=1 LIMIT 1',
+    [String(username ?? '').trim(), String(telegramId)]
+  );
+  if (!rows[0]) throw new Error('Tài khoản chưa được Admin cấp quyền cho Telegram ID này.');
+  await pool.execute(
+    'INSERT INTO member_account_sessions(account_id,telegram_user_id,revoked_at) VALUES(?,?,NULL) ON DUPLICATE KEY UPDATE telegram_user_id=VALUES(telegram_user_id),authenticated_at=CURRENT_TIMESTAMP,revoked_at=NULL',
+    [rows[0].id, String(telegramId)]
+  );
+}
+
 export async function getAuthorizedMember(telegramId) {
   const [rows] = await pool.execute(
-    'SELECT id,username FROM member_accounts WHERE telegram_user_id=? AND is_active=1 LIMIT 1',
+    `SELECT a.id,a.username FROM member_accounts a
+     JOIN member_account_sessions s ON s.account_id=a.id AND s.telegram_user_id=a.telegram_user_id
+     WHERE a.telegram_user_id=? AND a.is_active=1 AND s.revoked_at IS NULL LIMIT 1`,
     [String(telegramId)]
   );
   return rows[0] ?? null;
