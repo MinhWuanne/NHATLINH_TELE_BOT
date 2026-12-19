@@ -369,7 +369,7 @@ async function showProductDetails(ctx, product) {
   const favoriteButton = favorite
     ? Markup.button.callback('❌ BỎ THEO DÕI', 'client:favorite:remove:' + product.id)
     : Markup.button.callback('⭐ THEO DÕI SẢN PHẨM', 'client:favorite:add:' + product.id);
-  return renderScreen(ctx, lines.filter(line => line !== null).join('\\n'), Markup.inlineKeyboard([
+  return renderScreen(ctx, lines.filter(line => line !== null).join('\n'), Markup.inlineKeyboard([
     [favoriteButton],
     [Markup.button.callback('💬 XIN THÔNG TIN LIÊN HỆ', 'client:contact:' + product.id)],
     [Markup.button.callback('⭐ DANH SÁCH ĐANG THEO DÕI', 'client:favorites')],
@@ -377,7 +377,7 @@ async function showProductDetails(ctx, product) {
   ]));
 }
 
-clientBot.action(/^client:product:(\\d+)$/, async ctx => {
+clientBot.action(/^client:product:(\d+)$/, async ctx => {
   await ctx.answerCbQuery();
   const product = await getProductDetails(Number(ctx.match[1]));
   if (!product) return renderScreen(ctx, 'Không tìm thấy sản phẩm.', Markup.inlineKeyboard([homeButton()]));
@@ -416,7 +416,7 @@ clientBot.action(/^client:favorite:add:(\d+)$/, async ctx => {
   await renderScreen(ctx, '⭐ **ĐÃ THÊM VÀO DANH SÁCH THEO DÕI**\nBạn có thể mở mục Sản phẩm đang theo dõi ở menu chính để xem hoặc bỏ theo dõi.', { parse_mode: 'Markdown', ...Markup.inlineKeyboard([[Markup.button.callback('⬅️ QUAY LẠI SẢN PHẨM', 'client:product:' + Number(ctx.match[1]))], homeButton()]) });
 });
 
-clientBot.action(/^client:favorite:(add|remove):(\\d+)$/, async ctx => {
+clientBot.action(/^client:favorite:(add|remove):(\d+)$/, async ctx => {
   await ctx.answerCbQuery();
   const uid = await userId(ctx);
   const productId = Number(ctx.match[2]);
