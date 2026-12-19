@@ -104,6 +104,34 @@ CREATE TABLE IF NOT EXISTS bot_users (
  UNIQUE KEY uq_bot_users_telegram(telegram_id)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS member_accounts (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ username VARCHAR(100) NOT NULL,
+ password_salt CHAR(32) NOT NULL,
+ password_hash CHAR(128) NOT NULL,
+ allowed_telegram_username VARCHAR(100) NOT NULL,
+ telegram_user_id BIGINT UNSIGNED NULL,
+ pending_telegram_user_id BIGINT UNSIGNED NULL,
+ is_active TINYINT(1) NOT NULL DEFAULT 1,
+ created_by BIGINT NOT NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ UNIQUE KEY uq_member_accounts_username(username),
+ UNIQUE KEY uq_member_accounts_allowed_telegram(allowed_telegram_username),
+ UNIQUE KEY uq_member_accounts_telegram(telegram_user_id),
+ UNIQUE KEY uq_member_accounts_pending_telegram(pending_telegram_user_id),
+ KEY idx_member_accounts_active(is_active)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS member_account_sessions (
+ account_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+ telegram_user_id BIGINT UNSIGNED NOT NULL,
+ authenticated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ revoked_at TIMESTAMP NULL,
+ CONSTRAINT fk_member_session_account FOREIGN KEY(account_id) REFERENCES member_accounts(id) ON UPDATE CASCADE ON DELETE CASCADE,
+ KEY idx_member_session_telegram(telegram_user_id,revoked_at)
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS user_favorites (
  bot_user_id BIGINT UNSIGNED NOT NULL, product_id BIGINT UNSIGNED NOT NULL,
  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(bot_user_id,product_id),
