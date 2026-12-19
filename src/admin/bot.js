@@ -437,30 +437,17 @@ adminBot.action(/^admin:categories:page:(\d+)$/,async ctx=>{
  await ctx.answerCbQuery();
  try { await sendCategoryPage(ctx,Number(ctx.match[1]),true); } catch(e) { await fail(ctx,e); }
 });
-adminBot.action('admin:contact:call', async ctx => {
-  await ctx.answerCbQuery();
-  const contact = await contactGet();
-  if (!contact?.phone) return ctx.reply('Chưa có số điện thoại liên hệ.');
-  const phone = String(contact.phone).replace(/[^+\d]/g, '');
-  if (!phone) return ctx.reply('Số điện thoại liên hệ không hợp lệ.');
-  return ctx.replyWithContact(phone, contact.contact_name || 'NHATLINH');
-});
-adminBot.action('admin:contact:email', async ctx => {
-  await ctx.answerCbQuery();
-  const contact = await contactGet();
-  if (!contact?.email) return ctx.reply('Chưa có địa chỉ email liên hệ.');
-  return ctx.reply('✉️ EMAIL LIÊN HỆ NHATLINH\n' + contact.email,
-    Markup.inlineKeyboard([[Markup.button.copyText('📋 SAO CHÉP EMAIL', contact.email)]]));
-});
 adminBot.action('admin:contact:view', async ctx => {
   await ctx.answerCbQuery();
   try {
     const r = await contactGet();
     if (!r) return ctx.reply('Chưa thiết lập thông tin liên hệ.',adminSectionKeyboard('contact'));
-    const rows = [[Markup.button.callback('📞 GỬI THẺ LIÊN HỆ ĐỂ GỌI','admin:contact:call')]];
-    if (r.email) rows.push([Markup.button.callback('✉️ HIỂN THỊ EMAIL LIÊN HỆ','admin:contact:email')]);
+    const phone = String(r.phone || '').replace(/[^+\\d]/g, '');
+    const rows = [];
+    if (phone) rows.push([{ text: '📋 SAO CHÉP SỐ ĐIỆN THOẠI', copy_text: { text: phone } }]);
+    if (r.email) rows.push([{ text: '📋 SAO CHÉP EMAIL', copy_text: { text: r.email } }]);
     rows.push([Markup.button.callback('⬅️ Quay lại Thông tin liên hệ','admin:contact')]);
-    await ctx.reply('☎️ THÔNG TIN LIÊN HỆ\n'+r.contact_name+'\nĐiện thoại: '+r.phone+(r.email?'\nEmail: '+r.email:'')+(r.note?'\nGhi chú: '+r.note:'' )+'\n\nChọn Gọi điện để mở ứng dụng điện thoại, hoặc Soạn email để mở ứng dụng email mặc định (Outlook/Gmail nếu đã cài đặt).',Markup.inlineKeyboard(rows));
+    await ctx.reply('☎️ THÔNG TIN LIÊN HỆ\n'+r.contact_name+'\nĐiện thoại: '+r.phone+(r.email?'\nEmail: '+r.email:'')+(r.note?'\nGhi chú: '+r.note:'' )+'\n\nChọn nút tương ứng để sao chép số điện thoại hoặc email.',Markup.inlineKeyboard(rows));
   } catch (e) { await fail(ctx,e); }
 });
 async function sendAuditPage(ctx,page=1,edit=false){
