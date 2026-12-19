@@ -120,6 +120,14 @@ export async function establishMemberSession(username, telegramId) {
   );
 }
 
+export async function getMemberAccountForTelegram(telegramId) {
+  const [rows] = await pool.execute(
+    'SELECT id,username,is_active FROM member_accounts WHERE telegram_user_id=? LIMIT 1',
+    [String(telegramId)]
+  );
+  return rows[0] ?? null;
+}
+
 export async function getAuthorizedMember(telegramId) {
   const [rows] = await pool.execute(
     `SELECT a.id,a.username FROM member_accounts a
