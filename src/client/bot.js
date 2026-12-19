@@ -8,7 +8,7 @@ import {
   getProductsByCategory, searchProducts, searchProductsInCategory, searchProductsAny, searchProductsAnyInCategory, getProductDetails
 } from '../services/catalog.service.js';
 import { contactGet } from '../services/admin.service.js';
-import { registerMemberAccessRequest, establishMemberSession, getAuthorizedMember, getMemberAccountForTelegram, verifyMemberLogin } from '../services/member-auth.service.js';
+import { registerMemberAccessRequest, establishMemberSession, getAuthorizedMember, getMemberAccountForTelegram, verifyMemberLogin, getMemberProfile, listMemberAccessHistory, endMemberSession } from '../services/member-auth.service.js';
 
 export const clientBot = new Telegraf(env.clientBotToken);
 clientBot.catch((error, ctx) => {
@@ -165,7 +165,16 @@ async function showSearchResults(ctx, result, query, categoryId, page = 0, edit 
   return ctx.reply(message, keyboard);
 }
 
-clientBot.command('help', async ctx => ctx.reply('🔎 NHATLINH PRODUCT CATALOG\n\n/start — Mở giao diện chính\n/help — Xem hướng dẫn\n\nBạn có thể tìm kiếm sản phẩm, duyệt danh mục, xem chi tiết và theo dõi sản phẩm.'));
+clientBot.command('help', async ctx => ctx.reply(
+  '📘 HƯỚNG DẪN SỬ DỤNG NHATLINH MEMBER\n━━━━━━━━━━━━━━━━━━\n'+
+  '1. TÌM KIẾM SẢN PHẨM\nChọn “Tìm kiếm sản phẩm”, nhập tên, mã hàng, model hoặc thông số. Có thể nhập nhiều từ khóa, ngăn cách bằng dấu phẩy.\n\n'+
+  '2. DUYỆT DANH MỤC\nChọn “Danh mục sản phẩm”, mở nhóm hàng rồi chọn danh mục con để xem sản phẩm. Dùng nút Trước/Sau để chuyển trang.\n\n'+
+  '3. XEM CHI TIẾT VÀ TỒN KHO\nChọn một sản phẩm để xem mã, model, thương hiệu, thông số và trạng thái tồn kho nếu dữ liệu đã được cập nhật. “Chưa cập nhật” khác với “Hết hàng”.\n\n'+
+  '4. XIN THÔNG TIN LIÊN HỆ\nTrong trang chi tiết sản phẩm, chọn nút liên hệ để xem người phụ trách và thông tin liên hệ.\n\n'+
+  '5. THEO DÕI SẢN PHẨM\nBấm “Theo dõi sản phẩm” ở trang chi tiết. Mở “Sản phẩm đang theo dõi” để xem hoặc bỏ theo dõi.\n\n'+
+  '6. TÀI KHOẢN CÁ NHÂN VÀ LỊCH SỬ\nDùng “Tài khoản của tôi” để xem thông tin tài khoản; “Lịch sử truy cập” chỉ hiển thị các lần đăng nhập/đăng xuất của chính bạn.\n\n'+
+  'LƯU Ý\nBot hiện hỗ trợ tra cứu danh mục và tồn kho; chưa hỗ trợ đặt hàng, thanh toán hoặc giá bán trực tuyến. Không chia sẻ mật khẩu. Nếu bị đăng xuất hoặc tài khoản bị khóa, liên hệ Admin.'
+));
 
 clientBot.start(async ctx => {
   authFlows.delete(ctx.from.id);
@@ -201,6 +210,47 @@ clientBot.action('client:home', async ctx => {
     if (String(error.description || error.message).includes('message is not modified')) return;
     await ctx.reply(message, { parse_mode: 'Markdown', ...clientHomeKeyboard() });
   }
+});
+
+
+clientBot.action('client:profile', async ctx => {
+  await ctx.answerCbQuery();
+  const account = await getMemberProfile(ctx.from.id);
+  if (!account) return ctx.reply('Không tìm thấy hồ sơ tài khoản đang hoạt động.');
+  const name = [account.first_name,account.last_name].filter(Boolean).join(' ') || 'Chưa cập nhật';
+  const date = value => value ? new Date(value).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}) : '—';
+  return renderScreen(ctx,
+    '👤 THÔNG TIN TÀI KHOẢN CÁ NHÂN\n━━━━━━━━━━━━━━━━━━\n'+
+    'Tên đăng nhập: '+account.username+'\nTên Telegram: '+name+'\n'+
+    'Telegram username: '+(account.telegram_username?'@'+account.telegram_username:'Chưa thiết lập')+'\n'+
+    'Telegram ID: '+account.telegram_user_id+'\n'+
+    'Trạng thái: '+(Number(account.is_active)?'Đang hoạt động':'Đã khóa')+'\n'+
+    'Ngày cấp tài khoản: '+date(account.created_at)+'\n\n'+
+    'Tên đăng nhập và Telegram ID được Admin quản lý. Nếu cần thay đổi liên kết, vui lòng liên hệ Admin.',
+    Markup.inlineKeyboard([homeButton()])
+  );
+});
+
+clientBot.action('client:access-log', async ctx => {
+  await ctx.answerCbQuery();
+  const rows = await listMemberAccessHistory(ctx.from.id,20);
+  const body = rows.map(row =>
+    (row.event_type==='LOGIN'?'🔐 Đăng nhập':'🚪 Đăng xuất')+' · '+
+    new Date(row.created_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})
+  ).join('\n');
+  return renderScreen(ctx,
+    '🕘 LỊCH SỬ TRUY CẬP CÁ NHÂN\n━━━━━━━━━━━━━━━━━━\n'+
+    (body||'Chưa có lịch sử đăng nhập/đăng xuất được ghi nhận.')+
+    '\n\nChỉ bạn mới xem được lịch sử gắn với tài khoản Telegram đang đăng nhập. Tối đa 20 sự kiện gần nhất.',
+    Markup.inlineKeyboard([homeButton()])
+  );
+});
+
+clientBot.action('client:logout', async ctx => {
+  await ctx.answerCbQuery();
+  await endMemberSession(ctx.from.id);
+  authFlows.delete(ctx.from.id);
+  return renderScreen(ctx,'🚪 Bạn đã đăng xuất khỏi NHATLINH MEMBER. Để sử dụng lại, hãy đăng nhập bằng tài khoản được Admin cấp.',loginKeyboard());
 });
 
 clientBot.action('client:noop', async ctx => ctx.answerCbQuery());
@@ -462,7 +512,7 @@ clientBot.on('text', async ctx => {
       authFlows.delete(ctx.from.id);
       try { await ctx.deleteMessage(); } catch {}
       const ok = await verifyMemberLogin(authFlow.username, value, ctx.from.id);
-      if (!ok) return ctx.reply('❌ Thông tin đăng nhập không đúng hoặc Telegram này chưa được Admin cấp quyền.');
+      if (!ok) return ctx.reply('❌ Thông tin đăng nhập không đúng hoặc Telegram này chưa được Admin cấp quyền. Vui lòng kiểm tra username, mật khẩu và liên hệ Admin nếu cần đặt lại mật khẩu.');
       await establishMemberSession(authFlow.username, ctx.from.id);
       await userId(ctx);
       return ctx.reply('✅ Đăng nhập thành công. Bạn sẽ không cần đăng nhập lại trừ khi Admin khóa hoặc thay đổi quyền.', { parse_mode: 'Markdown', ...clientHomeKeyboard() });
