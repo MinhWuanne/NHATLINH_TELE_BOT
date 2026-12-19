@@ -66,7 +66,13 @@ adminBot.action(/^admin:account:request:(\d+)$/, async ctx => {
   const request=await getMemberAccessRequest(telegramId);
   if(!request)return renderScreen(ctx,'Yêu cầu này không còn chờ cấp quyền.',Markup.inlineKeyboard([[Markup.button.callback('⬅️ Quay lại','admin:accounts')]]));
   setFlow(ctx.from.id,{step:'account-username',telegramId});
-  await renderScreen(ctx,'🔐 XÁC NHẬN NGƯỜI ĐƯỢC CẤP QUYỀN\nTên: '+(request.first_name||'Chưa có')+' '+(request.last_name||'')+'\nTelegram: '+(request.telegram_username?'@'+request.telegram_username:'Không có username')+'\nTelegram ID: '+request.telegram_user_id+'\n\nChỉ tiếp tục nếu đã xác minh đúng người.\nNhập tên đăng nhập (3–32 ký tự):',adminFlowBack());
+  const displayName=[request.first_name,request.last_name].filter(Boolean).join(' ') || 'Chưa cung cấp';
+  const profileLine=request.telegram_username?'Username: @'+request.telegram_username:'Username: Chưa thiết lập';
+  const detailKeyboard=Markup.inlineKeyboard([
+    ...(request.telegram_username?[[Markup.button.url('🔗 MỞ HỒ SƠ TELEGRAM','https://t.me/'+request.telegram_username)]]:[]),
+    [Markup.button.callback('⬅️ Quay lại yêu cầu','admin:accounts')]
+  ]);
+  await renderScreen(ctx,'🔐 THÔNG TIN NGƯỜI YÊU CẦU TRUY CẬP\n\nTên hiển thị: '+displayName+'\n'+profileLine+'\nTelegram ID: '+request.telegram_user_id+'\nThời điểm gửi: '+new Date(request.created_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})+'\n\nHãy kiểm tra đúng người trước khi cấp tài khoản.\n\nNhập tên đăng nhập (3–32 ký tự):',detailKeyboard);
 });
 adminBot.action('admin:account:list', async ctx => {
   await ctx.answerCbQuery();
