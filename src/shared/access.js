@@ -37,6 +37,12 @@ export async function requireAdmin(ctx, next) {
   }
   if (attempt && now - attempt.startedAt >= LOCK_WINDOW_MS) failedAttempts.delete(id);
 
+  if (ctx.message?.text?.startsWith('/logout')) {
+    adminSessions.delete(id);
+    await ctx.reply('🔒 Đã khóa phiên Admin. Gửi PIN để mở khóa lại.');
+    return;
+  }
+
   const session = adminSessions.get(id);
   if (session && now - session.authenticatedAt < SESSION_TTL_MS) return next();
   adminSessions.delete(id);
