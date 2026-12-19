@@ -418,7 +418,11 @@ adminBot.action('admin:contact:view', async ctx => {
   await ctx.answerCbQuery();
   try {
     const r = await contactGet();
-    await ctx.reply(r ? '☎️ THÔNG TIN LIÊN HỆ\n'+r.contact_name+' · '+r.phone+(r.email?' · '+r.email:'')+(r.note?'\n'+r.note:'') : 'Chưa thiết lập thông tin liên hệ.', adminSectionKeyboard('contact'));
+    if (!r) return ctx.reply('Chưa thiết lập thông tin liên hệ.',adminSectionKeyboard('contact'));
+    const rows = [[Markup.button.url('📞 GỌI ĐIỆN TRỰC TIẾP','tel:'+String(r.phone).replace(/[^+\\d]/g,''))]];
+    if (r.email) rows.push([Markup.button.url('✉️ SOẠN EMAIL (OUTLOOK / GMAIL)','mailto:'+r.email+'?subject='+encodeURIComponent('Liên hệ NHATLINH'))]);
+    rows.push([Markup.button.callback('⬅️ Quay lại Thông tin liên hệ','admin:contact')]);
+    await ctx.reply('☎️ THÔNG TIN LIÊN HỆ\\n'+r.contact_name+'\\nĐiện thoại: '+r.phone+(r.email?'\\nEmail: '+r.email:'')+(r.note?'\\nGhi chú: '+r.note:'' )+'\\n\\nChọn Gọi điện để mở ứng dụng điện thoại, hoặc Soạn email để mở ứng dụng email mặc định (Outlook/Gmail nếu đã cài đặt).',Markup.inlineKeyboard(rows));
   } catch (e) { await fail(ctx,e); }
 });
 async function sendAuditPage(ctx,page=1,edit=false){
@@ -430,7 +434,17 @@ async function sendAuditPage(ctx,page=1,edit=false){
  if(result.page<result.pages)nav.push(Markup.button.callback('Tiếp ➡️','admin:audit:page:'+(result.page+1)));
  buttons.push(nav);
  buttons.push([Markup.button.callback('⬅️ Lịch sử thao tác','admin:audit')]);
- const body=rows.map(x=>'#'+x.id+' '+x.action+' '+x.entity_type+'#'+(x.entity_id??'—')+' · '+new Date(x.created_at).toLocaleString('vi-VN')).join('\n');
+ const actionNames = {
+  PRODUCT_CREATE:'Thêm sản phẩm',PRODUCT_UPDATE:'Cập nhật thông tin sản phẩm',PRODUCT_SHOW:'Hiển thị sản phẩm',PRODUCT_HIDE:'Ẩn sản phẩm',
+  CATEGORY_CREATE:'Tạo danh mục',CATEGORY_UPDATE:'Đổi tên danh mục',CATEGORY_DELETE:'Ẩn danh mục',CATEGORY_RESTORE:'Khôi phục danh mục',
+  SPECS_VISIBILITY:'Thay đổi hiển thị thông số',SPEC_UPDATE:'Cập nhật thông số kỹ thuật',
+  CONTACT_UPDATE:'Cập nhật thông tin liên hệ',CREATE_AND_AUTHORIZE_MEMBER:'Cấp tài khoản Member',
+  ENABLE_MEMBER_ACCOUNT:'Mở khóa tài khoản Member',DISABLE_MEMBER_ACCOUNT:'Khóa tài khoản Member',
+  UNBIND_MEMBER_TELEGRAM:'Gỡ liên kết Telegram',APPROVE_MEMBER_TELEGRAM:'Xác nhận liên kết Telegram',
+  RESET_MEMBER_PASSWORD:'Đặt lại mật khẩu Member'
+ };
+ const entityNames = {product:'sản phẩm',category:'danh mục',contact:'thông tin liên hệ',member_account:'tài khoản Member'};
+ const body=rows.map(x=>'#'+x.id+' · '+(actionNames[x.action]||'Thao tác khác ('+x.action+')')+'\\nĐối tượng: '+(entityNames[x.entity_type]||x.entity_type)+' #'+(x.entity_id??'—')+'\\nAdmin Telegram ID: '+x.admin_telegram_id+'\\nThời điểm: '+new Date(x.created_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})).join('\\n\\n');
  const message='📜 LỊCH SỬ THAO TÁC · Trang '+result.page+'/'+result.pages+'\nTổng: '+result.total+' thao tác\n\n'+(body||'Chưa có lịch sử.');
  if(edit){try{return await ctx.editMessageText(message,Markup.inlineKeyboard(buttons));}catch(e){if(String(e.description||e.message).includes('message is not modified'))return;throw e;}}
  return ctx.reply(message,Markup.inlineKeyboard(buttons));
