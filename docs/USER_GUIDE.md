@@ -29,7 +29,7 @@
 - Người dùng chỉ cần mở Member Bot và gửi /start. Bot ghi nhận Telegram ID, username và tên hiển thị vào hàng đợi yêu cầu truy cập.
 - Admin mở **Tài khoản Member → Yêu cầu truy cập**, đối chiếu Telegram username và Telegram ID rồi chọn đúng người.
 - Admin nhập tên đăng nhập và mật khẩu. Hệ thống tạo tài khoản, liên kết trực tiếp Telegram ID đã chọn và tạo phiên truy cập; người dùng không cần đăng nhập lại.
-- Danh sách tài khoản đã cấp cho phép khóa/mở khóa. Không thể cấp một Telegram ID cho hai tài khoản.
+- Danh sách tài khoản đã cấp cho phép khóa/mở khóa. Khi khóa hoặc gỡ liên kết Telegram, phiên Member hiện tại bị thu hồi; sau khi Admin mở khóa, người dùng cần đăng nhập lại. Không thể cấp một Telegram ID cho hai tài khoản.
 - Không cấp quyền chỉ dựa trên tên hiển thị; hãy đối chiếu Telegram ID. Không gửi mật khẩu qua nhóm chat.
 
 ## Migration tài khoản Member
@@ -40,5 +40,6 @@ Với database đang chạy đã áp dụng migration 003, chạy thêm một l�
 - Admin Bot yêu cầu đồng thời Telegram ID nằm trong `ADMIN_TELEGRAM_IDS` và PIN bí mật.
 - Tạo hash PIN trên máy chạy bot bằng `node scripts/generate-admin-pin.js`, sau đó thêm `ADMIN_PIN_SALT` và `ADMIN_PIN_HASH` vào `.env`. Không chia sẻ PIN hoặc commit `.env`.
 - PIN gồm 6–12 chữ số. Sau 5 lần nhập sai, xác thực bị khóa 15 phút.
-- Phiên Admin tự hết hạn sau 30 phút; dùng `/logout` để khóa ngay.
+- Phiên Admin tự hết hạn sau 30 phút không hoạt động; mỗi thao tác hợp lệ sẽ làm mới thời hạn. Dùng `/logout` để khóa ngay.
+- Bộ đếm 5 lần PIN sai hiện lưu trong bộ nhớ tiến trình; khởi động lại bot sẽ xóa trạng thái khóa tạm thời. Vì vậy không khởi động lại bot để né khóa và cần triển khai bộ đếm bền vững ở bước bảo mật tiếp theo.
 - Sau khi đổi `.env`, khởi động lại bot.
