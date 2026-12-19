@@ -109,7 +109,7 @@ CREATE TABLE IF NOT EXISTS member_accounts (
  username VARCHAR(100) NOT NULL,
  password_salt CHAR(32) NOT NULL,
  password_hash CHAR(128) NOT NULL,
- allowed_telegram_username VARCHAR(100) NOT NULL,
+ allowed_telegram_username VARCHAR(100) NULL,
  telegram_user_id BIGINT UNSIGNED NULL,
  pending_telegram_user_id BIGINT UNSIGNED NULL,
  is_active TINYINT(1) NOT NULL DEFAULT 1,
@@ -121,6 +121,16 @@ CREATE TABLE IF NOT EXISTS member_accounts (
  UNIQUE KEY uq_member_accounts_telegram(telegram_user_id),
  UNIQUE KEY uq_member_accounts_pending_telegram(pending_telegram_user_id),
  KEY idx_member_accounts_active(is_active)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS member_access_requests (
+ telegram_user_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+ telegram_username VARCHAR(100) NULL, first_name VARCHAR(160) NULL, last_name VARCHAR(160) NULL,
+ status ENUM('PENDING','APPROVED','REJECTED') NOT NULL DEFAULT 'PENDING',
+ processed_by BIGINT NULL, processed_at TIMESTAMP NULL,
+ created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ KEY idx_member_access_status_created(status,created_at)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS member_account_sessions (
