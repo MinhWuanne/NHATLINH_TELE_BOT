@@ -50,17 +50,26 @@ export async function listMemberAccounts() {
 }
 
 export async function searchMemberAccounts(query, limit = 10) {
-  const term = String(query ?? '').trim().slice(0, 100);
+  const rawTerm = String(query ?? '').trim().slice(0, 100);
+  const term = rawTerm.replace(/^@+/, '');
   if (!term) return [];
   const like = '%' + term.replace(/[\\%_]/g, '\\$&') + '%';
   const [rows] = await pool.execute(
-    `SELECT id,username,allowed_telegram_username,telegram_user_id,pending_telegram_user_id,is_active,created_at
-     FROM member_accounts
-     WHERE username LIKE ? OR allowed_telegram_username LIKE ?
-       OR CAST(telegram_user_id AS CHAR) LIKE ? OR CAST(pending_telegram_user_id AS CHAR) LIKE ?
-     ORDER BY CASE WHEN username = ? THEN 0 WHEN telegram_user_id = ? THEN 0 ELSE 1 END, id DESC
+    `SELECT ma.id,ma.username,ma.allowed_telegram_username,ma.telegram_user_id,ma.pending_telegram_user_id,ma.is_active,ma.created_at,
+            bu.username AS telegram_username
+     FROM member_accounts ma
+     LEFT JOIN bot_users bu ON bu.telegram_id = ma.telegram_user_id
+     WHERE ma.username LIKE ? OR ma.allowed_telegram_username LIKE ?
+       OR bu.username LIKE ?
+       OR CAST(ma.telegram_user_id AS CHAR) LIKE ? OR CAST(ma.pending_telegram_user_id AS CHAR) LIKE ?
+     ORDER BY CASE
+       WHEN ma.username = ? THEN 0
+       WHEN ma.allowed_telegram_username = ? OR bu.username = ? THEN 1
+       WHEN ma.telegram_user_id = ? THEN 2
+       ELSE 3
+     END, ma.id DESC
      LIMIT ?`,
-    [like, like, like, like, term, /^\d+$/.test(term) ? term : '0', Math.max(1, Math.min(20, Number(limit) || 10))]
+    [like, like, like, like, like, term, term, term, /^\\d+$/.test(term) ? term : '0', Math.max(1, Math.min(20, Number(limit) || 10))]
   );
   return rows;
 }
