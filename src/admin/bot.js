@@ -67,10 +67,10 @@ const adminHelpText = [
   '/inventory [trang] — Xem danh sách tồn kho.',
   '/stockfind từ_khóa — Tìm sản phẩm trong kho.',
   '/stock product_id — Xem tồn kho một sản phẩm.',
-  '/stockinit product_id|số_lượng — Khởi tạo tồn.',
-  '/stockin product_id|số_lượng|ghi_chú — Nhập kho.',
-  '/stockout product_id|số_lượng|ghi_chú — Xuất kho.',
-  '/stockadjust product_id|số_lượng_mới|ghi_chú — Điều chỉnh tồn.',
+  '/stockinit product_id số_lượng — Khởi tạo tồn.',
+  '/stockin product_id số_lượng [ghi_chú] — Nhập kho.',
+  '/stockout product_id số_lượng [ghi_chú] — Xuất kho.',
+  '/stockadjust product_id số_lượng_mới [ghi_chú] — Điều chỉnh tồn.',
   '/stockhistory product_id — Xem lịch sử tồn kho.',
   '',
   '5. LIÊN HỆ VÀ NHẬT KÝ',
@@ -83,7 +83,7 @@ const adminHelpText = [
   '',
   'LƯU Ý AN TOÀN',
   'Chỉ thao tác sau khi đã xác minh đúng sản phẩm/tài khoản. Xóa sản phẩm và danh mục là ẩn dữ liệu, không phải xóa vật lý. Không gửi PIN, mật khẩu hoặc thông tin bí mật vào nhóm chat.'
-].join('\\n');
+].join('\n');
 adminBot.command('help', ctx => ctx.reply(adminHelpText));
 adminBot.start(ctx => ctx.reply('🛠 NHATLINH ADMIN\nBảng điều khiển quản trị\n\nChọn nhóm chức năng bên dưới để bắt đầu.', adminHomeKeyboard()));
 adminBot.action('admin:help', async ctx => {
