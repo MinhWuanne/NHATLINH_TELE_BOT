@@ -68,7 +68,8 @@ adminBot.action('admin:account:list', async ctx => {
     const body = rows.map(x => '#'+x.id+' · '+x.username+' · @'+x.allowed_telegram_username+' · '+(x.is_active?'Đang mở':'Đã khóa')+' · '+(x.telegram_user_id?'Telegram ID '+x.telegram_user_id:'Chưa liên kết')+(x.pending_telegram_user_id?' · Chờ duyệt ID '+x.pending_telegram_user_id:'')).join('\\n');
     const buttons = [];
     for (const x of rows) {
-      if (x.pending_telegram_user_id) buttons.push([Markup.button.callback('✅ Duyệt '+x.username, 'admin:account:approve:'+x.username)]);\n      if (x.telegram_user_id) buttons.push([Markup.button.callback('🔁 Gỡ liên kết '+x.username, 'admin:account:unbind:'+x.username)]);
+      if (x.pending_telegram_user_id) buttons.push([Markup.button.callback('✅ Duyệt '+x.username, 'admin:account:approve:'+x.username)]);
+      if (x.telegram_user_id) buttons.push([Markup.button.callback('🔁 Gỡ liên kết '+x.username, 'admin:account:unbind:'+x.username)]);
       buttons.push([Markup.button.callback((x.is_active?'🔒 Khóa ':'🔓 Mở khóa ')+x.username, 'admin:account:toggle:'+x.username+':'+(x.is_active?'0':'1'))]);
     }
     buttons.push([Markup.button.callback('⬅️ Quản lý tài khoản', 'admin:accounts')]);
