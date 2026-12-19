@@ -38,6 +38,8 @@ export const env = {
   clientBotToken: required('CLIENT_BOT_TOKEN'),
   adminBotToken: required('ADMIN_BOT_TOKEN'),
   adminTelegramIds: new Set(adminIds),
+  adminPinSalt: required('ADMIN_PIN_SALT'),
+  adminPinHash: required('ADMIN_PIN_HASH'),
   db: {
     host: dbHost,
     port: positiveInteger('DB_PORT', process.env.DB_PORT || parsedDbUrl?.port, 3306, 65535),
