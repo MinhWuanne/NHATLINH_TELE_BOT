@@ -105,3 +105,13 @@ export async function getAuthorizedMember(telegramId) {
   );
   return rows[0] ?? null;
 }
+
+export async function unbindMemberTelegram(username, adminId) {
+  const [rows] = await pool.execute('SELECT id FROM member_accounts WHERE username=? LIMIT 1', [username]);
+  if (!rows[0]) throw new Error('Không tìm thấy tài khoản.');
+  await pool.execute('UPDATE member_accounts SET telegram_user_id=NULL,pending_telegram_user_id=NULL WHERE id=?', [rows[0].id]);
+  await pool.execute(
+    'INSERT INTO admin_audit_logs(admin_telegram_id,action,entity_type,entity_id,new_data) VALUES(?,?,?,?,?)',
+    [String(adminId), 'UNBIND_MEMBER_TELEGRAM', 'member_account', rows[0].id, JSON.stringify({ username })]
+  );
+}
