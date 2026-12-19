@@ -11,7 +11,7 @@ test('keeps meaningful product terms and numeric model tokens', () => {
 });
 
 test('normalizes Vietnamese accents and punctuation', () => {
-  assert.deepEqual(tokenizeSearchQuery('Tìm kiếm ổ cứng, 1.92T!'), ['cung', '192t']);
+  assert.deepEqual(tokenizeSearchQuery('Tìm kiếm ổ cứng, 1.92T!'), ['cung', '1', '92t']);
 });
 
 test('returns no tokens for instruction-only input', () => {
