@@ -2,7 +2,9 @@ import { Markup } from 'telegraf';
 
 export const clientHomeKeyboard = () => Markup.inlineKeyboard([
   [Markup.button.callback('🔎  TÌM KIẾM SẢN PHẨM', 'client:search'), Markup.button.callback('▣  DANH MỤC SẢN PHẨM', 'client:categories')],
-  [Markup.button.callback('⭐  SẢN PHẨM ĐANG THEO DÕI', 'client:favorites'), Markup.button.callback('ℹ️  HƯỚNG DẪN', 'client:help')]
+  [Markup.button.callback('⭐  SẢN PHẨM ĐANG THEO DÕI', 'client:favorites'), Markup.button.callback('ℹ️  HƯỚNG DẪN', 'client:help')],
+  [Markup.button.callback('👤 TÀI KHOẢN CỦA TÔI', 'client:profile'), Markup.button.callback('🕘 LỊCH SỬ TRUY CẬP', 'client:access-log')],
+  [Markup.button.callback('🚪 ĐĂNG XUẤT', 'client:logout')]
 ]);
 
 export const adminHomeKeyboard = () => Markup.inlineKeyboard([
