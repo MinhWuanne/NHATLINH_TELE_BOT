@@ -8,6 +8,9 @@
 - Tìm kiếm chuẩn hóa dấu tiếng Việt và chữ hoa/thường, ưu tiên khớp chính xác rồi xếp hạng gần đúng theo từng từ khóa, mã hàng, model, mã định danh và thông số. Tìm trong danh mục chỉ trả kết quả thuộc nhánh danh mục đã chọn.
 - Mở chi tiết sản phẩm để xem thông số kỹ thuật (nếu Admin bật); bấm Xin giá sản phẩm này để xem thông tin người liên hệ.
 - Có thể theo dõi và bỏ theo dõi sản phẩm yêu thích.
+- **Tài khoản của tôi:** xem username Member, tên Telegram, Telegram ID, trạng thái và ngày cấp tài khoản.
+- **Lịch sử truy cập:** xem tối đa 20 lần đăng nhập/đăng xuất gần nhất của chính tài khoản hiện tại; không xem được lịch sử của Member khác. Nút Đăng xuất thu hồi phiên hiện tại.
+- **Hướng dẫn:** giải thích cách tìm kiếm, duyệt danh mục, xem chi tiết/tồn kho, liên hệ và theo dõi sản phẩm.
 
 ## Admin Bot
 - /start mở bảng điều khiển quản trị. Toàn bộ chức năng thường dùng có thể thao tác bằng nút bấm và nhập liệu theo từng bước; các lệnh cũ vẫn được giữ.
@@ -15,8 +18,9 @@
 - **Danh mục:** xem cây danh mục; thêm danh mục gốc/con; đổi tên; ẩn/khôi phục có xác nhận. Quy tắc service hiện tại ngăn ẩn danh mục còn sản phẩm hoặc danh mục con.
 - **Tồn kho:** xem danh sách; tìm sản phẩm; mở chi tiết tồn; khởi tạo, nhập thêm, xuất, điều chỉnh; xem lịch sử. Bot giữ nguyên quy tắc chưa khởi tạo/đã khởi tạo, kiểm tra tồn khả dụng và số lượng giữ chỗ.
 - **Nhập Excel:** bấm Nhận file Excel rồi gửi tệp .xlsx; vẫn hỗ trợ gửi file kèm caption /import. Sheet đầu tiên cần category_id và name. Ô stock trống nghĩa là chưa cập nhật tồn; số 0 nghĩa là đã xác nhận hết hàng.
-- **Thông tin liên hệ:** xem và cập nhật theo từng trường nhập.
-- **Lịch sử thao tác:** xem 15 thao tác gần nhất.
+- **Thông tin liên hệ:** xem và cập nhật theo từng trường nhập. Khi xem liên hệ, Admin có thể bấm Gọi điện để mở trình gọi của thiết bị hoặc Soạn email để mở ứng dụng email mặc định (Outlook/Gmail nếu đã cài đặt và được cấu hình).
+- **Lịch sử thao tác:** xem theo trang, hiển thị mô tả tiếng Việt, loại đối tượng, mã đối tượng, Admin thực hiện và thời điểm.
+- **Đặt lại mật khẩu Member:** trong danh sách tài khoản đã cấp, chọn Đặt lại mật khẩu cạnh tài khoản. Hệ thống tạo mật khẩu ngẫu nhiên mới, thu hồi phiên cũ và gửi mật khẩu mới riêng qua Member Bot. Member phải đăng nhập lại. Chỉ dùng khi đã xác minh đúng người; không gửi mật khẩu vào nhóm.
 - Các lệnh dự phòng vẫn hoạt động: /cats, /catadd, /catedit, /catdelete, /catrestore, /products, /productadd, /productedit, /productdelete, /productrestore, /specset, /spechide, /specshow, /contactset, /contact, /inventory, /stockfind, /stock, /stockinit, /stockin, /stockout, /stockadjust, /stockhistory, /audit.
 
 ## Quy tắc
@@ -35,7 +39,7 @@
 - Không cấp quyền chỉ dựa trên tên hiển thị; hãy đối chiếu Telegram ID. Không gửi mật khẩu qua nhóm chat.
 
 ## Migration tài khoản Member
-Với database đang chạy đã áp dụng migration 003, chạy thêm một lần `database/migrations/004_member_access_requests.sql`. Database tạo mới sử dụng `database/schema.sql`.
+Với database đang chạy đã áp dụng migration 004, chạy thêm một lần `database/migrations/005_member_access_logs.sql`. Database tạo mới sử dụng `database/schema.sql`.
 
 
 ## Bảo mật Admin Bot
