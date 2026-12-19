@@ -27,7 +27,7 @@ const split=s=>s.split('|').map(x=>x.trim());
 const line=p=>'#'+p.id+' · '+p.name+(p.sku?' · SKU '+p.sku:'');
 function status(p){return !p||!Number(p.is_initialized)?'⚪ Chưa cập nhật tồn kho':Number(p.quantity_on_hand)>0?'🟢 Còn hàng':'🔴 Hết hàng';}
 const sectionInfo = {
-  accounts: ['👤 QUẢN LÝ TÀI KHOẢN MEMBER', 'Tạo tài khoản, xác nhận Telegram được phép và khóa/mở quyền truy cập.'],
+  accounts: ['👤 QUẢN LÝ TÀI KHOẢN MEMBER', 'Duyệt yêu cầu, tự tạo thông tin đăng nhập và khóa/mở quyền truy cập.'],
   products: ['📦 QUẢN LÝ SẢN PHẨM', 'Quản lý danh sách, thông tin và thông số kỹ thuật sản phẩm.'],
   categories: ['📂 QUẢN LÝ DANH MỤC', 'Quản lý danh mục gốc và danh mục con.'],
   inventory: ['🏬 QUẢN LÝ TỒN KHO', 'Tra cứu tồn kho, nhập, xuất, khởi tạo và điều chỉnh số lượng.'],
@@ -94,7 +94,7 @@ adminBot.action(/^admin:account:approve:(\d+)$/, async ctx => {
         Markup.inlineKeyboard([[Markup.button.callback('📋 Danh sách tài khoản','admin:account:list')],[Markup.button.callback('⬅️ Yêu cầu truy cập','admin:accounts')]]));
     } catch(deliveryError) {
       console.error('Member credential delivery failed:',deliveryError);
-      await renderScreen(ctx,'⚠️ Tài khoản '+credentials.username+' đã được tạo và liên kết Telegram ID '+telegramId+', nhưng không gửi được tin nhắn đến Member. Người dùng cần mở Member Bot và nhấn /start; Admin có thể hỗ trợ đặt lại mật khẩu sau khi xác minh danh tính.',
+      await renderScreen(ctx,'⚠️ Tài khoản '+credentials.username+' đã được tạo và liên kết Telegram ID '+telegramId+', nhưng không gửi được tin nhắn đến Member. Người dùng cần mở Member Bot và nhấn /start; hãy liên hệ Admin để được hỗ trợ cấp lại thông tin đăng nhập sau khi xác minh danh tính.',
         Markup.inlineKeyboard([[Markup.button.callback('📋 Danh sách tài khoản','admin:account:list')],[Markup.button.callback('⬅️ Yêu cầu truy cập','admin:accounts')]]));
     }
   } catch(e) { await fail(ctx,e); }
