@@ -1,5 +1,6 @@
 import { Telegraf, Markup } from 'telegraf';
 import { env } from '../config/env.js';
+import { approveMemberTelegram, createMemberAccount, listMemberAccounts, setMemberAccountActive } from '../services/member-auth.service.js';
 import { requireAdmin } from '../shared/access.js';
 import { adminHomeKeyboard, adminSectionKeyboard } from '../shared/keyboards.js';
 import { changeInventory,findInventoryProducts,getInventoryHistory,getInventoryProduct,listInventory } from '../services/inventory.service.js';
@@ -25,6 +26,7 @@ const split=s=>s.split('|').map(x=>x.trim());
 const line=p=>'#'+p.id+' · '+p.name+(p.sku?' · SKU '+p.sku:'');
 function status(p){return !p||!Number(p.is_initialized)?'⚪ Chưa cập nhật tồn kho':Number(p.quantity_on_hand)>0?'🟢 Còn hàng':'🔴 Hết hàng';}
 const sectionInfo = {
+  accounts: ['👤 QUẢN LÝ TÀI KHOẢN MEMBER', 'Tạo tài khoản, xác nhận Telegram được phép và khóa/mở quyền truy cập.'],
   products: ['📦 QUẢN LÝ SẢN PHẨM', 'Quản lý danh sách, thông tin và thông số kỹ thuật sản phẩm.'],
   categories: ['📂 QUẢN LÝ DANH MỤC', 'Quản lý danh mục gốc và danh mục con.'],
   inventory: ['🏬 QUẢN LÝ TỒN KHO', 'Tra cứu tồn kho, nhập, xuất, khởi tạo và điều chỉnh số lượng.'],
@@ -39,14 +41,51 @@ adminBot.action('admin:home', async ctx => {
   try { await ctx.editMessageText('🛠 NHATLINH ADMIN\nBảng điều khiển quản trị\n\nChọn nhóm chức năng:', adminHomeKeyboard()); }
   catch { await ctx.reply('🛠 NHATLINH ADMIN\nBảng điều khiển quản trị', adminHomeKeyboard()); }
 });
-adminBot.action(/^admin:(products|categories|inventory|import|contact|audit)$/, async ctx => {
+adminBot.action(/^admin:(products|categories|inventory|import|contact|audit|accounts)$/, async ctx => {
   await ctx.answerCbQuery();
   const key = ctx.match[1];
   const [title, description] = sectionInfo[key];
   try { await ctx.editMessageText(title+'\n'+description+'\n\nChọn thao tác:', adminSectionKeyboard(key)); }
   catch { await ctx.reply(title+'\n'+description+'\n\nChọn thao tác:', adminSectionKeyboard(key)); }
 });
-const categoryFlows = new Map();
+adminBot.action('admin:accounts', async ctx => {
+  await ctx.answerCbQuery();
+  await renderScreen(ctx, '👤 QUẢN LÝ TÀI KHOẢN MEMBER\\nTạo tài khoản bằng từng bước, xem danh sách hoặc xác nhận Telegram đang chờ.', Markup.inlineKeyboard([
+    [Markup.button.callback('➕ Tạo tài khoản', 'admin:account:add')],
+    [Markup.button.callback('📋 Danh sách tài khoản', 'admin:account:list')],
+    [Markup.button.callback('⬅️ Bảng điều khiển', 'admin:home')]
+  ]));
+});
+adminBot.action('admin:account:add', async ctx => {
+  await ctx.answerCbQuery();
+  setFlow(ctx.from.id, { step: 'account-username' });
+  await renderScreen(ctx, '➕ TẠO TÀI KHOẢN MEMBER\\nNhập tên đăng nhập (3–100 ký tự):', adminFlowBack());
+});
+adminBot.action('admin:account:list', async ctx => {
+  await ctx.answerCbQuery();
+  try {
+    const rows = await listMemberAccounts();
+    const body = rows.map(x => '#'+x.id+' · '+x.username+' · @'+x.allowed_telegram_username+' · '+(x.is_active?'Đang mở':'Đã khóa')+' · '+(x.telegram_user_id?'Telegram ID '+x.telegram_user_id:'Chưa liên kết')+(x.pending_telegram_user_id?' · Chờ duyệt ID '+x.pending_telegram_user_id:'')).join('\\n');
+    const buttons = [];
+    for (const x of rows) {
+      if (x.pending_telegram_user_id) buttons.push([Markup.button.callback('✅ Duyệt '+x.username, 'admin:account:approve:'+x.username)]);
+      buttons.push([Markup.button.callback((x.is_active?'🔒 Khóa ':'🔓 Mở khóa ')+x.username, 'admin:account:toggle:'+x.username+':'+(x.is_active?'0':'1'))]);
+    }
+    buttons.push([Markup.button.callback('⬅️ Quản lý tài khoản', 'admin:accounts')]);
+    await renderScreen(ctx, '👤 TÀI KHOẢN MEMBER\\n'+(body||'Chưa có tài khoản.'), Markup.inlineKeyboard(buttons));
+  } catch (e) { await fail(ctx,e); }
+});
+adminBot.action(/^admin:account:approve:([a-zA-Z0-9_.-]+)$/, async ctx => {
+  await ctx.answerCbQuery();
+  try { await approveMemberTelegram(ctx.match[1],ctx.from.id); await ctx.reply('✅ Đã xác nhận Telegram cho tài khoản '+ctx.match[1]+'.',Markup.inlineKeyboard([[Markup.button.callback('📋 Quay lại danh sách','admin:account:list')]])); }
+  catch(e) { await fail(ctx,e); }
+});
+adminBot.action(/^admin:account:toggle:([a-zA-Z0-9_.-]+):(0|1)$/, async ctx => {
+  await ctx.answerCbQuery();
+  try { await setMemberAccountActive(ctx.match[1],ctx.match[2]==='1',ctx.from.id); await ctx.reply('✅ Đã cập nhật trạng thái tài khoản '+ctx.match[1]+'.',Markup.inlineKeyboard([[Markup.button.callback('📋 Quay lại danh sách','admin:account:list')]])); }
+  catch(e) { await fail(ctx,e); }
+});
+\nconst categoryFlows = new Map();
 const ADMIN_FLOW_TTL_MS = 30 * 60 * 1000;
 const MAX_ADMIN_FLOWS = 500;
 function setFlow(id, flow) {
@@ -262,6 +301,22 @@ adminBot.on('text', async (ctx,next) => {
  const flow=getFlow(ctx.from.id);if(!flow)return next();
  const value=ctx.message.text.trim();if(!value)return ctx.reply('Nội dung không được để trống.',adminFlowBack());
  try{
+  if(flow.step==='account-username'){
+   if(!/^[a-zA-Z0-9_.-]{3,100}$/.test(value))return ctx.reply('Tên đăng nhập không hợp lệ. Nhập lại:',adminFlowBack());
+   setFlow(ctx.from.id,{step:'account-password',username:value});
+   return ctx.reply('Nhập mật khẩu (ít nhất 8 ký tự). Tin nhắn mật khẩu sẽ được bot xóa sau khi nhận:',adminFlowBack());
+  }
+  if(flow.step==='account-password'){
+   try{await ctx.deleteMessage();}catch{}
+   if(value.length<8)return ctx.reply('Mật khẩu phải có ít nhất 8 ký tự. Nhập lại:',adminFlowBack());
+   setFlow(ctx.from.id,{step:'account-telegram',username:flow.username,password:value});
+   return ctx.reply('Nhập Telegram username được phép (ví dụ @BenPC):',adminFlowBack());
+  }
+  if(flow.step==='account-telegram'){
+   await createMemberAccount({username:flow.username,password:flow.password,telegramUsername:value,createdBy:ctx.from.id});
+   categoryFlows.delete(ctx.from.id);
+   return ctx.reply('✅ Đã tạo tài khoản '+flow.username+'. Người dùng cần mở Member Bot và gửi /start bằng đúng Telegram username '+value+'; sau đó Admin xác nhận yêu cầu trong Quản lý tài khoản.',Markup.inlineKeyboard([[Markup.button.callback('👤 Quản lý tài khoản','admin:accounts')]]));
+  }
   if(flow.step==='add-name'){const id=await categoryAdd(value,flow.parentId,ctx.from.id);categoryFlows.delete(ctx.from.id);return ctx.reply('✅ Đã tạo danh mục #'+id+'.',adminSectionKeyboard('categories'));}
   if(flow.step==='edit-name'){await categoryEdit(flow.categoryId,value,ctx.from.id);categoryFlows.delete(ctx.from.id);return ctx.reply('✅ Đã đổi tên danh mục #'+flow.categoryId+'.',adminSectionKeyboard('categories'));}
   if(flow.step==='product-search'||flow.step==='spec-product-search'||flow.step==='inventory-search'||flow.step==='inventory-search-for-action'){
