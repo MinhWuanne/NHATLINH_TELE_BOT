@@ -48,7 +48,48 @@ export async function searchAdminProductsPage(filters={},page=1,pageSize=5){
 }
 export async function products(q){const t='%'+q+'%';const [r]=await pool.execute('SELECT p.id,p.name,p.sku,p.model,p.short_description,p.is_active,c.name category_name,b.name brand_name FROM products p JOIN categories c ON c.id=p.category_id LEFT JOIN brands b ON b.id=p.brand_id WHERE p.name LIKE ? OR p.sku LIKE ? OR p.model LIKE ? OR CAST(p.id AS CHAR)=? ORDER BY p.name LIMIT 20',[t,t,t,q]);return r;}
 export async function productAdd(cat,name,sku,model,brand,admin){return tx(async c=>{const [[x]]=await c.execute('SELECT id FROM categories WHERE id=? AND is_active=1',[cat]);if(!x)throw Error('Danh mục không hợp lệ.');let bid=null;if(brand){const norm=normalizeBrandName(brand);const [b]=await c.execute('INSERT INTO brands(name,normalized_name) VALUES(?,?) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id),name=VALUES(name)',[brand,norm]);bid=b.insertId||null;if(!bid){const [[z]]=await c.execute('SELECT id FROM brands WHERE normalized_name=?',[norm]);bid=z.id;}}const [r]=await c.execute('INSERT INTO products(category_id,brand_id,sku,name,model,is_active,show_specs) VALUES(?,?,?,?,?,1,1)',[cat,bid,sku||null,name,model||null]);await log(c,admin,'PRODUCT_CREATE','product',r.insertId,null,{cat,name,sku,model,brand});return r.insertId;});}
-export async function productEdit(id,field,value,admin){const cols={name:'name',sku:'sku',model:'model',description:'short_description',category:'category_id',brand:'brand_id'};const col=cols[field];if(!col)throw Error('Trường hợp lệ: name, sku, model, description, category.');return tx(async c=>{const [[o]]=await c.execute('SELECT * FROM products WHERE id=?',[id]);if(!o)throw Error('Không tìm thấy sản phẩm.');let v=value;if(field==='category'){v=Number(value);const [[z]]=await c.execute('SELECT id FROM categories WHERE id=? AND is_active=1',[v]);if(!z)throw Error('Danh mục không hợp lệ.');}if(field==='brand'){const brand=String(value).trim();if(!brand)v=null;else{const norm=normalizeBrandName(brand);const [b]=await c.execute('INSERT INTO brands(name,normalized_name,is_active) VALUES(?,?,1) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id),name=VALUES(name)',[brand,norm]);v=b.insertId||null;if(!v){const [[z]]=await c.execute('SELECT id FROM brands WHERE normalized_name=?',[norm]);v=z.id;}}}await c.execute('UPDATE products SET '+col+'=? WHERE id=?',[v||null,id]);await log(c,admin,'PRODUCT_UPDATE','product',id,{[col]:o[col]},{[col]:v});});}
+export async function productEdit(id,field,value,admin){
+ const productId=Number(id);
+ if(!Number.isSafeInteger(productId)||productId<=0)throw Error('ID sản phẩm không hợp lệ.');
+ const cols={name:'name',sku:'sku',model:'model',description:'short_description',category:'category_id',brand:'brand_id'};
+ const col=cols[field];
+ if(!col)throw Error('Trường hợp lệ: name, sku, model, description, category, brand.');
+ return tx(async c=>{
+  const [[o]]=await c.execute('SELECT * FROM products WHERE id=? FOR UPDATE',[productId]);
+  if(!o)throw Error('Không tìm thấy sản phẩm.');
+  let v=String(value??'').trim();
+  if(field==='name'){
+   if(!v)throw Error('Tên sản phẩm không được để trống.');
+   if(v.length>500)throw Error('Tên sản phẩm tối đa 500 ký tự.');
+  }else if(field==='sku){
+   if(v.length>120)throw Error('SKU tối đa 120 ký tự.');
+   v=v||null;
+  }else if(field==='model'){
+   if(v.length>220)throw Error('Model tối đa 220 ký tự.');
+   v=v||null;
+  }else if(field==='description'){
+   if(v.length>1000)throw Error('Mô tả ngắn tối đa 1.000 ký tự.');
+   v=v||null;
+  }else if(field==='category'){
+   const categoryId=Number(v);
+   if(!Number.isSafeInteger(categoryId)||categoryId<=0)throw Error('ID danh mục không hợp lệ.');
+   const [[z]]=await c.execute('SELECT id FROM categories WHERE id=? AND is_active=1',[categoryId]);
+   if(!z)throw Error('Danh mục không hợp lệ.');
+   v=categoryId;
+  }else if(field==='brand'){
+   if(v.length>120)throw Error('Tên thương hiệu tối đa 120 ký tự.');
+   if(!v)v=null;
+   else{
+    const norm=normalizeBrandName(v);
+    const [b]=await c.execute('INSERT INTO brands(name,normalized_name,is_active) VALUES(?,?,1) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id),name=VALUES(name)',[v,norm]);
+    v=b.insertId||null;
+    if(!v){const [[z]]=await c.execute('SELECT id FROM brands WHERE normalized_name=?',[norm]);v=z.id;}
+   }
+  }
+  await c.execute('UPDATE products SET '+col+'=? WHERE id=?',[v,productId]);
+  await log(c,admin,'PRODUCT_UPDATE','product',productId,{[col]:o[col]},{[col]:v});
+ });
+}
 export async function productVisibility(id,active,admin){return tx(async c=>{const [[o]]=await c.execute('SELECT id,name,is_active FROM products WHERE id=?',[id]);if(!o)throw Error('Không tìm thấy sản phẩm.');await c.execute('UPDATE products SET is_active=? WHERE id=?',[active?1:0,id]);await log(c,admin,active?'PRODUCT_SHOW':'PRODUCT_HIDE','product',id,o,{is_active:active?1:0});});}
 export async function specsVisibility(id,visible,admin){return tx(async c=>{const [[o]]=await c.execute('SELECT id,show_specs FROM products WHERE id=?',[id]);if(!o)throw Error('Không tìm thấy sản phẩm.');await c.execute('UPDATE products SET show_specs=? WHERE id=?',[visible?1:0,id]);await log(c,admin,'SPECS_VISIBILITY','product',id,o,{show_specs:visible?1:0});});}
 export async function specSet(id,name,value,unit,admin){return tx(async c=>{const [[p]]=await c.execute('SELECT id FROM products WHERE id=?',[id]);if(!p)throw Error('Không tìm thấy sản phẩm.');const code=name.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,'_').slice(0,100);const [a]=await c.execute("INSERT INTO attributes(code,name,data_type,unit,is_filterable) VALUES(?,?,'TEXT',?,0) ON DUPLICATE KEY UPDATE id=LAST_INSERT_ID(id),name=VALUES(name),unit=VALUES(unit)",[code,name,unit||null]);let aid=a.insertId;if(!aid){const [[z]]=await c.execute('SELECT id FROM attributes WHERE code=?',[code]);aid=z.id;}const [[o]]=await c.execute('SELECT value_text FROM product_attribute_values WHERE product_id=? AND attribute_id=?',[id,aid]);await c.execute('INSERT INTO product_attribute_values(product_id,attribute_id,value_text) VALUES(?,?,?) ON DUPLICATE KEY UPDATE value_text=VALUES(value_text)',[id,aid,value]);await log(c,admin,'SPEC_UPDATE','product',id,{[name]:o?.value_text??null},{[name]:value});});}
