@@ -30,16 +30,21 @@ if (!dbHost || !dbName || !dbUser) {
 
 const adminIds = (process.env.ADMIN_TELEGRAM_IDS ?? '')
   .split(',').map(v => v.trim()).filter(Boolean).map(Number);
-if (adminIds.some(id => !Number.isSafeInteger(id))) {
+if (adminIds.some(id => !Number.isSafeInteger(id) || id <= 0)) {
   throw new Error('ADMIN_TELEGRAM_IDS must contain numeric Telegram IDs.');
 }
+
+const adminPinSalt = required('ADMIN_PIN_SALT');
+const adminPinHash = required('ADMIN_PIN_HASH');
+if (!/^[a-f0-9]{32}$/i.test(adminPinSalt)) throw new Error('ADMIN_PIN_SALT must be 32 hexadecimal characters.');
+if (!/^[a-f0-9]{128}$/i.test(adminPinHash)) throw new Error('ADMIN_PIN_HASH must be 128 hexadecimal characters.');
 
 export const env = {
   clientBotToken: required('CLIENT_BOT_TOKEN'),
   adminBotToken: required('ADMIN_BOT_TOKEN'),
   adminTelegramIds: new Set(adminIds),
-  adminPinSalt: required('ADMIN_PIN_SALT'),
-  adminPinHash: required('ADMIN_PIN_HASH'),
+  adminPinSalt,
+  adminPinHash,
   db: {
     host: dbHost,
     port: positiveInteger('DB_PORT', process.env.DB_PORT || parsedDbUrl?.port, 3306, 65535),
