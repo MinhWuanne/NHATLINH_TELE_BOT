@@ -61,7 +61,7 @@ export async function productEdit(id,field,value,admin){
   if(field==='name'){
    if(!v)throw Error('Tên sản phẩm không được để trống.');
    if(v.length>500)throw Error('Tên sản phẩm tối đa 500 ký tự.');
-  }else if(field==='sku){
+  }else if(field==='sku'){
    if(v.length>120)throw Error('SKU tối đa 120 ký tự.');
    v=v||null;
   }else if(field==='model'){
