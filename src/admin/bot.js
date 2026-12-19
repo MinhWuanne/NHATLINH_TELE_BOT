@@ -1,6 +1,6 @@
 import { Telegraf, Telegram, Markup } from 'telegraf';
 import { env } from '../config/env.js';
-import { approveMemberAccessRequest, getMemberAccessRequest, listMemberAccounts, listMemberAccessRequests, setMemberAccountActive, unbindMemberTelegram } from '../services/member-auth.service.js';
+import { approveMemberAccessRequest, getMemberAccessRequest, listMemberAccounts, listMemberAccessRequests, setMemberAccountActive, unbindMemberTelegram, resetMemberPassword } from '../services/member-auth.service.js';
 import { requireAdmin } from '../shared/access.js';
 import { adminHomeKeyboard, adminSectionKeyboard } from '../shared/keyboards.js';
 import { changeInventory,findInventoryProducts,getInventoryHistory,getInventoryProduct,listInventory } from '../services/inventory.service.js';
@@ -110,8 +110,29 @@ adminBot.action('admin:account:list', async ctx => {
     const body = rows.map(x => '#'+x.id+' · '+x.username+' · '+(x.is_active?'Đang mở':'Đã khóa')+' · Telegram ID '+(x.telegram_user_id||'Chưa liên kết')).join('\n');
     const buttons = [];
     for (const x of rows) buttons.push([Markup.button.callback((x.is_active?'🔒 Khóa ':'🔓 Mở khóa ')+x.username, 'admin:account:toggle:'+x.username+':'+(x.is_active?'0':'1'))]);
+    for (const x of rows) buttons.push([Markup.button.callback('🔑 Đặt lại mật khẩu · '+x.username,'admin:account:reset:'+x.username)]);
     buttons.push([Markup.button.callback('⬅️ Yêu cầu truy cập','admin:accounts')]);
     await renderScreen(ctx,'📋 TÀI KHOẢN MEMBER\n'+(body||'Chưa có tài khoản.'),Markup.inlineKeyboard(buttons));
+  } catch(e) { await fail(ctx,e); }
+});
+
+adminBot.action(/^admin:account:reset:([a-zA-Z0-9_.-]+)$/, async ctx => {
+  await ctx.answerCbQuery('Đang đặt lại mật khẩu...');
+  const username=ctx.match[1];
+  try {
+    const result=await resetMemberPassword(username,ctx.from.id);
+    await clientTelegram.sendMessage(result.telegramId,
+      '🔐 MẬT KHẨU MEMBER ĐÃ ĐƯỢC ĐẶT LẠI\n\n'+
+      'Admin đã tạo mật khẩu mới cho tài khoản: '+username+'\n'+
+      'Mật khẩu mới: '+result.password+'\n\n'+
+      'Phiên đăng nhập cũ đã bị thu hồi. Hãy đăng nhập lại và không chia sẻ mật khẩu cho người khác.',
+      Markup.inlineKeyboard([
+        [{text:'📋 Sao chép mật khẩu',copy_text:{text:result.password}}],
+        [Markup.button.callback('🔐 ĐĂNG NHẬP','client:login')]
+      ])
+    );
+    await renderScreen(ctx,'✅ Đã đặt lại mật khẩu cho '+username+' và gửi mật khẩu mới qua Member Bot. Phiên đăng nhập cũ đã bị thu hồi.',
+      Markup.inlineKeyboard([[Markup.button.callback('⬅️ Danh sách tài khoản','admin:account:list')]]));
   } catch(e) { await fail(ctx,e); }
 });
 adminBot.action(/^admin:account:toggle:([a-zA-Z0-9_.-]+):(0|1)$/, async ctx => {
