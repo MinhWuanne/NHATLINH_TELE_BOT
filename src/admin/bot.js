@@ -437,12 +437,20 @@ adminBot.action(/^admin:categories:page:(\d+)$/,async ctx=>{
  await ctx.answerCbQuery();
  try { await sendCategoryPage(ctx,Number(ctx.match[1]),true); } catch(e) { await fail(ctx,e); }
 });
+adminBot.action('admin:contact:call', async ctx => {
+  await ctx.answerCbQuery();
+  const contact = await contactGet();
+  if (!contact?.phone) return ctx.reply('Chưa có số điện thoại liên hệ.');
+  const phone = String(contact.phone).replace(/[^+\d]/g, '');
+  if (!phone) return ctx.reply('Số điện thoại liên hệ không hợp lệ.');
+  return ctx.replyWithContact(phone, contact.contact_name || 'NHATLINH');
+});
 adminBot.action('admin:contact:view', async ctx => {
   await ctx.answerCbQuery();
   try {
     const r = await contactGet();
     if (!r) return ctx.reply('Chưa thiết lập thông tin liên hệ.',adminSectionKeyboard('contact'));
-    const rows = [[Markup.button.url('📞 GỌI ĐIỆN TRỰC TIẾP','tel:'+String(r.phone).replace(/[^+\d]/g,''))]];
+    const rows = [[Markup.button.callback('📞 GỬI THẺ LIÊN HỆ ĐỂ GỌI','admin:contact:call')]];
     if (r.email) rows.push([Markup.button.url('✉️ SOẠN EMAIL (OUTLOOK / GMAIL)','mailto:'+r.email+'?subject='+encodeURIComponent('Liên hệ NHATLINH'))]);
     rows.push([Markup.button.callback('⬅️ Quay lại Thông tin liên hệ','admin:contact')]);
     await ctx.reply('☎️ THÔNG TIN LIÊN HỆ\n'+r.contact_name+'\nĐiện thoại: '+r.phone+(r.email?'\nEmail: '+r.email:'')+(r.note?'\nGhi chú: '+r.note:'' )+'\n\nChọn Gọi điện để mở ứng dụng điện thoại, hoặc Soạn email để mở ứng dụng email mặc định (Outlook/Gmail nếu đã cài đặt).',Markup.inlineKeyboard(rows));
