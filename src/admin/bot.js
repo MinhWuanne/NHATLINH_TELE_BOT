@@ -1,6 +1,6 @@
 import { Telegraf, Telegram, Markup } from 'telegraf';
 import { env } from '../config/env.js';
-import { approveMemberAccessRequest, getMemberAccessRequest, listMemberAccounts, listMemberAccessRequests, setMemberAccountActive, unbindMemberTelegram, resetMemberPassword } from '../services/member-auth.service.js';
+import { approveMemberAccessRequest, getMemberAccessRequest, listMemberAccounts, searchMemberAccounts, listMemberAccessRequests, setMemberAccountActive, unbindMemberTelegram, resetMemberPassword } from '../services/member-auth.service.js';
 import { requireAdmin } from '../shared/access.js';
 import { adminHomeKeyboard, adminSectionKeyboard } from '../shared/keyboards.js';
 import { changeInventory,findInventoryProducts,getInventoryHistory,getInventoryProduct,listInventory } from '../services/inventory.service.js';
@@ -105,16 +105,38 @@ adminBot.action(/^admin:account:approve:(\d+)$/, async ctx => {
 });
 adminBot.action('admin:account:list', async ctx => {
   await ctx.answerCbQuery();
-  try {
-    const rows = await listMemberAccounts();
-    const body = rows.map(x => '#'+x.id+' · '+x.username+' · '+(x.is_active?'Đang mở':'Đã khóa')+' · Telegram ID '+(x.telegram_user_id||'Chưa liên kết')).join('\n');
-    const buttons = [];
-    for (const x of rows) buttons.push([Markup.button.callback((x.is_active?'🔒 Khóa ':'🔓 Mở khóa ')+x.username, 'admin:account:toggle:'+x.username+':'+(x.is_active?'0':'1'))]);
-    for (const x of rows) buttons.push([Markup.button.callback('🔑 Đặt lại mật khẩu · '+x.username,'admin:account:reset:'+x.username)]);
-    buttons.push([Markup.button.callback('⬅️ Yêu cầu truy cập','admin:accounts')]);
-    await renderScreen(ctx,'📋 TÀI KHOẢN MEMBER\n'+(body||'Chưa có tài khoản.'),Markup.inlineKeyboard(buttons));
-  } catch(e) { await fail(ctx,e); }
+  setFlow(ctx.from.id,{step:'member-account-search'});
+  await ctx.reply('🔎 TÌM KIẾM TÀI KHOẢN MEMBER\nNhập username, Telegram username hoặc Telegram ID cần tìm:',Markup.inlineKeyboard([
+    [Markup.button.callback('⬅️ Quản lý Member','admin:accounts')],
+    [Markup.button.callback('🏠 Bảng điều khiển','admin:home')]
+  ]));
 });
+adminBot.action(/^admin:account:open:([a-zA-Z0-9_.-]+)$/, async ctx => {
+  await ctx.answerCbQuery();
+  const rows=await searchMemberAccounts(ctx.match[1],1);
+  const account=rows.find(x=>x.username===ctx.match[1]);
+  if(!account)return renderScreen(ctx,'Không tìm thấy tài khoản. Hãy tìm kiếm lại.',Markup.inlineKeyboard([[Markup.button.callback('🔎 Tìm tài khoản','admin:account:list')]]));
+  const state=Number(account.is_active)?'Đang hoạt động':'Đã khóa';
+  const telegram=account.telegram_user_id||'Chưa liên kết';
+  const pending=account.pending_telegram_user_id?'\\nTelegram ID chờ liên kết: '+account.pending_telegram_user_id:'';
+  return renderScreen(ctx,'👤 HỒ SƠ TÀI KHOẢN MEMBER\n━━━━━━━━━━━━━━━━━━\nUsername: '+account.username+'\nTrạng thái: '+state+'\nTelegram ID: '+telegram+pending+'\nTelegram username được cho phép: '+(account.allowed_telegram_username?'@'+account.allowed_telegram_username:'—')+'\nNgày tạo: '+new Date(account.created_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}),Markup.inlineKeyboard([
+    [Markup.button.callback(Number(account.is_active)?'🔒 Khóa tài khoản':'🔓 Mở khóa tài khoản','admin:account:toggle:'+account.username+':'+(Number(account.is_active)?'0':'1'))],
+    [Markup.button.callback('🔑 Đặt lại mật khẩu','admin:account:reset:'+account.username)],
+    [Markup.button.callback('🔎 Tìm tài khoản khác','admin:account:list')],
+    [Markup.button.callback('⬅️ Quản lý Member','admin:accounts')]
+  ]));
+});
+async function sendMemberAccountSearch(ctx,query){
+  const rows=await searchMemberAccounts(query,10);
+  if(!rows.length)return renderScreen(ctx,'Không tìm thấy tài khoản phù hợp với: '+query+'\\nHãy thử username hoặc Telegram ID khác.',Markup.inlineKeyboard([
+    [Markup.button.callback('🔎 Tìm lại','admin:account:list')],
+    [Markup.button.callback('⬅️ Quản lý Member','admin:accounts')]
+  ]));
+  const buttons=rows.map(x=>[Markup.button.callback((Number(x.is_active)?'🟢 ':'🔒 ')+x.username,'admin:account:open:'+x.username)]);
+  buttons.push([Markup.button.callback('🔎 Tìm kiếm khác','admin:account:list')]);
+  buttons.push([Markup.button.callback('⬅️ Quản lý Member','admin:accounts')]);
+  return renderScreen(ctx,'🔎 KẾT QUẢ TÌM KIẾM MEMBER\nTừ khóa: '+query+'\nTìm thấy: '+rows.length+(rows.length===10?' (tối đa 10 kết quả hiển thị)':'')+'\\nChọn tài khoản để xem hồ sơ và thao tác.',Markup.inlineKeyboard(buttons));
+}
 
 adminBot.action(/^admin:account:reset:([a-zA-Z0-9_.-]+)$/, async ctx => {
   await ctx.answerCbQuery('Đang đặt lại mật khẩu...');
@@ -357,6 +379,7 @@ adminBot.on('text', async (ctx,next) => {
  const flow=getFlow(ctx.from.id);if(!flow)return next();
  const value=ctx.message.text.trim();if(!value)return ctx.reply('Nội dung không được để trống.',adminFlowBack());
  try{
+  if(flow.step==='member-account-search'){categoryFlows.delete(ctx.from.id);return sendMemberAccountSearch(ctx,value);}
   if(flow.step==='add-name'){const id=await categoryAdd(value,flow.parentId,ctx.from.id);categoryFlows.delete(ctx.from.id);return ctx.reply('✅ Đã tạo danh mục #'+id+'.',adminSectionKeyboard('categories'));}
   if(flow.step==='edit-name'){await categoryEdit(flow.categoryId,value,ctx.from.id);categoryFlows.delete(ctx.from.id);return ctx.reply('✅ Đã đổi tên danh mục #'+flow.categoryId+'.',adminSectionKeyboard('categories'));}
   if(flow.step==='product-search'||flow.step==='spec-product-search'||flow.step==='inventory-search'||flow.step==='inventory-search-for-action'){
