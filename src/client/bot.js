@@ -166,31 +166,31 @@ async function showSearchResults(ctx, result, query, categoryId, page = 0, edit 
 }
 
 clientBot.command('help', async ctx => ctx.reply(
-  '📘 HƯỚNG DẪN NHATLINH MEMBER\\n━━━━━━━━━━━━━━━━━━\\n'+
-  'MENU VÀ LỆNH NHANH\\n'+
-  '• /start — mở menu chính.\\n'+
-  '• /search — tìm sản phẩm.\\n'+
-  '• /categories — duyệt danh mục.\\n'+
-  '• /favorites — xem sản phẩm đang theo dõi.\\n'+
-  '• /profile — xem tài khoản.\\n'+
-  '• /history — xem lịch sử đăng nhập/đăng xuất.\\n'+
-  '• /help — mở hướng dẫn này.\\n'+
-  '• /logout — đăng xuất.\\n\\n'+
-  '1. TÌM KIẾM\\n'+
-  'Chọn Tìm kiếm hoặc gửi /search. Nhập tên sản phẩm, mã SKU, model, thương hiệu hoặc thông số kỹ thuật. Có thể nhập nhiều từ khóa trong một lần, phân cách bằng dấu phẩy. Ví dụ: 1.92T, 3.84T. Các từ khóa được hiểu là lựa chọn thay thế; kết quả khớp một trong các từ khóa sẽ được hiển thị.\\n\\n'+
-  '2. DANH MỤC\\n'+
-  'Chọn Danh mục hoặc /categories. Mở nhóm hàng, tiếp tục chọn danh mục con để xem sản phẩm. Dùng Trước/Sau để chuyển trang. Chọn tên sản phẩm để mở trang chi tiết.\\n\\n'+
-  '3. CHI TIẾT VÀ TỒN KHO\\n'+
-  'Trang chi tiết có thể hiển thị mã hàng, model, thương hiệu, danh mục, bảo hành, thông số và mô tả. Tồn kho có ba trạng thái: Còn hàng (có số lượng), Hết hàng (đã cập nhật nhưng số lượng bằng 0), Chưa cập nhật tồn kho (chưa có số liệu xác nhận). Chưa cập nhật không đồng nghĩa với hết hàng.\\n\\n'+
-  '4. ĐANG THEO DÕI\\n'+
-  'Tại trang chi tiết, bấm Theo dõi sản phẩm để lưu sản phẩm vào danh sách cá nhân. Chọn Đang theo dõi hoặc /favorites để xem danh sách. Bấm tên sản phẩm để mở chi tiết; tại đó bấm Bỏ theo dõi nếu không muốn lưu nữa. Danh sách theo dõi riêng cho từng tài khoản Member.\\n\\n'+
-  '5. XIN THÔNG TIN LIÊN HỆ\\n'+
-  'Trong trang chi tiết sản phẩm, chọn Xin thông tin liên hệ. Bot hiển thị người phụ trách, số điện thoại và email nếu đã được Admin cập nhật. Dùng nút Sao chép để sao chép số điện thoại hoặc email. Việc hỏi giá và đặt hàng được trao đổi trực tiếp với người phụ trách.\\n\\n'+
-  '6. TÀI KHOẢN VÀ LỊCH SỬ\\n'+
-  'Chọn Tài khoản hoặc /profile để xem tên đăng nhập, thông tin Telegram, trạng thái và ngày cấp tài khoản. Chọn Lịch sử thao tác hoặc /history để xem tối đa 20 lần đăng nhập/đăng xuất gần nhất của chính bạn. Đây không phải nhật ký mọi thao tác tìm kiếm.\\n\\n'+
-  '7. ĐĂNG XUẤT VÀ HỖ TRỢ\\n'+
-  'Chọn Đăng xuất hoặc gửi /logout. Khi đăng xuất, bạn cần đăng nhập lại bằng thông tin Admin đã cấp. Nếu quên mật khẩu hoặc tài khoản bị khóa, liên hệ Admin để được hỗ trợ. Không gửi mật khẩu vào nhóm chat.\\n\\n'+
-  'LƯU Ý\\n'+
+  '📘 HƯỚNG DẪN NHATLINH MEMBER\n━━━━━━━━━━━━━━━━━━\n'+
+  'MENU VÀ LỆNH NHANH\n'+
+  '• /start — mở menu chính.\n'+
+  '• /search — tìm sản phẩm.\n'+
+  '• /categories — duyệt danh mục.\n'+
+  '• /favorites — xem sản phẩm đang theo dõi.\n'+
+  '• /profile — xem tài khoản.\n'+
+  '• /history — xem lịch sử đăng nhập/đăng xuất.\n'+
+  '• /help — mở hướng dẫn này.\n'+
+  '• /logout — đăng xuất.\n\n'+
+  '1. TÌM KIẾM\n'+
+  'Chọn Tìm kiếm hoặc gửi /search. Nhập tên sản phẩm, mã SKU, model, thương hiệu hoặc thông số kỹ thuật. Có thể nhập nhiều từ khóa trong một lần, phân cách bằng dấu phẩy. Ví dụ: 1.92T, 3.84T. Các từ khóa được hiểu là lựa chọn thay thế; kết quả khớp một trong các từ khóa sẽ được hiển thị.\n\n'+
+  '2. DANH MỤC\n'+
+  'Chọn Danh mục hoặc /categories. Mở nhóm hàng, tiếp tục chọn danh mục con để xem sản phẩm. Dùng Trước/Sau để chuyển trang. Chọn tên sản phẩm để mở trang chi tiết.\n\n'+
+  '3. CHI TIẾT VÀ TỒN KHO\n'+
+  'Trang chi tiết có thể hiển thị mã hàng, model, thương hiệu, danh mục, bảo hành, thông số và mô tả. Tồn kho có ba trạng thái: Còn hàng (có số lượng), Hết hàng (đã cập nhật nhưng số lượng bằng 0), Chưa cập nhật tồn kho (chưa có số liệu xác nhận). Chưa cập nhật không đồng nghĩa với hết hàng.\n\n'+
+  '4. ĐANG THEO DÕI\n'+
+  'Tại trang chi tiết, bấm Theo dõi sản phẩm để lưu sản phẩm vào danh sách cá nhân. Chọn Đang theo dõi hoặc /favorites để xem danh sách. Bấm tên sản phẩm để mở chi tiết; tại đó bấm Bỏ theo dõi nếu không muốn lưu nữa. Danh sách theo dõi riêng cho từng tài khoản Member.\n\n'+
+  '5. XIN THÔNG TIN LIÊN HỆ\n'+
+  'Trong trang chi tiết sản phẩm, chọn Xin thông tin liên hệ. Bot hiển thị người phụ trách, số điện thoại và email nếu đã được Admin cập nhật. Dùng nút Sao chép để sao chép số điện thoại hoặc email. Việc hỏi giá và đặt hàng được trao đổi trực tiếp với người phụ trách.\n\n'+
+  '6. TÀI KHOẢN VÀ LỊCH SỬ\n'+
+  'Chọn Tài khoản hoặc /profile để xem tên đăng nhập, thông tin Telegram, trạng thái và ngày cấp tài khoản. Chọn Lịch sử thao tác hoặc /history để xem tối đa 20 lần đăng nhập/đăng xuất gần nhất của chính bạn. Đây không phải nhật ký mọi thao tác tìm kiếm.\n\n'+
+  '7. ĐĂNG XUẤT VÀ HỖ TRỢ\n'+
+  'Chọn Đăng xuất hoặc gửi /logout. Khi đăng xuất, bạn cần đăng nhập lại bằng thông tin Admin đã cấp. Nếu quên mật khẩu hoặc tài khoản bị khóa, liên hệ Admin để được hỗ trợ. Không gửi mật khẩu vào nhóm chat.\n\n'+
+  'LƯU Ý\n'+
   'Bot hiện hỗ trợ tra cứu sản phẩm, danh mục và tồn kho; chưa hỗ trợ đặt hàng trực tuyến, giỏ hàng, thanh toán hoặc hiển thị giá bán trực tuyến. Tình trạng tồn kho phụ thuộc thời điểm dữ liệu được cập nhật.'
 ));
 
@@ -215,7 +215,7 @@ clientBot.start(async ctx => {
 
 clientBot.command('search', async ctx => {
   pendingCategorySearch.delete(ctx.from.id);
-  return ctx.reply('🔎 TÌM KIẾM\\nNhập tên sản phẩm, SKU, model, thương hiệu hoặc thông số. Có thể nhập nhiều từ khóa, phân cách bằng dấu phẩy.');
+  return ctx.reply('🔎 TÌM KIẾM\nNhập tên sản phẩm, SKU, model, thương hiệu hoặc thông số. Có thể nhập nhiều từ khóa, phân cách bằng dấu phẩy.');
 });
 clientBot.command('categories', async ctx => {
   const categories = await getTopCategories();
@@ -229,12 +229,12 @@ clientBot.command('profile', async ctx => {
   if (!account) return ctx.reply('Không tìm thấy hồ sơ tài khoản đang hoạt động.');
   const name = [account.first_name, account.last_name].filter(Boolean).join(' ') || 'Chưa cập nhật';
   const date = value => value ? new Date(value).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}) : '—';
-  return ctx.reply('👤 TÀI KHOẢN\\nTên đăng nhập: '+account.username+'\\nTên Telegram: '+name+'\\nTelegram username: '+(account.telegram_username?'@'+account.telegram_username:'Chưa thiết lập')+'\\nTelegram ID: '+account.telegram_user_id+'\\nTrạng thái: '+(Number(account.is_active)?'Đang hoạt động':'Đã khóa')+'\\nNgày cấp: '+date(account.created_at));
+  return ctx.reply('👤 TÀI KHOẢN\nTên đăng nhập: '+account.username+'\nTên Telegram: '+name+'\nTelegram username: '+(account.telegram_username?'@'+account.telegram_username:'Chưa thiết lập')+'\nTelegram ID: '+account.telegram_user_id+'\nTrạng thái: '+(Number(account.is_active)?'Đang hoạt động':'Đã khóa')+'\nNgày cấp: '+date(account.created_at));
 });
 clientBot.command('history', async ctx => {
   const rows = await listMemberAccessHistory(ctx.from.id,20);
-  const body = rows.map(row => (row.event_type==='LOGIN'?'🔐 Đăng nhập':'🚪 Đăng xuất')+' · '+new Date(row.created_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})).join('\\n');
-  return ctx.reply('🕘 LỊCH SỬ ĐĂNG NHẬP/ĐĂNG XUẤT\\n'+(body||'Chưa có lịch sử được ghi nhận.')+'\\nTối đa 20 sự kiện gần nhất.');
+  const body = rows.map(row => (row.event_type==='LOGIN'?'🔐 Đăng nhập':'🚪 Đăng xuất')+' · '+new Date(row.created_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})).join('\n');
+  return ctx.reply('🕘 LỊCH SỬ ĐĂNG NHẬP/ĐĂNG XUẤT\n'+(body||'Chưa có lịch sử được ghi nhận.')+'\nTối đa 20 sự kiện gần nhất.');
 });
 clientBot.command('logout', async ctx => {
   await endMemberSession(ctx.from.id);
