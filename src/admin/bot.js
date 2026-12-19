@@ -419,10 +419,10 @@ adminBot.action('admin:contact:view', async ctx => {
   try {
     const r = await contactGet();
     if (!r) return ctx.reply('Chưa thiết lập thông tin liên hệ.',adminSectionKeyboard('contact'));
-    const rows = [[Markup.button.url('📞 GỌI ĐIỆN TRỰC TIẾP','tel:'+String(r.phone).replace(/[^+\\d]/g,''))]];
+    const rows = [[Markup.button.url('📞 GỌI ĐIỆN TRỰC TIẾP','tel:'+String(r.phone).replace(/[^+\d]/g,''))]];
     if (r.email) rows.push([Markup.button.url('✉️ SOẠN EMAIL (OUTLOOK / GMAIL)','mailto:'+r.email+'?subject='+encodeURIComponent('Liên hệ NHATLINH'))]);
     rows.push([Markup.button.callback('⬅️ Quay lại Thông tin liên hệ','admin:contact')]);
-    await ctx.reply('☎️ THÔNG TIN LIÊN HỆ\\n'+r.contact_name+'\\nĐiện thoại: '+r.phone+(r.email?'\\nEmail: '+r.email:'')+(r.note?'\\nGhi chú: '+r.note:'' )+'\\n\\nChọn Gọi điện để mở ứng dụng điện thoại, hoặc Soạn email để mở ứng dụng email mặc định (Outlook/Gmail nếu đã cài đặt).',Markup.inlineKeyboard(rows));
+    await ctx.reply('☎️ THÔNG TIN LIÊN HỆ\n'+r.contact_name+'\nĐiện thoại: '+r.phone+(r.email?'\nEmail: '+r.email:'')+(r.note?'\nGhi chú: '+r.note:'' )+'\n\nChọn Gọi điện để mở ứng dụng điện thoại, hoặc Soạn email để mở ứng dụng email mặc định (Outlook/Gmail nếu đã cài đặt).',Markup.inlineKeyboard(rows));
   } catch (e) { await fail(ctx,e); }
 });
 async function sendAuditPage(ctx,page=1,edit=false){
@@ -444,7 +444,7 @@ async function sendAuditPage(ctx,page=1,edit=false){
   RESET_MEMBER_PASSWORD:'Đặt lại mật khẩu Member'
  };
  const entityNames = {product:'sản phẩm',category:'danh mục',contact:'thông tin liên hệ',member_account:'tài khoản Member'};
- const body=rows.map(x=>'#'+x.id+' · '+(actionNames[x.action]||'Thao tác khác ('+x.action+')')+'\\nĐối tượng: '+(entityNames[x.entity_type]||x.entity_type)+' #'+(x.entity_id??'—')+'\\nAdmin Telegram ID: '+x.admin_telegram_id+'\\nThời điểm: '+new Date(x.created_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})).join('\\n\\n');
+ const body=rows.map(x=>'#'+x.id+' · '+(actionNames[x.action]||'Thao tác khác ('+x.action+')')+'\nĐối tượng: '+(entityNames[x.entity_type]||x.entity_type)+' #'+(x.entity_id??'—')+'\nAdmin Telegram ID: '+x.admin_telegram_id+'\nThời điểm: '+new Date(x.created_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})).join('\n\n');
  const message='📜 LỊCH SỬ THAO TÁC · Trang '+result.page+'/'+result.pages+'\nTổng: '+result.total+' thao tác\n\n'+(body||'Chưa có lịch sử.');
  if(edit){try{return await ctx.editMessageText(message,Markup.inlineKeyboard(buttons));}catch(e){if(String(e.description||e.message).includes('message is not modified'))return;throw e;}}
  return ctx.reply(message,Markup.inlineKeyboard(buttons));
