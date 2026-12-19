@@ -1,6 +1,7 @@
 import { scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { env } from '../config/env.js';
+import { adminHomeKeyboard } from './keyboards.js';
 
 const scrypt = promisify(scryptCallback);
 const adminSessions = new Map();
@@ -60,7 +61,7 @@ export async function requireAdmin(ctx, next) {
     if (await verifyPin(pin)) {
       failedAttempts.delete(id);
       adminSessions.set(id, { lastActivityAt: now });
-      await ctx.reply('✅ Xác thực Admin thành công. Phiên sẽ tự khóa sau 30 phút không hoạt động.');
+      await ctx.reply('✅ Xác thực Admin thành công. Phiên sẽ tự khóa sau 30 phút không hoạt động.\n\n🛠 NHATLINH ADMIN\nBảng điều khiển quản trị\n\nChọn nhóm chức năng bên dưới để bắt đầu.', adminHomeKeyboard());
       return;
     }
     const current = failedAttempts.get(id);
