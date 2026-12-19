@@ -152,7 +152,7 @@ export async function unbindMemberTelegram(username, adminId) {
 
 export async function registerMemberAccessRequest(user) {
   const telegramId = String(user.id);
-  if (!/^\\d+$/.test(telegramId) || BigInt(telegramId) <= 0n) throw new Error('Telegram ID không hợp lệ.');
+  if (!/^\d+$/.test(telegramId) || BigInt(telegramId) <= 0n) throw new Error('Telegram ID không hợp lệ.');
   const [accounts] = await pool.execute(
     `SELECT a.username,a.is_active,(s.account_id IS NOT NULL AND s.revoked_at IS NULL) AS has_active_session
      FROM member_accounts a
