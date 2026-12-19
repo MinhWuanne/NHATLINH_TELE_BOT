@@ -388,6 +388,18 @@ clientBot.action('client:contact:call', async ctx => {
   return ctx.replyWithContact(phone, contact.contact_name || 'NHATLINH');
 });
 
+clientBot.action(/^client:contact:email:(\d+)$/, async ctx => {
+  await ctx.answerCbQuery();
+  const product = await getProductDetails(Number(ctx.match[1]));
+  const contact = await contactGet();
+  if (!product) return ctx.reply('Sản phẩm không còn khả dụng.');
+  if (!contact?.email) return ctx.reply('Chưa có địa chỉ email liên hệ.');
+  return ctx.reply(
+    '✉️ EMAIL LIÊN HỆ XIN GIÁ\n' + contact.email + '\n\nTiêu đề gợi ý: Yêu cầu thông tin sản phẩm: ' + product.name,
+    Markup.inlineKeyboard([[Markup.button.copyText('📋 SAO CHÉP EMAIL', contact.email)]])
+  );
+});
+
 clientBot.action(/^client:contact:(\d+)$/, async ctx => {
   await ctx.answerCbQuery();
   const product = await getProductDetails(Number(ctx.match[1]));
@@ -395,7 +407,7 @@ clientBot.action(/^client:contact:(\d+)$/, async ctx => {
   if (!product) return ctx.reply('Sản phẩm không còn khả dụng.');
   if (!contact) return ctx.reply('Chưa có thông tin người liên hệ.');
   const buttons = [[Markup.button.callback('📞 GỬI THẺ LIÊN HỆ ĐỂ GỌI', 'client:contact:call')]];
-  if (contact.email) buttons.push([Markup.button.url('✉️ SOẠN EMAIL (OUTLOOK / GMAIL)', 'mailto:'+contact.email+'?subject='+encodeURIComponent('Yêu cầu thông tin sản phẩm: '+product.name))]);
+  if (contact.email) buttons.push([Markup.button.callback('✉️ HIỂN THỊ EMAIL LIÊN HỆ', 'client:contact:email:' + product.id)]);
   buttons.push([Markup.button.callback('⬅️ QUAY LẠI SẢN PHẨM', 'client:product:' + product.id)],homeButton());
   await renderScreen(ctx,
     '💬 THÔNG TIN LIÊN HỆ XIN GIÁ\nSản phẩm: ' + product.name +
