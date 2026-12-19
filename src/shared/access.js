@@ -22,6 +22,13 @@ async function verifyPin(pin) {
 }
 
 export async function requireAdmin(ctx, next) {
+  // Admin authentication and operations must never run in groups or channels.
+  if (ctx.chat?.type !== 'private') {
+    if (ctx.callbackQuery) await ctx.answerCbQuery('Admin Bot chỉ hoạt động trong cuộc trò chuyện riêng.').catch(()=>{});
+    else if (ctx.message) await ctx.reply('🔒 Vì lý do bảo mật, Admin Bot chỉ hoạt động trong chat riêng với bot.');
+    return;
+  }
+
   if (!isAdmin(ctx)) {
     if (ctx.callbackQuery) await ctx.answerCbQuery('Bạn không có quyền quản trị.').catch(()=>{});
     else if (ctx.message) await ctx.reply('⛔ Telegram này không có quyền sử dụng Admin Bot.');
