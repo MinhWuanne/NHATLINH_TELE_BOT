@@ -155,7 +155,8 @@ clientBot.start(async ctx => {
     if (!request.sessionActive) return ctx.reply('🔐 Tài khoản '+request.username+' đã được cấp quyền nhưng phiên đăng nhập chưa hoạt động. Bấm Đăng nhập để xác thực lại.', loginKeyboard());
     return ctx.reply('Tài khoản đã được cấp quyền. Vui lòng gửi /start lại để mở menu.');
   }
-  return ctx.reply('👋 NHATLINH MEMBER\\nĐã gửi yêu cầu truy cập đến Admin. Bạn sẽ được thông báo khi tài khoản được cấp quyền.');
+  const displayName = [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(' ') || 'Chưa cung cấp';
+  return ctx.reply('👋 **NHATLINH | ĐĂNG KÝ TRUY CẬP**\n━━━━━━━━━━━━━━━━━━\nYêu cầu truy cập của bạn đã được gửi đến quản trị viên.\n\n**Thông tin Telegram đã gửi:**\n• Tên hiển thị: ' + displayName + '\n• Username: ' + (ctx.from.username ? '@' + ctx.from.username : 'Chưa thiết lập') + '\n• Telegram ID: ' + ctx.from.id + '\n\nQuản trị viên sẽ kiểm tra thông tin và cấp tài khoản nếu được duyệt. Bạn vui lòng giữ cuộc trò chuyện này và chờ thông báo. Nếu chưa có username, bạn nên thiết lập trong Telegram để quản trị viên dễ tìm và liên hệ.', { parse_mode: 'Markdown' });
 
 });
 
