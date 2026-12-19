@@ -187,6 +187,43 @@ export async function listMemberAccessRequests() {
   return rows;
 }
 
+export async function approveMemberAccessRequest({ telegramId, createdBy }) {
+  const id = String(telegramId);
+  if (!/^\\d+$/.test(id) || BigInt(id) <= 0n) throw new Error('Telegram ID không hợp lệ.');
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [requests] = await connection.execute(
+      "SELECT telegram_user_id,first_name,last_name FROM member_access_requests WHERE telegram_user_id=? AND status='PENDING' FOR UPDATE",
+      [id]
+    );
+    if (!requests[0]) throw new Error('Yêu cầu này không còn chờ cấp quyền. Hãy tải lại danh sách.');
+    const [existing] = await connection.execute('SELECT id FROM member_accounts WHERE telegram_user_id=? LIMIT 1 FOR UPDATE',[id]);
+    if (existing[0]) throw new Error('Telegram ID này đã được liên kết với một tài khoản.');
+    const username = 'member_' + randomBytes(5).toString('hex');
+    const password = randomBytes(18).toString('base64url');
+    const salt = randomBytes(16).toString('hex');
+    const hash = await passwordParts(password, salt);
+    const [insert] = await connection.execute(
+      "INSERT INTO member_accounts(username,password_salt,password_hash,allowed_telegram_username,telegram_user_id,created_by) VALUES(?,?,?,NULL,?,?)",
+      [username,salt,hash,id,String(createdBy)]
+    );
+    await connection.execute(
+      "UPDATE member_access_requests SET status='APPROVED',processed_by=?,processed_at=CURRENT_TIMESTAMP WHERE telegram_user_id=? AND status='PENDING'",
+      [String(createdBy),id]
+    );
+    await connection.execute(
+      "INSERT INTO admin_audit_logs(admin_telegram_id,action,entity_type,entity_id,new_data) VALUES(?,?,?,?,?)",
+      [String(createdBy),'CREATE_AND_AUTHORIZE_MEMBER','member_account',insert.insertId,JSON.stringify({username,telegram_user_id:id})]
+    );
+    await connection.commit();
+    return { username, password, displayName: [requests[0].first_name,requests[0].last_name].filter(Boolean).join(' ') || 'Người dùng' };
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally { connection.release(); }
+}
+
 export async function createMemberAccountForTelegram({ username, password, telegramId, createdBy }) {
   const normalizedUsername = String(username ?? '').trim();
   if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(normalizedUsername)) throw new Error('Tên đăng nhập phải có 3–32 ký tự gồm chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.');
