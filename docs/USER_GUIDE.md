@@ -25,4 +25,12 @@
 - Xóa sản phẩm là ẩn để giữ lịch sử.
 - Không có giá bán, giỏ hàng, đơn hàng hoặc thanh toán.
 - Chưa tích hợp MISA; chỉ sử dụng dữ liệu nội bộ hiện tại.
-\n## Migration tài khoản Member\nVới database đang chạy, áp dụng một lần `database/migrations/003_member_account_authorization.sql` sau migration 002. Database tạo mới sử dụng `database/schema.sql`. Không gửi mật khẩu tài khoản qua nhóm chat; nên tạo tài khoản trong cuộc trò chuyện riêng với Admin Bot.\n
+\n## Cấp quyền tài khoản Member
+- Người dùng chỉ cần mở Member Bot và gửi /start. Bot ghi nhận Telegram ID, username và tên hiển thị vào hàng đợi yêu cầu truy cập.
+- Admin mở **Tài khoản Member → Yêu cầu truy cập**, đối chiếu Telegram username và Telegram ID rồi chọn đúng người.
+- Admin nhập tên đăng nhập và mật khẩu. Hệ thống tạo tài khoản, liên kết trực tiếp Telegram ID đã chọn và tạo phiên truy cập; người dùng không cần đăng nhập lại.
+- Danh sách tài khoản đã cấp cho phép khóa/mở khóa. Không thể cấp một Telegram ID cho hai tài khoản.
+- Không cấp quyền chỉ dựa trên tên hiển thị; hãy đối chiếu Telegram ID. Không gửi mật khẩu qua nhóm chat.
+
+## Migration tài khoản Member
+Với database đang chạy đã áp dụng migration 003, chạy thêm một lần `database/migrations/004_member_access_requests.sql`. Database tạo mới sử dụng `database/schema.sql`.
