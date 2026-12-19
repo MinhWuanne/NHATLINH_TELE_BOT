@@ -345,10 +345,12 @@ clientBot.action(/^client:searchpage:(\d+)$/, async ctx => {
   await showSearchResults(ctx, result, session.query, session.categoryId, page, true);
 });
 
-clientBot.action(/^client:product:(\d+)$/, async ctx => {
-  await ctx.answerCbQuery();
-  const product = await getProductDetails(Number(ctx.match[1]));
-  if (!product) return renderScreen(ctx, 'Không tìm thấy sản phẩm.', Markup.inlineKeyboard([homeButton()]));
+async function showProductDetails(ctx, product) {
+  const uid = await userId(ctx);
+  const [[favorite]] = await pool.execute(
+    'SELECT 1 FROM user_favorites WHERE bot_user_id = ? AND product_id = ? LIMIT 1',
+    [uid, product.id]
+  );
   const lines = [
     '📦 ' + product.name,
     product.sku ? 'Mã: ' + product.sku : null,
@@ -364,19 +366,22 @@ clientBot.action(/^client:product:(\d+)$/, async ctx => {
       ...product.attributes.map(item => '• ' + item.name + ': ' + (item.value ?? '—') + (item.unit ? ' ' + item.unit : '')));
   }
   if (product.short_description) lines.push('', product.short_description);
-  const message = lines.filter(line => line !== null).join('\n');
-  const keyboard = {
-    ...Markup.inlineKeyboard([
-      [Markup.button.callback('⭐ THEO DÕI SẢN PHẨM', 'client:favorite:add:' + product.id)],
-      [Markup.button.callback('💬 XIN THÔNG TIN LIÊN HỆ', 'client:contact:' + product.id)],
-      homeButton()
-    ])
-  };
-  try { await ctx.editMessageText(message, keyboard); }
-  catch (error) {
-    if (String(error.description || error.message).includes('message is not modified')) return;
-    await ctx.reply(message, keyboard);
-  }
+  const favoriteButton = favorite
+    ? Markup.button.callback('❌ BỎ THEO DÕI', 'client:favorite:remove:' + product.id)
+    : Markup.button.callback('⭐ THEO DÕI SẢN PHẨM', 'client:favorite:add:' + product.id);
+  return renderScreen(ctx, lines.filter(line => line !== null).join('\\n'), Markup.inlineKeyboard([
+    [favoriteButton],
+    [Markup.button.callback('💬 XIN THÔNG TIN LIÊN HỆ', 'client:contact:' + product.id)],
+    [Markup.button.callback('⭐ DANH SÁCH ĐANG THEO DÕI', 'client:favorites')],
+    homeButton()
+  ]));
+}
+
+clientBot.action(/^client:product:(\\d+)$/, async ctx => {
+  await ctx.answerCbQuery();
+  const product = await getProductDetails(Number(ctx.match[1]));
+  if (!product) return renderScreen(ctx, 'Không tìm thấy sản phẩm.', Markup.inlineKeyboard([homeButton()]));
+  return showProductDetails(ctx, product);
 });
 
 clientBot.action(/^client:contact:(\d+)$/, async ctx => {
@@ -411,95 +416,23 @@ clientBot.action(/^client:favorite:add:(\d+)$/, async ctx => {
   await renderScreen(ctx, '⭐ **ĐÃ THÊM VÀO DANH SÁCH THEO DÕI**\nBạn có thể mở mục Sản phẩm đang theo dõi ở menu chính để xem hoặc bỏ theo dõi.', { parse_mode: 'Markdown', ...Markup.inlineKeyboard([[Markup.button.callback('⬅️ QUAY LẠI SẢN PHẨM', 'client:product:' + Number(ctx.match[1]))], homeButton()]) });
 });
 
-clientBot.action(/^client:favorite:remove:(\d+)$/, async ctx => {
+clientBot.action(/^client:favorite:(add|remove):(\\d+)$/, async ctx => {
   await ctx.answerCbQuery();
   const uid = await userId(ctx);
-  await pool.execute('DELETE FROM user_favorites WHERE bot_user_id = ? AND product_id = ?', [uid, Number(ctx.match[1])]);
-  await renderScreen(ctx, 'Đã bỏ theo dõi.', Markup.inlineKeyboard([[Markup.button.callback('⭐ DANH SÁCH ĐANG THEO DÕI', 'client:favorites')], homeButton()]));
-});
-
-async function showFavorites(ctx, page = 0, edit = false) {
-  const uid = await userId(ctx);
-  const [[count]] = await pool.execute(
-    'SELECT COUNT(*) AS total FROM user_favorites f JOIN products p ON p.id=f.product_id WHERE f.bot_user_id=? AND p.is_active=1',
-    [uid]
-  );
-  const total = Number(count.total || 0);
-  const pages = Math.max(1, Math.ceil(total / env.productsPerPage));
-  page = Math.max(0, Math.min(page, pages - 1));
-  const [rows] = await pool.execute(
-    `SELECT p.id, p.name, p.sku, b.name AS brand_name, ib.quantity_on_hand,
-       ib.is_initialized, ib.quantity_reserved
-     FROM user_favorites f
-     JOIN products p ON p.id = f.product_id
-     LEFT JOIN brands b ON b.id = p.brand_id
-     LEFT JOIN inventory_balances ib ON ib.product_id = p.id
-       AND ib.warehouse_id = (SELECT id FROM warehouses WHERE code = ? LIMIT 1)
-     WHERE f.bot_user_id = ? AND p.is_active = 1
-     ORDER BY f.created_at DESC, f.product_id DESC
-     LIMIT ? OFFSET ?`,
-    [env.defaultWarehouseCode, uid, env.productsPerPage, page * env.productsPerPage]
-  );
-  if (!total) {
-    const message = '⭐ **DANH SÁCH ĐANG THEO DÕI**\n━━━━━━━━━━━━━━━━━━\nBạn chưa theo dõi sản phẩm nào.\n\nMở một sản phẩm rồi bấm “Theo dõi sản phẩm” để lưu tại đây.';
-    const keyboard = { parse_mode: 'Markdown', ...Markup.inlineKeyboard([
-      [Markup.button.callback('▣ DANH MỤC SẢN PHẨM', 'client:categories')],
-      homeButton()
-    ]) };
-    if (edit) {
-      try { return await ctx.editMessageText(message, keyboard); }
-      catch (error) {
-        if (String(error.description || error.message).includes('message is not modified')) return;
-      }
-    }
-    return ctx.reply(message, keyboard);
+  const productId = Number(ctx.match[2]);
+  if (ctx.match[1] === 'add') {
+    await pool.execute(
+      'INSERT IGNORE INTO user_favorites(bot_user_id, product_id) SELECT ?, id FROM products WHERE id = ? AND is_active = 1',
+      [uid, productId]
+    );
+  } else {
+    await pool.execute('DELETE FROM user_favorites WHERE bot_user_id = ? AND product_id = ?', [uid, productId]);
   }
-
-  const buttons = [];
-  for (const product of rows) {
-    buttons.push([productButton(product)]);
-    buttons.push([Markup.button.callback('❌ BỎ THEO DÕI · ' + product.name.slice(0, 35), 'client:favorite:remove:' + product.id + ':' + page)]);
-  }
-  const nav = [];
-  if (page > 0) nav.push(Markup.button.callback('◀️ TRƯỚC', 'client:favorites:page:' + (page - 1)));
-  nav.push(Markup.button.callback('Trang ' + (page + 1) + '/' + pages, 'client:noop'));
-  if (page + 1 < pages) nav.push(Markup.button.callback('SAU ▶️', 'client:favorites:page:' + (page + 1)));
-  buttons.push(nav);
-  buttons.push(homeButton());
-  const message = '⭐ **DANH SÁCH SẢN PHẨM ĐANG THEO DÕI**\n━━━━━━━━━━━━━━━━━━\nTổng: ' + total + ' sản phẩm | Trang ' + (page + 1) + '/' + pages + '\nChọn sản phẩm để xem chi tiết hoặc bỏ theo dõi.';
-  const keyboard = { parse_mode: 'Markdown', ...Markup.inlineKeyboard(buttons) };
-  if (edit) {
-    try { return await ctx.editMessageText(message, keyboard); }
-    catch (error) {
-      if (String(error.description || error.message).includes('message is not modified')) return;
-    }
-  }
-  return ctx.reply(message, keyboard);
-}
-
-clientBot.action('client:favorites', async ctx => {
-  await ctx.answerCbQuery();
-  await showFavorites(ctx, 0, true);
+  const product = await getProductDetails(productId);
+  if (!product) return renderScreen(ctx, 'Sản phẩm không còn khả dụng.', Markup.inlineKeyboard([homeButton()]));
+  return showProductDetails(ctx, product);
 });
 
-clientBot.action(/^client:favorites:page:(\d+)$/, async ctx => {
-  await ctx.answerCbQuery();
-  await showFavorites(ctx, Number(ctx.match[1]), true);
-});
-
-clientBot.action(/^client:favorite:remove:(\d+):(\d+)$/, async ctx => {
-  await ctx.answerCbQuery();
-  const uid = await userId(ctx);
-  await pool.execute('DELETE FROM user_favorites WHERE bot_user_id = ? AND product_id = ?', [uid, Number(ctx.match[1])]);
-  await showFavorites(ctx, Number(ctx.match[2]), true);
-});
-
-clientBot.action(/^client:favorite:remove:(\d+)$/, async ctx => {
-  await ctx.answerCbQuery();
-  const uid = await userId(ctx);
-  await pool.execute('DELETE FROM user_favorites WHERE bot_user_id = ? AND product_id = ?', [uid, Number(ctx.match[1])]);
-  await ctx.reply('Đã bỏ theo dõi.');
-});
 clientBot.action('client:help', async ctx => {
   await ctx.answerCbQuery();
   await renderScreen(ctx, 'Duyệt danh mục hoặc tìm kiếm; mở chi tiết để xem thông số, tồn kho, thông tin liên hệ và theo dõi sản phẩm.', Markup.inlineKeyboard([homeButton()]));
