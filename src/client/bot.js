@@ -8,7 +8,7 @@ import {
   getProductsByCategory, searchProducts, searchProductsInCategory, searchProductsAny, searchProductsAnyInCategory, getProductDetails
 } from '../services/catalog.service.js';
 import { contactGet } from '../services/admin.service.js';
-import { registerMemberAccessRequest, getAuthorizedMember } from '../services/member-auth.service.js';
+import { registerMemberAccessRequest, establishMemberSession, getAuthorizedMember, verifyMemberLogin } from '../services/member-auth.service.js';
 
 export const clientBot = new Telegraf(env.clientBotToken);
 clientBot.catch((error, ctx) => {
