@@ -36,8 +36,8 @@ export async function claimTelegramAccount(telegramId, telegramUsername) {
   );
   if (rows.length !== 1) return null;
   await pool.execute(
-    'UPDATE member_accounts SET pending_telegram_user_id=? WHERE id=? AND telegram_user_id IS NULL',
-    [String(telegramId), rows[0].id]
+    'UPDATE member_accounts SET pending_telegram_user_id=? WHERE id=? AND telegram_user_id IS NULL AND (pending_telegram_user_id IS NULL OR pending_telegram_user_id=?)',
+    [String(telegramId), rows[0].id, String(telegramId)]
   );
   return rows[0].username;
 }
