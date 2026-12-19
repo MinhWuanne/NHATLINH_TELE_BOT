@@ -18,10 +18,17 @@ clientBot.catch((error, ctx) => {
   });
 });
 const authFlows = new Map();
+const AUTH_FLOW_TTL_MS = 10 * 60 * 1000;
+function pruneAuthFlows() {
+  const now = Date.now();
+  for (const [id, flow] of authFlows) if (now - flow.updatedAt > AUTH_FLOW_TTL_MS) authFlows.delete(id);
+  while (authFlows.size > 500) authFlows.delete(authFlows.keys().next().value);
+}
 const pendingCategorySearch = new Map();
 const loginKeyboard = () => Markup.inlineKeyboard([[Markup.button.callback('🔐 ĐĂNG NHẬP TÀI KHOẢN', 'client:login')]]);
 
 clientBot.use(async (ctx, next) => {
+  pruneAuthFlows();
   if (!ctx.from) return next();
   const isStart = ctx.message?.text?.startsWith('/start');
   const isLogin = ctx.message?.text?.startsWith('/login') || ctx.callbackQuery?.data === 'client:login';
@@ -136,6 +143,7 @@ async function showSearchResults(ctx, result, query, categoryId, page = 0, edit 
 clientBot.command('help', async ctx => ctx.reply('🔎 NHATLINH PRODUCT CATALOG\n\n/start — Mở giao diện chính\n/help — Xem hướng dẫn\n\nBạn có thể tìm kiếm sản phẩm, duyệt danh mục, xem chi tiết và theo dõi sản phẩm.'));
 
 clientBot.start(async ctx => {
+  authFlows.delete(ctx.from.id);
   const claimed = await claimTelegramAccount(ctx.from.id, ctx.from.username);
   if (claimed) return ctx.reply('⏳ Đã ghi nhận yêu cầu liên kết Telegram với tài khoản '+claimed+'. Vui lòng chờ Admin xác nhận quyền truy cập.');
   const account = await getAuthorizedMember(ctx.from.id);
