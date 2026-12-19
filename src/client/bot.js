@@ -8,7 +8,7 @@ import {
   getProductsByCategory, searchProducts, searchProductsInCategory, searchProductsAny, searchProductsAnyInCategory, getProductDetails
 } from '../services/catalog.service.js';
 import { contactGet } from '../services/admin.service.js';
-import { registerMemberAccessRequest, establishMemberSession, getAuthorizedMember, verifyMemberLogin } from '../services/member-auth.service.js';
+import { registerMemberAccessRequest, establishMemberSession, getAuthorizedMember, getMemberAccountForTelegram, verifyMemberLogin } from '../services/member-auth.service.js';
 
 export const clientBot = new Telegraf(env.clientBotToken);
 clientBot.catch((error, ctx) => {
@@ -30,17 +30,42 @@ const loginKeyboard = () => Markup.inlineKeyboard([[Markup.button.callback('🔐
 clientBot.use(async (ctx, next) => {
   pruneAuthFlows();
   if (!ctx.from) return next();
-  const isStart = ctx.message?.text?.startsWith('/start');
-  const isLogin = ctx.message?.text?.startsWith('/login') || ctx.callbackQuery?.data === 'client:login';
-  if (isStart || isLogin || authFlows.has(ctx.from.id)) return next();
-  const account = await getAuthorizedMember(ctx.from.id);
-  if (account) { ctx.state.memberAccount = account; return next(); }
-  if (ctx.callbackQuery) {
-    await ctx.answerCbQuery('Bạn cần đăng nhập để sử dụng bot.');
-    await ctx.reply('🔒 Bạn cần đăng nhập bằng tài khoản được Admin cấp quyền.', loginKeyboard());
-  } else if (ctx.message?.text && !ctx.message.text.startsWith('/')) {
-    await ctx.reply('🔒 Tài khoản Telegram này chưa đăng nhập hoặc chưa được cấp quyền. Hãy bấm Đăng nhập.', loginKeyboard());
+
+  // /start is the only entry point available to an unassigned Telegram account.
+  const isStart = ctx.message?.text?.trim().startsWith('/start');
+  if (isStart) return next();
+
+  const assignedAccount = await getMemberAccountForTelegram(ctx.from.id);
+  if (!assignedAccount) {
+    authFlows.delete(ctx.from.id);
+    if (ctx.callbackQuery) {
+      await ctx.answerCbQuery('Telegram này chưa được Admin cấp quyền.').catch(() => {});
+      await ctx.reply('🔒 Tài khoản Telegram của bạn chưa được cấp quyền sử dụng NHATLINH MEMBER. Vui lòng gửi /start để đăng ký yêu cầu truy cập.');
+    } else if (ctx.message) {
+      await ctx.reply('🔒 Bạn chưa được cấp quyền sử dụng NHATLINH MEMBER. Vui lòng gửi /start để đăng ký yêu cầu truy cập.');
+    }
+    return;
   }
+
+  if (!Number(assignedAccount.is_active)) {
+    authFlows.delete(ctx.from.id);
+    if (ctx.callbackQuery) await ctx.answerCbQuery('Tài khoản đã bị Admin khóa.').catch(() => {});
+    else if (ctx.message) await ctx.reply('🔒 Tài khoản của bạn hiện đang bị Admin khóa. Vui lòng liên hệ quản trị viên.');
+    return;
+  }
+
+  const account = await getAuthorizedMember(ctx.from.id);
+  if (account) {
+    ctx.state.memberAccount = account;
+    return next();
+  }
+
+  // Assigned accounts without an active session may authenticate; no other feature is exposed.
+  const isLogin = ctx.message?.text?.trim() === '/login' || ctx.callbackQuery?.data === 'client:login';
+  if (isLogin || authFlows.has(ctx.from.id)) return next();
+
+  if (ctx.callbackQuery) await ctx.answerCbQuery('Bạn cần đăng nhập để sử dụng bot.').catch(() => {});
+  await ctx.reply('🔐 Tài khoản đã được Admin cấp quyền. Vui lòng đăng nhập để tiếp tục.', loginKeyboard());
 });
 const searchSessions = new Map();
 const SESSION_TTL_MS = 15 * 60 * 1000;
