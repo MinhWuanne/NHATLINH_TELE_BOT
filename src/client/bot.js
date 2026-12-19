@@ -385,13 +385,17 @@ clientBot.action(/^client:contact:(\d+)$/, async ctx => {
   const contact = await contactGet();
   if (!product) return ctx.reply('Sản phẩm không còn khả dụng.');
   if (!contact) return ctx.reply('Chưa có thông tin người liên hệ.');
+  const buttons = [[Markup.button.url('📞 GỌI ĐIỆN', 'tel:'+String(contact.phone).replace(/[^+\\d]/g,''))]];
+  if (contact.email) buttons.push([Markup.button.url('✉️ SOẠN EMAIL (OUTLOOK / GMAIL)', 'mailto:'+contact.email+'?subject='+encodeURIComponent('Yêu cầu thông tin sản phẩm: '+product.name))]);
+  buttons.push([Markup.button.callback('⬅️ QUAY LẠI SẢN PHẨM', 'client:product:' + product.id)],homeButton());
   await renderScreen(ctx,
     '💬 THÔNG TIN LIÊN HỆ XIN GIÁ\nSản phẩm: ' + product.name +
     '\nNgười liên hệ: ' + contact.contact_name +
     '\nĐiện thoại: ' + contact.phone +
     (contact.email ? '\nEmail: ' + contact.email : '') +
-    (contact.note ? '\n' + contact.note : ''),
-    Markup.inlineKeyboard([[Markup.button.callback('⬅️ QUAY LẠI SẢN PHẨM', 'client:product:' + product.id)], homeButton()])
+    (contact.note ? '\nGhi chú: ' + contact.note : '')+
+    '\n\nChọn Gọi điện để gọi trực tiếp hoặc Soạn email để mở ứng dụng email mặc định trên thiết bị.',
+    Markup.inlineKeyboard(buttons)
   );
 });
 
