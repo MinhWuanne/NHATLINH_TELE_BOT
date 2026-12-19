@@ -52,13 +52,7 @@ export async function listMemberAccounts() {
 export async function searchMemberAccounts(query, limit = 10) {
   const term = String(query ?? '').trim().slice(0, 100);
   if (!term) return [];
-  const like = '%' + term.replace(/[\\%_]/g, '\\export async function listMemberAccounts() {
-  const [rows] = await pool.execute(
-    'SELECT id,username,allowed_telegram_username,telegram_user_id,pending_telegram_user_id,is_active,created_at FROM member_accounts ORDER BY id DESC LIMIT 100'
-  );
-  return rows;
-}
-') + '%';
+  const like = '%' + term.replace(/[\\%_]/g, '\\$&') + '%';
   const [rows] = await pool.execute(
     `SELECT id,username,allowed_telegram_username,telegram_user_id,pending_telegram_user_id,is_active,created_at
      FROM member_accounts
@@ -66,7 +60,7 @@ export async function searchMemberAccounts(query, limit = 10) {
        OR CAST(telegram_user_id AS CHAR) LIKE ? OR CAST(pending_telegram_user_id AS CHAR) LIKE ?
      ORDER BY CASE WHEN username = ? THEN 0 WHEN telegram_user_id = ? THEN 0 ELSE 1 END, id DESC
      LIMIT ?`,
-    [like, like, like, like, term, /^\\d+$/.test(term) ? term : '0', Math.max(1, Math.min(20, Number(limit) || 10))]
+    [like, like, like, like, term, /^\d+$/.test(term) ? term : '0', Math.max(1, Math.min(20, Number(limit) || 10))]
   );
   return rows;
 }
