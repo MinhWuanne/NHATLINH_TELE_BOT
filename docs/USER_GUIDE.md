@@ -34,3 +34,11 @@
 
 ## Migration tài khoản Member
 Với database đang chạy đã áp dụng migration 003, chạy thêm một lần `database/migrations/004_member_access_requests.sql`. Database tạo mới sử dụng `database/schema.sql`.
+
+
+## Bảo mật Admin Bot
+- Admin Bot yêu cầu đồng thời Telegram ID nằm trong `ADMIN_TELEGRAM_IDS` và PIN bí mật.
+- Tạo hash PIN trên máy chạy bot bằng `node scripts/generate-admin-pin.js`, sau đó thêm `ADMIN_PIN_SALT` và `ADMIN_PIN_HASH` vào `.env`. Không chia sẻ PIN hoặc commit `.env`.
+- PIN gồm 6–12 chữ số. Sau 5 lần nhập sai, xác thực bị khóa 15 phút.
+- Phiên Admin tự hết hạn sau 30 phút; dùng `/logout` để khóa ngay.
+- Sau khi đổi `.env`, khởi động lại bot.
