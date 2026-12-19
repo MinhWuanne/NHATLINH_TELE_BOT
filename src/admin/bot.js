@@ -1,6 +1,6 @@
 import { Telegraf, Markup } from 'telegraf';
 import { env } from '../config/env.js';
-import { approveMemberTelegram, createMemberAccount, listMemberAccounts, setMemberAccountActive } from '../services/member-auth.service.js';
+import { approveMemberTelegram, createMemberAccount, listMemberAccounts, setMemberAccountActive, unbindMemberTelegram } from '../services/member-auth.service.js';
 import { requireAdmin } from '../shared/access.js';
 import { adminHomeKeyboard, adminSectionKeyboard } from '../shared/keyboards.js';
 import { changeInventory,findInventoryProducts,getInventoryHistory,getInventoryProduct,listInventory } from '../services/inventory.service.js';
@@ -41,7 +41,7 @@ adminBot.action('admin:home', async ctx => {
   try { await ctx.editMessageText('🛠 NHATLINH ADMIN\nBảng điều khiển quản trị\n\nChọn nhóm chức năng:', adminHomeKeyboard()); }
   catch { await ctx.reply('🛠 NHATLINH ADMIN\nBảng điều khiển quản trị', adminHomeKeyboard()); }
 });
-adminBot.action(/^admin:(products|categories|inventory|import|contact|audit|accounts)$/, async ctx => {
+adminBot.action(/^admin:(products|categories|inventory|import|contact|audit)$/, async ctx => {
   await ctx.answerCbQuery();
   const key = ctx.match[1];
   const [title, description] = sectionInfo[key];
@@ -68,7 +68,7 @@ adminBot.action('admin:account:list', async ctx => {
     const body = rows.map(x => '#'+x.id+' · '+x.username+' · @'+x.allowed_telegram_username+' · '+(x.is_active?'Đang mở':'Đã khóa')+' · '+(x.telegram_user_id?'Telegram ID '+x.telegram_user_id:'Chưa liên kết')+(x.pending_telegram_user_id?' · Chờ duyệt ID '+x.pending_telegram_user_id:'')).join('\\n');
     const buttons = [];
     for (const x of rows) {
-      if (x.pending_telegram_user_id) buttons.push([Markup.button.callback('✅ Duyệt '+x.username, 'admin:account:approve:'+x.username)]);
+      if (x.pending_telegram_user_id) buttons.push([Markup.button.callback('✅ Duyệt '+x.username, 'admin:account:approve:'+x.username)]);\n      if (x.telegram_user_id) buttons.push([Markup.button.callback('🔁 Gỡ liên kết '+x.username, 'admin:account:unbind:'+x.username)]);
       buttons.push([Markup.button.callback((x.is_active?'🔒 Khóa ':'🔓 Mở khóa ')+x.username, 'admin:account:toggle:'+x.username+':'+(x.is_active?'0':'1'))]);
     }
     buttons.push([Markup.button.callback('⬅️ Quản lý tài khoản', 'admin:accounts')]);
@@ -79,6 +79,13 @@ adminBot.action(/^admin:account:approve:([a-zA-Z0-9_.-]+)$/, async ctx => {
   await ctx.answerCbQuery();
   try { await approveMemberTelegram(ctx.match[1],ctx.from.id); await ctx.reply('✅ Đã xác nhận Telegram cho tài khoản '+ctx.match[1]+'.',Markup.inlineKeyboard([[Markup.button.callback('📋 Quay lại danh sách','admin:account:list')]])); }
   catch(e) { await fail(ctx,e); }
+});
+adminBot.action(/^admin:account:unbind:([a-zA-Z0-9_.-]+)$/, async ctx => {
+  await ctx.answerCbQuery();
+  try {
+    await unbindMemberTelegram(ctx.match[1],ctx.from.id);
+    await ctx.reply('✅ Đã gỡ Telegram ID khỏi tài khoản '+ctx.match[1]+'. Người dùng cần gửi /start lại để tạo yêu cầu liên kết mới.');
+  } catch(e) { await fail(ctx,e); }
 });
 adminBot.action(/^admin:account:toggle:([a-zA-Z0-9_.-]+):(0|1)$/, async ctx => {
   await ctx.answerCbQuery();
