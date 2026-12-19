@@ -25,3 +25,4 @@
 - Xóa sản phẩm là ẩn để giữ lịch sử.
 - Không có giá bán, giỏ hàng, đơn hàng hoặc thanh toán.
 - Chưa tích hợp MISA; chỉ sử dụng dữ liệu nội bộ hiện tại.
+\n## Migration tài khoản Member\nVới database đang chạy, áp dụng một lần `database/migrations/003_member_account_authorization.sql` sau migration 002. Database tạo mới sử dụng `database/schema.sql`. Không gửi mật khẩu tài khoản qua nhóm chat; nên tạo tài khoản trong cuộc trò chuyện riêng với Admin Bot.\n
