@@ -141,7 +141,7 @@ clientBot.action('client:noop', async ctx => ctx.answerCbQuery());
 clientBot.action('client:search', async ctx => {
   await ctx.answerCbQuery();
   pendingCategorySearch.delete(ctx.from.id);
-  await renderScreen(ctx, 'Nhập tên sản phẩm, mã hàng, model hoặc thông số để tìm kiếm.');
+  await renderScreen(ctx, 'Nhập tên sản phẩm, mã hàng, model hoặc thông số để tìm kiếm. Có thể nhập nhiều từ khóa, ngăn cách bằng dấu phẩy (ví dụ: 1.92T, 3.84T) để tìm sản phẩm khớp một trong các từ khóa.');
 });
 
 clientBot.action('client:categories', async ctx => {
@@ -206,7 +206,7 @@ clientBot.action(/^client:catsearch:(\d+)$/, async ctx => {
   await ctx.answerCbQuery();
   pruneSessions(pendingCategorySearch);
   pendingCategorySearch.set(ctx.from.id, { categoryId: Number(ctx.match[1]), createdAt: Date.now() });
-  await renderScreen(ctx, 'Nhập từ khóa cần tìm trong danh mục này.');
+  await renderScreen(ctx, 'Nhập từ khóa cần tìm trong danh mục này. Có thể nhập nhiều từ khóa, ngăn cách bằng dấu phẩy (ví dụ: 1.92T, 3.84T) để tìm sản phẩm khớp một trong các từ khóa.');
 });
 
 clientBot.action(/^client:searchpage:(\d+)$/, async ctx => {
