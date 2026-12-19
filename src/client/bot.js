@@ -8,6 +8,7 @@ import {
   getProductsByCategory, searchProducts, searchProductsInCategory, searchProductsAny, searchProductsAnyInCategory, getProductDetails
 } from '../services/catalog.service.js';
 import { contactGet } from '../services/admin.service.js';
+import { claimTelegramAccount, establishMemberSession, getAuthorizedMember, verifyMemberLogin } from '../services/member-auth.service.js';
 
 export const clientBot = new Telegraf(env.clientBotToken);
 clientBot.catch((error, ctx) => {
@@ -16,7 +17,24 @@ clientBot.catch((error, ctx) => {
     console.error('Client bot error reply failed:', replyError);
   });
 });
+const authFlows = new Map();
 const pendingCategorySearch = new Map();
+const loginKeyboard = () => Markup.inlineKeyboard([[Markup.button.callback('🔐 ĐĂNG NHẬP TÀI KHOẢN', 'client:login')]]);
+
+clientBot.use(async (ctx, next) => {
+  if (!ctx.from) return next();
+  const isStart = ctx.message?.text?.startsWith('/start');
+  const isLogin = ctx.message?.text?.startsWith('/login') || ctx.callbackQuery?.data === 'client:login';
+  if (isStart || isLogin || authFlows.has(ctx.from.id)) return next();
+  const account = await getAuthorizedMember(ctx.from.id);
+  if (account) { ctx.state.memberAccount = account; return next(); }
+  if (ctx.callbackQuery) {
+    await ctx.answerCbQuery('Bạn cần đăng nhập để sử dụng bot.');
+    await ctx.reply('🔒 Bạn cần đăng nhập bằng tài khoản được Admin cấp quyền.', loginKeyboard());
+  } else if (ctx.message?.text && !ctx.message.text.startsWith('/')) {
+    await ctx.reply('🔒 Tài khoản Telegram này chưa đăng nhập hoặc chưa được cấp quyền. Hãy bấm Đăng nhập.', loginKeyboard());
+  }
+});
 const searchSessions = new Map();
 const SESSION_TTL_MS = 15 * 60 * 1000;
 const MAX_SESSIONS = 500;
@@ -118,11 +136,21 @@ async function showSearchResults(ctx, result, query, categoryId, page = 0, edit 
 clientBot.command('help', async ctx => ctx.reply('🔎 NHATLINH PRODUCT CATALOG\n\n/start — Mở giao diện chính\n/help — Xem hướng dẫn\n\nBạn có thể tìm kiếm sản phẩm, duyệt danh mục, xem chi tiết và theo dõi sản phẩm.'));
 
 clientBot.start(async ctx => {
-  await userId(ctx);
-  await ctx.reply(
-    '⚡ **NHATLINH | PRODUCT CATALOG**\n━━━━━━━━━━━━━━━━━━\nChào mừng bạn đến hệ thống tra cứu sản phẩm và tồn kho.\n\nChọn chức năng bên dưới để bắt đầu.',
-    { parse_mode: 'Markdown', ...clientHomeKeyboard() }
-  );
+  const claimed = await claimTelegramAccount(ctx.from.id, ctx.from.username);
+  if (claimed) return ctx.reply('⏳ Đã ghi nhận yêu cầu liên kết Telegram với tài khoản '+claimed+'. Vui lòng chờ Admin xác nhận quyền truy cập.');
+  const account = await getAuthorizedMember(ctx.from.id);
+  if (account) {
+    await userId(ctx);
+    return ctx.reply('⚡ **NHATLINH | PRODUCT CATALOG**\n━━━━━━━━━━━━━━━━━━\nChào mừng bạn quay lại. Chọn chức năng bên dưới.', { parse_mode: 'Markdown', ...clientHomeKeyboard() });
+  }
+  return ctx.reply('🔒 NHATLINH MEMBER\nBạn cần đăng nhập bằng tài khoản do Admin cấp và sử dụng đúng Telegram được cho phép.', loginKeyboard());
+});
+
+clientBot.command('login', async ctx => ctx.reply('Nhấn nút bên dưới để đăng nhập.', loginKeyboard()));
+clientBot.action('client:login', async ctx => {
+  await ctx.answerCbQuery();
+  authFlows.set(ctx.from.id, { step: 'username', updatedAt: Date.now() });
+  await ctx.reply('Nhập tên đăng nhập được Admin cấp:');
 });
 
 clientBot.action('client:home', async ctx => {
@@ -383,6 +411,24 @@ clientBot.action('client:help', async ctx => {
 });
 
 clientBot.on('text', async ctx => {
+  const authFlow = authFlows.get(ctx.from.id);
+  if (authFlow) {
+    const value = ctx.message.text.trim();
+    if (authFlow.step === 'username') {
+      if (!value || value.startsWith('/')) return ctx.reply('Vui lòng nhập tên đăng nhập hợp lệ.');
+      authFlows.set(ctx.from.id, { step: 'password', username: value, updatedAt: Date.now() });
+      return ctx.reply('Nhập mật khẩu tài khoản:');
+    }
+    if (authFlow.step === 'password') {
+      authFlows.delete(ctx.from.id);
+      try { await ctx.deleteMessage(); } catch {}
+      const ok = await verifyMemberLogin(authFlow.username, value, ctx.from.id);
+      if (!ok) return ctx.reply('❌ Thông tin đăng nhập không đúng hoặc Telegram này chưa được Admin cấp quyền.');
+      await establishMemberSession(authFlow.username, ctx.from.id);
+      await userId(ctx);
+      return ctx.reply('✅ Đăng nhập thành công. Bạn sẽ không cần đăng nhập lại trừ khi Admin khóa hoặc thay đổi quyền.', { parse_mode: 'Markdown', ...clientHomeKeyboard() });
+    }
+  }
   const query = ctx.message.text.trim();
   if (!query || query.startsWith('/')) return;
   // Comma-separated terms are alternatives (OR); spaces within a term retain existing AND matching.
