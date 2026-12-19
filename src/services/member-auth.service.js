@@ -3,6 +3,9 @@ import { promisify } from 'node:util';
 import { pool } from '../db/pool.js';
 
 const scrypt = promisify(scryptCallback);
+const loginAttempts = new Map();
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const MAX_LOGIN_ATTEMPTS = 5;
 const normalizeTelegramUsername = value => String(value ?? '').trim().replace(/^@/, '').toLowerCase();
 
 async function passwordParts(password, salt) {
@@ -72,16 +75,27 @@ export async function setMemberAccountActive(username, active, adminId) {
 }
 
 export async function verifyMemberLogin(username, password, telegramId) {
+  const key = String(telegramId);
+  const now = Date.now();
+  let attempt = loginAttempts.get(key);
+  if (!attempt || now - attempt.startedAt > LOGIN_WINDOW_MS) {
+    attempt = { startedAt: now, count: 0 };
+    loginAttempts.set(key, attempt);
+  }
+  if (attempt.count >= MAX_LOGIN_ATTEMPTS) return false;
+  attempt.count++;
   const [rows] = await pool.execute(
     'SELECT id,username,password_salt,password_hash,telegram_user_id,is_active FROM member_accounts WHERE username=? LIMIT 1',
     [String(username ?? '').trim()]
   );
   const account = rows[0];
-  if (!account || !Number(account.is_active) || account.telegram_user_id === null || String(account.telegram_user_id) !== String(telegramId)) return false;
+  if (!account || !Number(account.is_active) || account.telegram_user_id === null || String(account.telegram_user_id) !== key) return false;
   const candidate = await passwordParts(password, account.password_salt);
   const expected = Buffer.from(account.password_hash, 'hex');
   const actual = Buffer.from(candidate, 'hex');
-  return expected.length === actual.length && timingSafeEqual(expected, actual);
+  const valid = expected.length === actual.length && timingSafeEqual(expected, actual);
+  if (valid) loginAttempts.delete(key);
+  return valid;
 }
 
 export async function establishMemberSession(username, telegramId) {
