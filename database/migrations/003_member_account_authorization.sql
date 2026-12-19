@@ -16,3 +16,12 @@ CREATE TABLE IF NOT EXISTS member_accounts (
   UNIQUE KEY uq_member_accounts_pending_telegram(pending_telegram_user_id),
   KEY idx_member_accounts_active(is_active, allowed_telegram_username)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS member_account_sessions (
+  account_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+  telegram_user_id BIGINT UNSIGNED NOT NULL,
+  authenticated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  revoked_at TIMESTAMP NULL,
+  CONSTRAINT fk_member_session_account FOREIGN KEY(account_id) REFERENCES member_accounts(id) ON UPDATE CASCADE ON DELETE CASCADE,
+  KEY idx_member_session_telegram(telegram_user_id,revoked_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
