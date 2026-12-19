@@ -167,11 +167,11 @@ async function showSearchResults(ctx, result, query, categoryId, page = 0, edit 
 
 clientBot.command('help', async ctx => ctx.reply(
   '📘 HƯỚNG DẪN SỬ DỤNG NHATLINH MEMBER\n━━━━━━━━━━━━━━━━━━\n'+
-  '1. TÌM KIẾM SẢN PHẨM\nChọn “Tìm kiếm sản phẩm”, nhập tên, mã hàng, model hoặc thông số. Có thể nhập nhiều từ khóa, ngăn cách bằng dấu phẩy.\n\n'+
-  '2. DUYỆT DANH MỤC\nChọn “Danh mục sản phẩm”, mở nhóm hàng rồi chọn danh mục con để xem sản phẩm. Dùng nút Trước/Sau để chuyển trang.\n\n'+
+  '1. TÌM KIẾM SẢN PHẨM\nChọn “Tìm kiếm”, nhập tên, mã hàng, model hoặc thông số. Có thể nhập nhiều từ khóa, ngăn cách bằng dấu phẩy.\n\n'+
+  '2. DUYỆT DANH MỤC\nChọn “Danh mục”, mở nhóm hàng rồi chọn danh mục con để xem sản phẩm. Dùng nút Trước/Sau để chuyển trang.\n\n'+
   '3. XEM CHI TIẾT VÀ TỒN KHO\nChọn một sản phẩm để xem mã, model, thương hiệu, thông số và trạng thái tồn kho nếu dữ liệu đã được cập nhật. “Chưa cập nhật” khác với “Hết hàng”.\n\n'+
   '4. XIN THÔNG TIN LIÊN HỆ\nTrong trang chi tiết sản phẩm, chọn nút liên hệ để xem người phụ trách và thông tin liên hệ.\n\n'+
-  '5. THEO DÕI SẢN PHẨM\nBấm “Theo dõi sản phẩm” ở trang chi tiết. Mở “Sản phẩm đang theo dõi” để xem hoặc bỏ theo dõi.\n\n'+
+  '5. THEO DÕI SẢN PHẨM\nBấm “Theo dõi sản phẩm” ở trang chi tiết. Mở “Đang theo dõi” để xem hoặc bỏ theo dõi.\n\n'+
   '6. TÀI KHOẢN CÁ NHÂN VÀ LỊCH SỬ\nDùng “Tài khoản của tôi” để xem thông tin tài khoản; “Lịch sử truy cập” chỉ hiển thị các lần đăng nhập/đăng xuất của chính bạn.\n\n'+
   'LƯU Ý\nBot hiện hỗ trợ tra cứu danh mục và tồn kho; chưa hỗ trợ đặt hàng, thanh toán hoặc giá bán trực tuyến. Không chia sẻ mật khẩu. Nếu bị đăng xuất hoặc tài khoản bị khóa, liên hệ Admin.'
 ));
@@ -345,6 +345,35 @@ clientBot.action(/^client:searchpage:(\d+)$/, async ctx => {
   await showSearchResults(ctx, result, session.query, session.categoryId, page, true);
 });
 
+async function showFavorites(ctx, page = 0) {
+  const uid = await userId(ctx);
+  const [[countRow]] = await pool.execute(
+    'SELECT COUNT(*) AS total FROM user_favorites uf JOIN products p ON p.id = uf.product_id WHERE uf.bot_user_id = ? AND p.is_active = 1',
+    [uid]
+  );
+  const total = Number(countRow.total || 0);
+  const pages = Math.max(1, Math.ceil(total / env.productsPerPage));
+  const safePage = Math.max(0, Math.min(Number(page) || 0, pages - 1));
+  const [products] = await pool.execute(
+    'SELECT p.id, p.name FROM user_favorites uf JOIN products p ON p.id = uf.product_id WHERE uf.bot_user_id = ? AND p.is_active = 1 ORDER BY uf.created_at DESC LIMIT ? OFFSET ?',
+    [uid, env.productsPerPage, safePage * env.productsPerPage]
+  );
+  const rows = products.map(product => [
+    Markup.button.callback(Array.from(product.name).slice(0, 64).join(''), 'client:product:' + product.id)
+  ]);
+  if (!rows.length) rows.push([Markup.button.callback('Chưa có sản phẩm theo dõi', 'client:noop')]);
+  const nav = [];
+  if (safePage > 0) nav.push(Markup.button.callback('◀️ Trước', 'client:favorites:page:' + (safePage - 1)));
+  nav.push(Markup.button.callback(safePage + 1 + '/' + pages, 'client:noop'));
+  if (safePage + 1 < pages) nav.push(Markup.button.callback('Sau ▶️', 'client:favorites:page:' + (safePage + 1)));
+  if (nav.length) rows.push(nav);
+  rows.push(homeButton());
+  return renderScreen(ctx,
+    '⭐ ĐANG THEO DÕI\\n' + total + ' sản phẩm\\n\\nChọn tên sản phẩm để xem chi tiết hoặc bỏ theo dõi.',
+    Markup.inlineKeyboard(rows)
+  );
+}
+
 async function showProductDetails(ctx, product) {
   const uid = await userId(ctx);
   const [[favorite]] = await pool.execute(
@@ -406,14 +435,14 @@ clientBot.action(/^client:contact:(\d+)$/, async ctx => {
   );
 });
 
-clientBot.action(/^client:favorite:add:(\d+)$/, async ctx => {
+clientBot.action('client:favorites', async ctx => {
   await ctx.answerCbQuery();
-  const uid = await userId(ctx);
-  await pool.execute(
-    'INSERT IGNORE INTO user_favorites(bot_user_id, product_id) SELECT ?, id FROM products WHERE id = ? AND is_active = 1',
-    [uid, Number(ctx.match[1])]
-  );
-  await renderScreen(ctx, '⭐ **ĐÃ THÊM VÀO DANH SÁCH THEO DÕI**\nBạn có thể mở mục Sản phẩm đang theo dõi ở menu chính để xem hoặc bỏ theo dõi.', { parse_mode: 'Markdown', ...Markup.inlineKeyboard([[Markup.button.callback('⬅️ QUAY LẠI SẢN PHẨM', 'client:product:' + Number(ctx.match[1]))], homeButton()]) });
+  return showFavorites(ctx, 0);
+});
+
+clientBot.action(/^client:favorites:page:(\\d+)$/, async ctx => {
+  await ctx.answerCbQuery();
+  return showFavorites(ctx, Number(ctx.match[1]));
 });
 
 clientBot.action(/^client:favorite:(add|remove):(\d+)$/, async ctx => {
