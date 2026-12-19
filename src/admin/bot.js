@@ -59,7 +59,7 @@ adminBot.action('admin:accounts', async ctx => {
 adminBot.action('admin:account:add', async ctx => {
   await ctx.answerCbQuery();
   setFlow(ctx.from.id, { step: 'account-username' });
-  await renderScreen(ctx, '➕ TẠO TÀI KHOẢN MEMBER\\nNhập tên đăng nhập (3–100 ký tự):', adminFlowBack());
+  await renderScreen(ctx, '➕ TẠO TÀI KHOẢN MEMBER\\nNhập tên đăng nhập (3–32 ký tự):', adminFlowBack());
 });
 adminBot.action('admin:account:list', async ctx => {
   await ctx.answerCbQuery();
@@ -311,9 +311,9 @@ adminBot.on('text', async (ctx,next) => {
  const value=ctx.message.text.trim();if(!value)return ctx.reply('Nội dung không được để trống.',adminFlowBack());
  try{
   if(flow.step==='account-username'){
-   if(!/^[a-zA-Z0-9_.-]{3,100}$/.test(value))return ctx.reply('Tên đăng nhập không hợp lệ. Nhập lại:',adminFlowBack());
+   if(!/^[a-zA-Z0-9_.-]{3,32}$/.test(value))return ctx.reply('Tên đăng nhập không hợp lệ. Nhập lại:',adminFlowBack());
    setFlow(ctx.from.id,{step:'account-password',username:value});
-   return ctx.reply('Nhập mật khẩu (ít nhất 8 ký tự). Tin nhắn mật khẩu sẽ được bot xóa sau khi nhận:',adminFlowBack());
+   return ctx.reply('Nhập mật khẩu (từ 8 đến 128 ký tự). Tin nhắn mật khẩu sẽ được bot xóa sau khi nhận:',adminFlowBack());
   }
   if(flow.step==='account-password'){
    try{await ctx.deleteMessage();}catch{}
