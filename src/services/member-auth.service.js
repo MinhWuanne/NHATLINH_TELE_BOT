@@ -16,8 +16,8 @@ async function passwordParts(password, salt) {
 export async function createMemberAccount({ username, password, telegramUsername, createdBy }) {
   const normalizedUsername = String(username ?? '').trim();
   const allowed = normalizeTelegramUsername(telegramUsername);
-  if (!/^[a-zA-Z0-9_.-]{3,100}$/.test(normalizedUsername)) throw new Error('Tên đăng nhập phải có 3–100 ký tự gồm chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.');
-  if (String(password ?? '').length < 8) throw new Error('Mật khẩu phải có ít nhất 8 ký tự.');
+  if (!/^[a-zA-Z0-9_.-]{3,100}$/.test(normalizedUsername)) throw new Error('Tên đăng nhập phải có 3–32 ký tự gồm chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.');
+  if (String(password ?? '').length < 8) throw new Error('Mật khẩu phải có từ 8 đến 128 ký tự.');
   if (!/^[a-z0-9_]{5,32}$/.test(allowed)) throw new Error('Telegram username không hợp lệ; cần nhập username không có dấu @.');
   const salt = randomBytes(16).toString('hex');
   const hash = await passwordParts(password, salt);
