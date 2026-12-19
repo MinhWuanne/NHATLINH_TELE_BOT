@@ -379,13 +379,22 @@ clientBot.action(/^client:product:(\d+)$/, async ctx => {
   }
 });
 
+clientBot.action('client:contact:call', async ctx => {
+  await ctx.answerCbQuery();
+  const contact = await contactGet();
+  if (!contact?.phone) return ctx.reply('Chưa có số điện thoại liên hệ.');
+  const phone = String(contact.phone).replace(/[^+\d]/g, '');
+  if (!phone) return ctx.reply('Số điện thoại liên hệ không hợp lệ.');
+  return ctx.replyWithContact(phone, contact.contact_name || 'NHATLINH');
+});
+
 clientBot.action(/^client:contact:(\d+)$/, async ctx => {
   await ctx.answerCbQuery();
   const product = await getProductDetails(Number(ctx.match[1]));
   const contact = await contactGet();
   if (!product) return ctx.reply('Sản phẩm không còn khả dụng.');
   if (!contact) return ctx.reply('Chưa có thông tin người liên hệ.');
-  const buttons = [[Markup.button.url('📞 GỌI ĐIỆN', 'tel:'+String(contact.phone).replace(/[^+\\d]/g,''))]];
+  const buttons = [[Markup.button.callback('📞 GỬI THẺ LIÊN HỆ ĐỂ GỌI', 'client:contact:call')]];
   if (contact.email) buttons.push([Markup.button.url('✉️ SOẠN EMAIL (OUTLOOK / GMAIL)', 'mailto:'+contact.email+'?subject='+encodeURIComponent('Yêu cầu thông tin sản phẩm: '+product.name))]);
   buttons.push([Markup.button.callback('⬅️ QUAY LẠI SẢN PHẨM', 'client:product:' + product.id)],homeButton());
   await renderScreen(ctx,
