@@ -172,7 +172,7 @@ clientBot.start(async ctx => {
   const account = await getAuthorizedMember(ctx.from.id);
   if (account) {
     await userId(ctx);
-    return ctx.reply('⚡ **NHATLINH | PRODUCT CATALOG**\\n━━━━━━━━━━━━━━━━━━\\nChào mừng '+account.username+' quay lại. Chọn chức năng bên dưới.', { parse_mode: 'Markdown', ...clientHomeKeyboard() });
+    return ctx.reply('⚡ **NHATLINH | PRODUCT CATALOG**\n━━━━━━━━━━━━━━━━━━\nChào mừng '+account.username+' quay lại. Chọn chức năng bên dưới.', { parse_mode: 'Markdown', ...clientHomeKeyboard() });
   }
   const request = await registerMemberAccessRequest(ctx.from);
   if (request.status === 'approved') {
