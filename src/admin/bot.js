@@ -1,6 +1,6 @@
 import { Telegraf, Markup } from 'telegraf';
 import { env } from '../config/env.js';
-import { approveMemberTelegram, createMemberAccount, listMemberAccounts, setMemberAccountActive, unbindMemberTelegram } from '../services/member-auth.service.js';
+import { createMemberAccountForTelegram, listMemberAccounts, listMemberAccessRequests, setMemberAccountActive, unbindMemberTelegram } from '../services/member-auth.service.js';
 import { requireAdmin } from '../shared/access.js';
 import { adminHomeKeyboard, adminSectionKeyboard } from '../shared/keyboards.js';
 import { changeInventory,findInventoryProducts,getInventoryHistory,getInventoryProduct,listInventory } from '../services/inventory.service.js';
@@ -50,47 +50,36 @@ adminBot.action(/^admin:(products|categories|inventory|import|contact|audit)$/, 
 });
 adminBot.action('admin:accounts', async ctx => {
   await ctx.answerCbQuery();
-  await renderScreen(ctx, '👤 QUẢN LÝ TÀI KHOẢN MEMBER\nTạo tài khoản bằng từng bước, xem danh sách hoặc xác nhận Telegram đang chờ.', Markup.inlineKeyboard([
-    [Markup.button.callback('➕ Tạo tài khoản', 'admin:account:add')],
-    [Markup.button.callback('📋 Danh sách tài khoản', 'admin:account:list')],
-    [Markup.button.callback('⬅️ Bảng điều khiển', 'admin:home')]
-  ]));
+  const requests = await listMemberAccessRequests();
+  const buttons = requests.map(x => [Markup.button.callback(
+    '👤 '+(x.first_name||'Người dùng')+' · '+(x.telegram_username?'@'+x.telegram_username:'Không có username')+' · ID '+x.telegram_user_id,
+    'admin:account:request:'+x.telegram_user_id
+  )]);
+  buttons.push([Markup.button.callback('📋 Danh sách tài khoản đã cấp','admin:account:list')]);
+  buttons.push([Markup.button.callback('🔄 Làm mới yêu cầu','admin:accounts')]);
+  buttons.push([Markup.button.callback('⬅️ Bảng điều khiển','admin:home')]);
+  await renderScreen(ctx,'👤 YÊU CẦU TRUY CẬP MEMBER\\nChọn đúng người dựa trên Telegram username và ID trước khi cấp tài khoản.\\n\\n'+(requests.length?'Yêu cầu đang chờ: '+requests.length:'Hiện không có yêu cầu chờ.'),Markup.inlineKeyboard(buttons));
 });
-adminBot.action('admin:account:add', async ctx => {
+adminBot.action(/^admin:account:request:(\\d+)$/, async ctx => {
   await ctx.answerCbQuery();
-  setFlow(ctx.from.id, { step: 'account-username' });
-  await renderScreen(ctx, '➕ TẠO TÀI KHOẢN MEMBER\nNhập tên đăng nhập (3–32 ký tự):', adminFlowBack());
+  const telegramId=ctx.match[1];
+  setFlow(ctx.from.id,{step:'account-username',telegramId});
+  await renderScreen(ctx,'🔐 CẤP TÀI KHOẢN CHO TELEGRAM ID '+telegramId+'\\nKiểm tra username hiển thị ở yêu cầu trước đó.\\n\\nNhập tên đăng nhập (3–32 ký tự):',adminFlowBack());
 });
 adminBot.action('admin:account:list', async ctx => {
   await ctx.answerCbQuery();
   try {
     const rows = await listMemberAccounts();
-    const body = rows.map(x => '#'+x.id+' · '+x.username+' · @'+x.allowed_telegram_username+' · '+(x.is_active?'Đang mở':'Đã khóa')+' · '+(x.telegram_user_id?'Telegram ID '+x.telegram_user_id:'Chưa liên kết')+(x.pending_telegram_user_id?' · Chờ duyệt ID '+x.pending_telegram_user_id:'')).join('\n');
+    const body = rows.map(x => '#'+x.id+' · '+x.username+' · '+(x.is_active?'Đang mở':'Đã khóa')+' · Telegram ID '+(x.telegram_user_id||'Chưa liên kết')).join('\\n');
     const buttons = [];
-    for (const x of rows) {
-      if (x.pending_telegram_user_id) buttons.push([Markup.button.callback('✅ Duyệt '+x.username, 'admin:account:approve:'+x.username)]);
-      if (x.telegram_user_id) buttons.push([Markup.button.callback('🔁 Gỡ liên kết '+x.username, 'admin:account:unbind:'+x.username)]);
-      buttons.push([Markup.button.callback((x.is_active?'🔒 Khóa ':'🔓 Mở khóa ')+x.username, 'admin:account:toggle:'+x.username+':'+(x.is_active?'0':'1'))]);
-    }
-    buttons.push([Markup.button.callback('⬅️ Quản lý tài khoản', 'admin:accounts')]);
-    await renderScreen(ctx, '👤 TÀI KHOẢN MEMBER\n'+(body||'Chưa có tài khoản.'), Markup.inlineKeyboard(buttons));
-  } catch (e) { await fail(ctx,e); }
-});
-adminBot.action(/^admin:account:approve:([a-zA-Z0-9_.-]+)$/, async ctx => {
-  await ctx.answerCbQuery();
-  try { await approveMemberTelegram(ctx.match[1],ctx.from.id); await ctx.reply('✅ Đã xác nhận Telegram cho tài khoản '+ctx.match[1]+'.',Markup.inlineKeyboard([[Markup.button.callback('📋 Quay lại danh sách','admin:account:list')]])); }
-  catch(e) { await fail(ctx,e); }
-});
-adminBot.action(/^admin:account:unbind:([a-zA-Z0-9_.-]+)$/, async ctx => {
-  await ctx.answerCbQuery();
-  try {
-    await unbindMemberTelegram(ctx.match[1],ctx.from.id);
-    await ctx.reply('✅ Đã gỡ Telegram ID khỏi tài khoản '+ctx.match[1]+'. Người dùng cần gửi /start lại để tạo yêu cầu liên kết mới.');
+    for (const x of rows) buttons.push([Markup.button.callback((x.is_active?'🔒 Khóa ':'🔓 Mở khóa ')+x.username, 'admin:account:toggle:'+x.username+':'+(x.is_active?'0':'1'))]);
+    buttons.push([Markup.button.callback('⬅️ Yêu cầu truy cập','admin:accounts')]);
+    await renderScreen(ctx,'📋 TÀI KHOẢN MEMBER\\n'+(body||'Chưa có tài khoản.'),Markup.inlineKeyboard(buttons));
   } catch(e) { await fail(ctx,e); }
 });
 adminBot.action(/^admin:account:toggle:([a-zA-Z0-9_.-]+):(0|1)$/, async ctx => {
   await ctx.answerCbQuery();
-  try { await setMemberAccountActive(ctx.match[1],ctx.match[2]==='1',ctx.from.id); await ctx.reply('✅ Đã cập nhật trạng thái tài khoản '+ctx.match[1]+'.',Markup.inlineKeyboard([[Markup.button.callback('📋 Quay lại danh sách','admin:account:list')]])); }
+  try { await setMemberAccountActive(ctx.match[1],ctx.match[2]==='1',ctx.from.id); await renderScreen(ctx,'✅ Đã cập nhật trạng thái tài khoản '+ctx.match[1]+'.',Markup.inlineKeyboard([[Markup.button.callback('📋 Danh sách tài khoản','admin:account:list')]])); }
   catch(e) { await fail(ctx,e); }
 });
 
@@ -312,19 +301,15 @@ adminBot.on('text', async (ctx,next) => {
  try{
   if(flow.step==='account-username'){
    if(!/^[a-zA-Z0-9_.-]{3,32}$/.test(value))return ctx.reply('Tên đăng nhập không hợp lệ. Nhập lại:',adminFlowBack());
-   setFlow(ctx.from.id,{step:'account-password',username:value});
-   return ctx.reply('Nhập mật khẩu (từ 8 đến 128 ký tự). Tin nhắn mật khẩu sẽ được bot xóa sau khi nhận:',adminFlowBack());
+   setFlow(ctx.from.id,{step:'account-password',username:value,telegramId:flow.telegramId});
+   return ctx.reply('Nhập mật khẩu (8–128 ký tự). Tin nhắn mật khẩu sẽ được xóa sau khi nhận:',adminFlowBack());
   }
   if(flow.step==='account-password'){
    try{await ctx.deleteMessage();}catch{}
-   if(value.length<8)return ctx.reply('Mật khẩu phải có ít nhất 8 ký tự. Nhập lại:',adminFlowBack());
-   setFlow(ctx.from.id,{step:'account-telegram',username:flow.username,password:value});
-   return ctx.reply('Nhập Telegram username được phép (ví dụ @ten_nguoi_dung_cua_ban):',adminFlowBack());
-  }
-  if(flow.step==='account-telegram'){
-   await createMemberAccount({username:flow.username,password:flow.password,telegramUsername:value,createdBy:ctx.from.id});
+   if(value.length<8||value.length>128)return ctx.reply('Mật khẩu phải có từ 8 đến 128 ký tự. Nhập lại:',adminFlowBack());
+   await createMemberAccountForTelegram({username:flow.username,password:value,telegramId:flow.telegramId,createdBy:ctx.from.id});
    categoryFlows.delete(ctx.from.id);
-   return ctx.reply('✅ Đã tạo tài khoản '+flow.username+'. Người dùng cần mở Member Bot và gửi /start bằng đúng Telegram username '+value+'; sau đó Admin xác nhận yêu cầu trong Quản lý tài khoản.',Markup.inlineKeyboard([[Markup.button.callback('👤 Quản lý tài khoản','admin:accounts')]]));
+   return ctx.reply('✅ Đã cấp tài khoản '+flow.username+' và liên kết trực tiếp với Telegram ID '+flow.telegramId+'. Người dùng có thể sử dụng Member Bot ngay, không cần đăng nhập.',Markup.inlineKeyboard([[Markup.button.callback('👤 Quản lý tài khoản','admin:accounts')]]));
   }
   if(flow.step==='add-name'){const id=await categoryAdd(value,flow.parentId,ctx.from.id);categoryFlows.delete(ctx.from.id);return ctx.reply('✅ Đã tạo danh mục #'+id+'.',adminSectionKeyboard('categories'));}
   if(flow.step==='edit-name'){await categoryEdit(flow.categoryId,value,ctx.from.id);categoryFlows.delete(ctx.from.id);return ctx.reply('✅ Đã đổi tên danh mục #'+flow.categoryId+'.',adminSectionKeyboard('categories'));}
