@@ -1,10 +1,14 @@
 import { pool, checkDatabase } from './db/pool.js';
 import { clientBot } from './client/bot.js';
 import { adminBot } from './admin/bot.js';
+import { startCampaignScheduler, recoverInterruptedDeliveries } from './jobs/message-scheduler.js';
+
+let stopCampaignScheduler = () => {};
 
 async function main() {
   await checkDatabase();
   console.log('MySQL connection: OK');
+  await recoverInterruptedDeliveries();
   await Promise.all([
     clientBot.telegram.setMyCommands([
       { command: 'start', description: 'Mở giao diện tra cứu sản phẩm' },
@@ -16,11 +20,13 @@ async function main() {
     ])
   ]);
   await Promise.all([clientBot.launch(), adminBot.launch()]);
+  stopCampaignScheduler = startCampaignScheduler(clientBot);
   console.log('Client and Admin bots are running.');
 }
 
 async function shutdown(signal) {
   console.log(`Received ${signal}; stopping bots...`);
+  stopCampaignScheduler();
   clientBot.stop(signal);
   adminBot.stop(signal);
   await pool.end();
