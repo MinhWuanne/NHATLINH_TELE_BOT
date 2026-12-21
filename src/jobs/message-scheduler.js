@@ -33,11 +33,12 @@ async function claimDueSchedules() {
   try {
     await connection.beginTransaction();
     const [rows]=await connection.query(
-      `SELECT id FROM message_campaign_schedules
-       WHERE status='PENDING'
-         AND scheduled_at<=UTC_TIMESTAMP()
-         AND scheduled_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL ? SECOND)
-       ORDER BY scheduled_at,id LIMIT 10 FOR UPDATE`,
+      `SELECT s.id FROM message_campaign_schedules s
+       JOIN message_campaigns c ON c.id=s.campaign_id
+       WHERE s.status='PENDING' AND c.status IN ('SCHEDULED','RUNNING')
+         AND s.scheduled_at<=UTC_TIMESTAMP()
+         AND s.scheduled_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL ? SECOND)
+       ORDER BY s.scheduled_at,s.id LIMIT 10 FOR UPDATE`,
       [GRACE_SECONDS]
     );
     const ids=rows.map(row=>row.id);
