@@ -86,6 +86,5 @@ export async function setTelegramGroupSetting(groupId,setting,enabled) {
      WHERE s.group_id=? AND g.is_active=1`,
     [enabled?1:0,groupId]
   );
-  if(!result.affectedRows)throw new Error('Không tìm thấy nhóm đang hoạt động.');
   return true;
 }
