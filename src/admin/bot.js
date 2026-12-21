@@ -51,7 +51,7 @@ const adminHelpText = [
   '/campaigns — Danh sách chiến dịch gửi tin.',
   '/campaign_create name|start|end|HH:mm|INTERVAL|days|message',
   '/campaign_create name|start|end|HH:mm|FIXED_DATES|date1,date2|message',
-  '/campaign_activate id|group_ids|private_0_or_1',
+  '/campaign_activate — đã khóa; kích hoạt qua giao diện /campaigns',
   '/campaign_pause id | /campaign_resume id | /campaign_cancel id',
   '',
   '1. DANH MỤC',
@@ -158,25 +158,15 @@ adminBot.command('campaign_create', async ctx => {
     const result=await createCampaignDraft(input,ctx.from.id);
     return ctx.reply('✅ Đã tạo chiến dịch nháp #'+result.id+' · '+name+
       '\nSố lượt gửi dự kiến: '+result.occurrenceCount+
-      '\nTiếp theo: /campaign_activate '+result.id+'|group_ids|private_0_or_1'+
-      '\nVí dụ: /campaign_activate '+result.id+'|1,2|1');
+      '\nTiếp theo: mở /campaigns để chọn người nhận, xem trước và xác nhận kích hoạt.');
   } catch(error){return fail(ctx,error);}
 });
 
 adminBot.command('campaign_activate', async ctx => {
-  try {
-    const fields=split(ctx.message.text.replace(/^\/campaign_activate(?:@\w+)?\s*/,''));
-    if(fields.length!==3)throw new Error('Cú pháp: /campaign_activate id|group_ids|private_0_or_1');
-    const [id,groupText,privateFlag]=fields;
-    if(!/^\d+$/.test(id) || !['0','1'].includes(privateFlag))throw new Error('ID hoặc lựa chọn người nhận không hợp lệ.');
-    const groupIds=groupText?groupText.split(',').map(value=>Number(value.trim())):[];
-    if(groupIds.some(value=>!Number.isSafeInteger(value)||value<=0))throw new Error('Danh sách group_ids không hợp lệ.');
-    const result=await activateCampaign(Number(id),{groupIds,includeConsentedPrivate:privateFlag==='1'},ctx.from.id);
-    return ctx.reply('🚀 Đã kích hoạt chiến dịch #'+id+
-      '\nNgười nhận: '+result.recipientCount+
-      '\nLượt gửi: '+result.occurrenceCount+
-      '\nLịch quá 60 giây sẽ bị bỏ qua, không gửi bù.');
-  } catch(error){return fail(ctx,error);}
+  return ctx.reply(
+    '🔒 Lệnh kích hoạt trực tiếp đã được khóa để tránh bỏ qua bước xem trước. ' +
+    'Hãy mở /campaigns, chọn chiến dịch nháp, sau đó chọn người nhận và xác nhận trên giao diện.'
+  );
 });
 
 for(const [command,status] of [['campaign_pause','PAUSED'],['campaign_resume','SCHEDULED'],['campaign_cancel','CANCELLED']]) {
