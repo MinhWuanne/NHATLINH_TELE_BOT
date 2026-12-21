@@ -80,7 +80,7 @@ async function processSchedule(bot,scheduleId) {
   }
 
   const [deliveries]=await pool.execute(
-    `SELECT d.id,d.attempt_count,r.telegram_chat_id
+    `SELECT d.id,d.attempt_count,r.telegram_chat_id,r.target_type,r.contact_id
      FROM message_delivery_logs d
      JOIN message_campaign_recipients r ON r.id=d.campaign_recipient_id
      WHERE d.schedule_id=? AND (
@@ -97,6 +97,18 @@ async function processSchedule(bot,scheduleId) {
     );
     if(!claim.affectedRows) continue;
     try {
+      if(delivery.target_type==='PRIVATE') {
+        const [[consent]]=await pool.execute(
+          \`SELECT 1 AS allowed FROM telegram_contacts c
+           JOIN telegram_contact_consents cc ON cc.contact_id=c.id
+           WHERE c.id=? AND c.is_blocked=0 AND cc.purpose='MARKETING' AND cc.revoked_at IS NULL LIMIT 1\`,
+          [delivery.contact_id]
+        );
+        if(!consent) {
+          await pool.execute(\"UPDATE message_delivery_logs SET status='SKIPPED',next_retry_at=NULL,last_error='Marketing consent revoked or contact blocked' WHERE id=? AND status='SENDING'\",[delivery.id]);
+          continue;
+        }
+      }
       const options={disable_web_page_preview:true};
       if(campaign.parse_mode) options.parse_mode=campaign.parse_mode;
       const sent=await bot.telegram.sendMessage(String(delivery.telegram_chat_id),campaign.message_text,options);
