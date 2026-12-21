@@ -103,16 +103,10 @@ async function processSchedule(bot,scheduleId) {
       `UPDATE message_delivery_logs SET status='SENDING',attempt_count=?,last_error=NULL
        WHERE id=? AND (
          status='PENDING' OR (
-           status='FAILED' AND next_retry_at<=UTC_TIMESTAMP()
-           AND EXISTS (
-             SELECT 1 FROM message_campaign_schedules s
-             JOIN message_campaigns c ON c.id=s.campaign_id
-             WHERE s.id=message_delivery_logs.schedule_id
-               AND c.status IN ('SCHEDULED','RUNNING')
-           )
+           ?=1 AND status='FAILED' AND next_retry_at<=UTC_TIMESTAMP()
          )
        )`,
-      [attempt,delivery.id]
+      [attempt,delivery.id,campaign.status==='PAUSED'?0:1]
     );
     if(!claim.affectedRows) continue;
     try {
