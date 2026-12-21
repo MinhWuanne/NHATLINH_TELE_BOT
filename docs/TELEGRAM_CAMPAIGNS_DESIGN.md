@@ -48,3 +48,25 @@ Apply `database/migrations/006_telegram_campaign_foundation.sql` to the existing
 6. A later occurrence in the same campaign remains eligible.
 7. Duplicate scheduler workers cannot claim the same occurrence.
 8. Private recipient selection excludes contacts without active consent or with blocked status.
+
+
+## Runtime commands (implementation branch)
+Member Bot private chat:
+- `/consent`: explicitly opt in to MARKETING campaign messages.
+- `/stop`: revoke active MARKETING consent. Delivery rechecks consent immediately before each private send.
+
+Admin Bot (private chat, existing whitelist and PIN session required):
+- `/campaigns`: list recent campaigns.
+- `/campaign_create name|start|end|HH:mm|INTERVAL|days|message`
+- `/campaign_create name|start|end|HH:mm|FIXED_DATES|date1,date2|message`
+- `/campaign_activate id|group_ids|private_0_or_1`
+- `/campaign_pause id`, `/campaign_resume id`, `/campaign_cancel id`
+
+The scheduler polls every five seconds. It claims only occurrences in the 60-second window, marks older PENDING occurrences MISSED, and never creates catch-up occurrences. It retries only selected transient transport/rate-limit failures up to three attempts. A process interrupted while Telegram send outcome is unknown is marked FAILED without automatic resend, because Telegram sendMessage has no idempotency key.
+
+## Operational limitations before production rollout
+- A campaign's recipient set is snapshotted at activation. Private MARKETING consent is checked again at actual delivery, so revocation takes effect even after activation.
+- Group welcome currently uses a default per-group setting; a separate Admin UI for changing each group's welcome text/toggle is not yet included.
+- Admin campaign management currently uses text commands, not a visual wizard.
+- Telegram may accept a message while the process loses the response; the system avoids automatic resend in this ambiguous case, but cannot guarantee exactly-once delivery.
+- Verify the bot is an administrator/member in each target group with permission to send messages.
