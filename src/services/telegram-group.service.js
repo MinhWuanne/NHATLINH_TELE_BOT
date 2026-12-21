@@ -70,7 +70,22 @@ export async function handleGroupUpdate(ctx) {
 
 export async function listTelegramGroups() {
   const [rows]=await pool.execute(
-    'SELECT id,telegram_chat_id,title,username,chat_type,joined_at FROM telegram_groups WHERE is_active=1 ORDER BY title'
+    'SELECT g.id,g.telegram_chat_id,g.title,g.username,g.chat_type,g.joined_at,s.welcome_enabled,s.announcements_enabled FROM telegram_groups g LEFT JOIN telegram_group_settings s ON s.group_id=g.id WHERE g.is_active=1 ORDER BY g.title'
   );
   return rows;
+}
+
+export async function setTelegramGroupSetting(groupId,setting,enabled) {
+  const columns={welcome:'welcome_enabled',announcements:'announcements_enabled'};
+  const column=columns[setting];
+  if(!column)throw new Error('Cấu hình nhóm không hợp lệ.');
+  const [result]=await pool.execute(
+    `UPDATE telegram_group_settings s
+     JOIN telegram_groups g ON g.id=s.group_id
+     SET s.${column}=?
+     WHERE s.group_id=? AND g.is_active=1`,
+    [enabled?1:0,groupId]
+  );
+  if(!result.affectedRows)throw new Error('Không tìm thấy nhóm đang hoạt động.');
+  return true;
 }
