@@ -9,6 +9,8 @@ import {
 } from '../services/catalog.service.js';
 import { contactGet } from '../services/admin.service.js';
 import { registerMemberAccessRequest, establishMemberSession, getAuthorizedMember, getMemberAccountForTelegram, verifyMemberLogin, getMemberProfile, listMemberAccessHistory, endMemberSession } from '../services/member-auth.service.js';
+import { handleGroupUpdate } from '../services/telegram-group.service.js';
+import { upsertTelegramContact, grantMarketingConsent, revokeMarketingConsent } from '../services/telegram-contact.service.js';
 
 export const clientBot = new Telegraf(env.clientBotToken);
 clientBot.catch((error, ctx) => {
@@ -28,12 +30,16 @@ const pendingCategorySearch = new Map();
 const loginKeyboard = () => Markup.inlineKeyboard([[Markup.button.callback('🔐 ĐĂNG NHẬP TÀI KHOẢN', 'client:login')]]);
 
 clientBot.use(async (ctx, next) => {
+  if (ctx.chat && (ctx.chat.type === 'group' || ctx.chat.type === 'supergroup')) {
+    await handleGroupUpdate(ctx);
+    return;
+  }
   pruneAuthFlows();
   if (!ctx.from) return next();
 
-  // /start is the only entry point available to an unassigned Telegram account.
-  const isStart = ctx.message?.text?.trim().startsWith('/start');
-  if (isStart) return next();
+  // Public entry points: /start and explicit marketing consent controls.
+  const commandText = ctx.message?.text?.trim() || '';
+  if (/^\/(start|consent|stop)(?:@\w+)?(?:\s|$)/i.test(commandText)) return next();
 
   const assignedAccount = await getMemberAccountForTelegram(ctx.from.id);
   if (!assignedAccount) {
@@ -165,6 +171,17 @@ async function showSearchResults(ctx, result, query, categoryId, page = 0, edit 
   return ctx.reply(message, keyboard);
 }
 
+clientBot.command('consent', async ctx => {
+  await grantMarketingConsent(ctx.from);
+  return ctx.reply('✅ Bạn đã đồng ý nhận thông tin giới thiệu và thông báo chiến dịch từ NHATLINH qua tin nhắn riêng. Gửi /stop bất cứ lúc nào để ngừng nhận.');
+});
+clientBot.command('stop', async ctx => {
+  const revoked = await revokeMarketingConsent(ctx.from);
+  return ctx.reply(revoked
+    ? '🔕 Đã hủy đăng ký nhận tin chiến dịch. Bạn sẽ không còn được chọn làm người nhận tin riêng.'
+    : 'Bạn hiện không có đăng ký nhận tin chiến dịch đang hoạt động.');
+});
+
 clientBot.command('help', async ctx => ctx.reply(
   '📘 HƯỚNG DẪN NHATLINH MEMBER\n━━━━━━━━━━━━━━━━━━\n'+
   'MENU VÀ LỆNH NHANH\n'+
@@ -195,6 +212,7 @@ clientBot.command('help', async ctx => ctx.reply(
 ));
 
 clientBot.start(async ctx => {
+  await upsertTelegramContact(ctx.from);
   authFlows.delete(ctx.from.id);
   const account = await getAuthorizedMember(ctx.from.id);
   if (account) {
