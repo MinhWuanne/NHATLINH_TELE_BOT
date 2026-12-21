@@ -5,10 +5,6 @@ function mysqlUtc(date) {
   return date.toISOString().slice(0,19).replace('T',' ');
 }
 
-function placeholders(values) {
-  return values.map(()=>'?').join(',');
-}
-
 export async function createCampaignDraft(input, adminTelegramId) {
   const fixedDates = input.scheduleType==='FIXED_DATES' ? [...new Set(input.fixedDates || [])] : [];
   const campaign = {
@@ -61,7 +57,7 @@ export async function activateCampaign(campaignId, options, adminTelegramId) {
   try {
     await connection.beginTransaction();
     const [[campaign]]=await connection.query(
-      'SELECT * FROM message_campaigns WHERE id=? FOR UPDATE',[campaignId]
+      "SELECT c.*,DATE_FORMAT(c.start_date,'%Y-%m-%d') AS start_date,DATE_FORMAT(c.end_date,'%Y-%m-%d') AS end_date,TIME_FORMAT(c.send_time,'%H:%i:%s') AS send_time FROM message_campaigns c WHERE c.id=? FOR UPDATE",[campaignId]
     );
     if (!campaign) throw new Error('Không tìm thấy chiến dịch.');
     if (campaign.status!=='DRAFT' && campaign.status!=='PAUSED') throw new Error('Chỉ có thể kích hoạt chiến dịch ở trạng thái nháp hoặc tạm dừng.');
@@ -95,10 +91,10 @@ export async function activateCampaign(campaignId, options, adminTelegramId) {
     );
     if (!Number(recipientCount.total)) throw new Error('Chiến dịch chưa có người nhận hợp lệ.');
     const [fixedRows]=await connection.execute(
-      'SELECT send_date FROM message_campaign_fixed_dates WHERE campaign_id=? ORDER BY send_date',[campaignId]
+      "SELECT DATE_FORMAT(send_date,'%Y-%m-%d') AS send_date FROM message_campaign_fixed_dates WHERE campaign_id=? ORDER BY send_date",[campaignId]
     );
     const occurrences=buildCampaignOccurrences(campaign,fixedRows.map(row=>{
-      const date=row.send_date instanceof Date ? row.send_date.toISOString().slice(0,10) : String(row.send_date).slice(0,10);
+      const date=String(row.send_date).slice(0,10);
       return date;
     }));
     for (const occurrence of occurrences) {
