@@ -2,6 +2,7 @@ import { Telegraf, Telegram, Markup } from 'telegraf';
 import { env } from '../config/env.js';
 import { approveMemberAccessRequest, getMemberAccessRequest, listMemberAccounts, searchMemberAccounts, listMemberAccessRequests, setMemberAccountActive, unbindMemberTelegram, resetMemberPassword } from '../services/member-auth.service.js';
 import { requireAdmin } from '../shared/access.js';
+import { registerTelegramCampaignUi } from './telegram-campaign-ui.js';
 import { adminHomeKeyboard, adminSectionKeyboard } from '../shared/keyboards.js';
 import { changeInventory,findInventoryProducts,getInventoryHistory,getInventoryProduct,listInventory } from '../services/inventory.service.js';
 import { createCampaignDraft,activateCampaign,updateCampaignStatus,listCampaigns,getCampaignReport } from '../services/message-campaign.service.js';
@@ -344,6 +345,15 @@ function getFlow(id) {
   flow.updatedAt = Date.now();
   return flow;
 }
+const handleTelegramCampaignTextFlow = registerTelegramCampaignUi({
+  adminBot,
+  renderScreen,
+  fail,
+  setFlow,
+  getFlow,
+  clearFlow: id => categoryFlows.delete(id)
+});
+
 const categoryMenu = (rows, includeHidden = false) => {
   const visible = rows.filter(x => includeHidden || Number(x.is_active));
   const buttons = visible.map(x => [Markup.button.callback(
@@ -542,6 +552,7 @@ adminBot.on('text', async (ctx,next) => {
  const flow=getFlow(ctx.from.id);if(!flow)return next();
  const value=ctx.message.text.trim();if(!value)return ctx.reply('Nội dung không được để trống.',adminFlowBack());
  try{
+  if(await handleTelegramCampaignTextFlow(ctx,flow,value))return;
   if(flow.step==='member-account-search'){categoryFlows.delete(ctx.from.id);return sendMemberAccountSearch(ctx,value);}
   if(flow.step==='add-name'){const id=await categoryAdd(value,flow.parentId,ctx.from.id);categoryFlows.delete(ctx.from.id);return ctx.reply('✅ Đã tạo danh mục #'+id+'.',adminSectionKeyboard('categories'));}
   if(flow.step==='edit-name'){await categoryEdit(flow.categoryId,value,ctx.from.id);categoryFlows.delete(ctx.from.id);return ctx.reply('✅ Đã đổi tên danh mục #'+flow.categoryId+'.',adminSectionKeyboard('categories'));}

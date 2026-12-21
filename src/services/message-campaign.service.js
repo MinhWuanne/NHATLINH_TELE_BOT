@@ -181,3 +181,55 @@ export async function getCampaignReport(campaignId) {
   );
   return {campaign,schedules,deliveries};
 }
+
+export async function getCampaignActivationPreview(campaignId, options = {}) {
+  const [[campaign]] = await pool.execute(
+    'SELECT id,status FROM message_campaigns WHERE id=?',
+    [campaignId]
+  );
+  if (!campaign) throw new Error('Không tìm thấy chiến dịch.');
+  if (campaign.status !== 'DRAFT') {
+    throw new Error('Chỉ xem trước kích hoạt cho chiến dịch ở trạng thái nháp.');
+  }
+
+  const groupIds = [...new Set((options.groupIds || []).map(Number))];
+  if (groupIds.some(id => !Number.isSafeInteger(id) || id <= 0)) {
+    throw new Error('Danh sách nhóm không hợp lệ.');
+  }
+
+  let groups = [];
+  if (groupIds.length) {
+    const marks = groupIds.map(() => '?').join(',');
+    const [rows] = await pool.execute(
+      `SELECT g.id,g.title
+       FROM telegram_groups g
+       JOIN telegram_group_settings s ON s.group_id=g.id
+       WHERE g.is_active=1 AND s.announcements_enabled=1 AND g.id IN (${marks})
+       ORDER BY g.title`,
+      groupIds
+    );
+    groups = rows;
+    if (groups.length !== groupIds.length) {
+      throw new Error('Có nhóm không còn hoạt động hoặc đang tắt nhận chiến dịch. Hãy làm mới danh sách.');
+    }
+  }
+
+  let privateCount = 0;
+  if (options.includeConsentedPrivate) {
+    const [[row]] = await pool.execute(
+      `SELECT COUNT(DISTINCT c.id) AS total
+       FROM telegram_contacts c
+       WHERE c.is_blocked=0 AND EXISTS(
+         SELECT 1 FROM telegram_contact_consents cc
+         WHERE cc.contact_id=c.id AND cc.purpose='MARKETING' AND cc.revoked_at IS NULL
+       )`
+    );
+    privateCount = Number(row.total || 0);
+  }
+
+  return {
+    groups,
+    privateCount,
+    recipientCount: groups.length + privateCount
+  };
+}
