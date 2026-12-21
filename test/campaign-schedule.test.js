@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildCampaignOccurrences,isMissedOccurrence,isClaimableOccurrence,
-  CAMPAIGN_GRACE_WINDOW_MS
+  CAMPAIGN_GRACE_WINDOW_MS,assertFirstOccurrenceIsFuture
 } from '../src/services/campaign-schedule.js';
 
 test('INTERVAL creates inclusive occurrences by interval in Vietnam timezone',()=>{
@@ -35,4 +35,12 @@ test('missed-run policy allows only the 60-second grace window',()=>{
   assert.equal(isClaimableOccurrence(scheduled,new Date('2026-12-21T05:00:59.999Z')),true);
   assert.equal(isClaimableOccurrence(scheduled,new Date('2026-12-21T05:01:00.001Z')),false);
   assert.equal(isMissedOccurrence(scheduled,new Date('2026-12-21T05:01:00.001Z')),true);
+});
+
+test('activation rejects a first occurrence at or before the current time',()=>{
+  const now=new Date('2026-12-21T05:00:00.000Z');
+  const future=[{scheduledAt:new Date('2026-12-21T05:00:00.001Z')}];
+  assert.equal(assertFirstOccurrenceIsFuture(future,now).toISOString(),'2026-12-21T05:00:00.001Z');
+  assert.throws(()=>assertFirstOccurrenceIsFuture([{scheduledAt:now}],now),/đã qua hoặc đang đến hạn/);
+  assert.throws(()=>assertFirstOccurrenceIsFuture([],now),/chưa có lịch gửi hợp lệ/);
 });

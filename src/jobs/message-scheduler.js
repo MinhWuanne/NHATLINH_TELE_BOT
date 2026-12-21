@@ -22,7 +22,12 @@ async function markMissedSchedules() {
      SET status='MISSED',missed_at=UTC_TIMESTAMP(),
        missed_reason='Missed send window; catch-up is disabled'
      WHERE status='PENDING'
-       AND scheduled_at < DATE_SUB(UTC_TIMESTAMP(),INTERVAL ? SECOND)`,
+       AND scheduled_at < DATE_SUB(UTC_TIMESTAMP(),INTERVAL ? SECOND)
+       AND EXISTS (
+         SELECT 1 FROM message_campaigns c
+         WHERE c.id=message_campaign_schedules.campaign_id
+           AND c.status IN ('SCHEDULED','RUNNING')
+       )`,
     [GRACE_SECONDS]
   );
   if(result.affectedRows) console.log('Campaign scheduler skipped missed occurrences:',result.affectedRows);
@@ -85,7 +90,10 @@ async function processSchedule(bot,scheduleId) {
      FROM message_delivery_logs d
      JOIN message_campaign_recipients r ON r.id=d.campaign_recipient_id
      WHERE d.schedule_id=? AND (
-       d.status='PENDING' OR (d.status='FAILED' AND d.next_retry_at IS NOT NULL AND d.next_retry_at<=UTC_TIMESTAMP())
+       d.status='PENDING' OR (
+         d.status='FAILED' AND d.next_retry_at IS NOT NULL
+         AND d.next_retry_at<=UTC_TIMESTAMP() AND campaign.status IN ('SCHEDULED','RUNNING')
+       )
      )
      ORDER BY d.id`,[scheduleId]
   );
@@ -93,8 +101,12 @@ async function processSchedule(bot,scheduleId) {
     const attempt=Number(delivery.attempt_count)+1;
     const [claim]=await pool.execute(
       `UPDATE message_delivery_logs SET status='SENDING',attempt_count=?,last_error=NULL
-       WHERE id=? AND (status='PENDING' OR (status='FAILED' AND next_retry_at<=UTC_TIMESTAMP()))`,
-      [attempt,delivery.id]
+       WHERE id=? AND (
+         status='PENDING' OR (
+           ?=1 AND status='FAILED' AND next_retry_at<=UTC_TIMESTAMP()
+         )
+       )`,
+      [attempt,delivery.id,campaign.status==='PAUSED'?0:1]
     );
     if(!claim.affectedRows) continue;
     try {

@@ -87,3 +87,12 @@ export function isClaimableOccurrence(scheduledAt, now = new Date()) {
 }
 
 export const CAMPAIGN_GRACE_WINDOW_MS = GRACE_WINDOW_MS;
+
+export function assertFirstOccurrenceIsFuture(occurrences, now = new Date()) {
+  const first = occurrences[0]?.scheduledAt;
+  if (!first) throw new Error('Chiến dịch chưa có lịch gửi hợp lệ.');
+  if (new Date(first).getTime() <= now.getTime()) {
+    throw new Error('Lịch gửi đầu tiên đã qua hoặc đang đến hạn. Hãy chỉnh ngày/giờ gửi về tương lai trước khi kích hoạt.');
+  }
+  return first;
+}
