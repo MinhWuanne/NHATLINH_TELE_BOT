@@ -1,0 +1,180 @@
+import { randomUUID } from 'node:crypto';
+import { pool } from '../db/pool.js';
+
+const POLL_MS=5_000;
+const GRACE_SECONDS=60;
+const MAX_ATTEMPTS=3;
+const workerId=randomUUID();
+
+function sleep(ms){return new Promise(resolve=>setTimeout(resolve,ms));}
+
+function retryDelay(error,attempt) {
+  const retryAfter=Number(error?.response?.parameters?.retry_after);
+  if (Number.isFinite(retryAfter) && retryAfter>0) return retryAfter*1000;
+  const code=error?.code || error?.cause?.code;
+  if (['ECONNRESET','ETIMEDOUT','EAI_AGAIN','ECONNREFUSED'].includes(code)) return Math.min(60_000,5_000*attempt);
+  return null;
+}
+
+async function markMissedSchedules() {
+  const [result]=await pool.execute(
+    `UPDATE message_campaign_schedules
+     SET status='MISSED',missed_at=UTC_TIMESTAMP(),
+       missed_reason='Missed send window; catch-up is disabled'
+     WHERE status='PENDING'
+       AND scheduled_at < DATE_SUB(UTC_TIMESTAMP(),INTERVAL ? SECOND)`,
+    [GRACE_SECONDS]
+  );
+  if(result.affectedRows) console.log('Campaign scheduler skipped missed occurrences:',result.affectedRows);
+}
+
+async function claimDueSchedules() {
+  const connection=await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [rows]=await connection.query(
+      `SELECT id FROM message_campaign_schedules
+       WHERE status='PENDING'
+         AND scheduled_at<=UTC_TIMESTAMP()
+         AND scheduled_at>=DATE_SUB(UTC_TIMESTAMP(),INTERVAL ? SECOND)
+       ORDER BY scheduled_at,id LIMIT 10 FOR UPDATE`,
+      [GRACE_SECONDS]
+    );
+    const ids=rows.map(row=>row.id);
+    if(ids.length) {
+      const marks=ids.map(()=>'?').join(',');
+      await connection.execute(
+        `UPDATE message_campaign_schedules SET status='PROCESSING',started_at=UTC_TIMESTAMP(),
+          claimed_at=UTC_TIMESTAMP(),worker_id=? WHERE status='PENDING' AND id IN (${marks})`,
+        [workerId,...ids]
+      );
+    }
+    await connection.commit();
+    return ids;
+  } catch(error) {
+    await connection.rollback();
+    throw error;
+  } finally { connection.release(); }
+}
+
+async function processSchedule(bot,scheduleId) {
+  await pool.execute(
+    `INSERT IGNORE INTO message_delivery_logs(schedule_id,campaign_recipient_id,status)
+     SELECT ?,r.id,'PENDING' FROM message_campaign_recipients r
+     WHERE r.campaign_id=(SELECT campaign_id FROM message_campaign_schedules WHERE id=?)`,
+    [scheduleId,scheduleId]
+  );
+  const [[campaign]]=await pool.execute(
+    `SELECT c.message_text,c.parse_mode,c.status,s.status AS schedule_status
+     FROM message_campaign_schedules s JOIN message_campaigns c ON c.id=s.campaign_id
+     WHERE s.id=?`,[scheduleId]
+  );
+  if(!campaign || campaign.schedule_status!=='PROCESSING' || ['PAUSED','CANCELLED'].includes(campaign.status)) {
+    if(campaign?.schedule_status==='PROCESSING') {
+      await pool.execute(
+        `UPDATE message_campaign_schedules SET status='CANCELLED',completed_at=UTC_TIMESTAMP()
+         WHERE id=? AND status='PROCESSING'`,[scheduleId]
+      );
+    }
+    return;
+  }
+
+  const [deliveries]=await pool.execute(
+    `SELECT d.id,d.attempt_count,r.telegram_chat_id
+     FROM message_delivery_logs d
+     JOIN message_campaign_recipients r ON r.id=d.campaign_recipient_id
+     WHERE d.schedule_id=? AND (
+       d.status='PENDING' OR (d.status='FAILED' AND d.next_retry_at IS NOT NULL AND d.next_retry_at<=UTC_TIMESTAMP())
+     )
+     ORDER BY d.id`,[scheduleId]
+  );
+  for(const delivery of deliveries) {
+    const attempt=Number(delivery.attempt_count)+1;
+    const [claim]=await pool.execute(
+      `UPDATE message_delivery_logs SET status='SENDING',attempt_count=?,last_error=NULL
+       WHERE id=? AND (status='PENDING' OR (status='FAILED' AND next_retry_at<=UTC_TIMESTAMP()))`,
+      [attempt,delivery.id]
+    );
+    if(!claim.affectedRows) continue;
+    try {
+      const options={disable_web_page_preview:true};
+      if(campaign.parse_mode) options.parse_mode=campaign.parse_mode;
+      const sent=await bot.telegram.sendMessage(String(delivery.telegram_chat_id),campaign.message_text,options);
+      await pool.execute(
+        `UPDATE message_delivery_logs SET status='SENT',telegram_message_id=?,sent_at=UTC_TIMESTAMP(),
+          next_retry_at=NULL,last_error=NULL WHERE id=? AND status='SENDING'`,
+        [sent.message_id,delivery.id]
+      );
+    } catch(error) {
+      const delay=attempt<MAX_ATTEMPTS ? retryDelay(error,attempt) : null;
+      await pool.execute(
+        `UPDATE message_delivery_logs SET status='FAILED',next_retry_at=?,
+          last_error=? WHERE id=? AND status='SENDING'`,
+        [delay ? new Date(Date.now()+delay).toISOString().slice(0,19).replace('T',' ') : null,
+         String(error?.description || error?.message || 'Telegram send failed').slice(0,4000),delivery.id]
+      );
+    }
+    await sleep(40);
+  }
+
+  const [[remaining]]=await pool.execute(
+    `SELECT
+      SUM(status IN ('PENDING','SENDING')) AS open_count,
+      SUM(status='FAILED' AND next_retry_at IS NOT NULL) AS retry_count,
+      MIN(next_retry_at) AS next_retry
+     FROM message_delivery_logs WHERE schedule_id=?`,[scheduleId]
+  );
+  if(!Number(remaining.open_count || 0) && !Number(remaining.retry_count || 0)) {
+    await pool.execute(
+      `UPDATE message_campaign_schedules SET status='COMPLETED',completed_at=UTC_TIMESTAMP()
+       WHERE id=? AND status='PROCESSING'`,[scheduleId]
+    );
+  }
+}
+
+async function finalizeCampaigns() {
+  await pool.execute(
+    `UPDATE message_campaigns c SET c.status='COMPLETED',c.completed_at=UTC_TIMESTAMP()
+     WHERE c.status IN ('SCHEDULED','RUNNING')
+       AND NOT EXISTS(SELECT 1 FROM message_campaign_schedules s
+         WHERE s.campaign_id=c.id AND s.status IN ('PENDING','PROCESSING'))`
+  );
+}
+
+export function startCampaignScheduler(bot) {
+  let stopped=false;
+  let running=false;
+  let timer;
+  async function tick() {
+    if(stopped || running) return;
+    running=true;
+    try {
+      await markMissedSchedules();
+      await claimDueSchedules();
+      const [processing]=await pool.execute(
+        `SELECT id FROM message_campaign_schedules WHERE status='PROCESSING'
+         ORDER BY scheduled_at,id LIMIT 20`
+      );
+      for(const row of processing) await processSchedule(bot,row.id);
+      await finalizeCampaigns();
+    } catch(error) {
+      console.error('Campaign scheduler tick failed:',error);
+    } finally {
+      running=false;
+      if(!stopped) timer=setTimeout(tick,POLL_MS);
+    }
+  }
+  tick();
+  return ()=>{stopped=true;clearTimeout(timer);};
+}
+
+// An interrupted SENDING request has an ambiguous Telegram outcome. Never auto-send it
+// again: mark it terminally failed to avoid duplicate marketing messages.
+export async function recoverInterruptedDeliveries() {
+  const [result]=await pool.execute(
+    `UPDATE message_delivery_logs SET status='FAILED',next_retry_at=NULL,
+      last_error='Interrupted while sending; outcome unknown, not retried to avoid duplicates'
+     WHERE status='SENDING'`
+  );
+  if(result.affectedRows) console.warn('Campaign deliveries requiring manual review:',result.affectedRows);
+}
