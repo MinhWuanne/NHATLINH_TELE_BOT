@@ -96,12 +96,12 @@ adminBot.command('campaigns', async ctx => {
   const rows=await listCampaigns(30);
   if(!rows.length)return ctx.reply('Chưa có chiến dịch nào.');
   const body=rows.map(row=>
-    '#'+row.id+' · '+row.name+'\\nTrạng thái: '+row.status+' | '+row.schedule_type+
-    '\\nThời gian: '+String(row.start_date).slice(0,10)+' → '+String(row.end_date).slice(0,10)+
+    '#'+row.id+' · '+row.name+'\nTrạng thái: '+row.status+' | '+row.schedule_type+
+    '\nThời gian: '+String(row.start_date).slice(0,10)+' → '+String(row.end_date).slice(0,10)+
     ' lúc '+String(row.send_time).slice(0,5)+' ('+row.timezone+')'+
-    '\\nNgười nhận: '+row.recipient_count+' | Lượt gửi: '+row.schedule_count
-  ).join('\\n\\n');
-  return ctx.reply('📣 CHIẾN DỊCH GỬI TIN\\n\\n'+body);
+    '\nNgười nhận: '+row.recipient_count+' | Lượt gửi: '+row.schedule_count
+  ).join('\n\n');
+  return ctx.reply('📣 CHIẾN DỊCH GỬI TIN\n\n'+body);
 });
 
 adminBot.command('campaign_create', async ctx => {
@@ -118,9 +118,9 @@ adminBot.command('campaign_create', async ctx => {
     };
     const result=await createCampaignDraft(input,ctx.from.id);
     return ctx.reply('✅ Đã tạo chiến dịch nháp #'+result.id+' · '+name+
-      '\\nSố lượt gửi dự kiến: '+result.occurrenceCount+
-      '\\nTiếp theo: /campaign_activate '+result.id+'|group_ids|private_0_or_1'+
-      '\\nVí dụ: /campaign_activate '+result.id+'|1,2|1');
+      '\nSố lượt gửi dự kiến: '+result.occurrenceCount+
+      '\nTiếp theo: /campaign_activate '+result.id+'|group_ids|private_0_or_1'+
+      '\nVí dụ: /campaign_activate '+result.id+'|1,2|1');
   } catch(error){return fail(ctx,error);}
 });
 
@@ -134,9 +134,9 @@ adminBot.command('campaign_activate', async ctx => {
     if(groupIds.some(value=>!Number.isSafeInteger(value)||value<=0))throw new Error('Danh sách group_ids không hợp lệ.');
     const result=await activateCampaign(Number(id),{groupIds,includeConsentedPrivate:privateFlag==='1'},ctx.from.id);
     return ctx.reply('🚀 Đã kích hoạt chiến dịch #'+id+
-      '\\nNgười nhận: '+result.recipientCount+
-      '\\nLượt gửi: '+result.occurrenceCount+
-      '\\nLịch quá 60 giây sẽ bị bỏ qua, không gửi bù.');
+      '\nNgười nhận: '+result.recipientCount+
+      '\nLượt gửi: '+result.occurrenceCount+
+      '\nLịch quá 60 giây sẽ bị bỏ qua, không gửi bù.');
   } catch(error){return fail(ctx,error);}
 });
 
