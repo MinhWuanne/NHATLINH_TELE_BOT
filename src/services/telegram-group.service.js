@@ -67,3 +67,10 @@ export async function handleGroupUpdate(ctx) {
     : 'Chào mừng '+names.join(', ')+' đã tham gia nhóm!';
   await ctx.telegram.sendMessage(chat.id,text,{disable_web_page_preview:true});
 }
+
+export async function listTelegramGroups() {
+  const [rows]=await pool.execute(
+    'SELECT id,telegram_chat_id,title,username,chat_type,joined_at FROM telegram_groups WHERE is_active=1 ORDER BY title'
+  );
+  return rows;
+}
