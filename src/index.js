@@ -12,7 +12,9 @@ async function main() {
   await Promise.all([
     clientBot.telegram.setMyCommands([
       { command: 'start', description: 'Mở giao diện tra cứu sản phẩm' },
-      { command: 'help', description: 'Hướng dẫn sử dụng bot' }
+      { command: 'help', description: 'Hướng dẫn sử dụng bot' },
+      { command: 'consent', description: 'Đồng ý nhận tin chiến dịch' },
+      { command: 'stop', description: 'Ngừng nhận tin chiến dịch' }
     ]),
     adminBot.telegram.setMyCommands([
       { command: 'start', description: 'Mở bảng điều khiển quản trị' },
