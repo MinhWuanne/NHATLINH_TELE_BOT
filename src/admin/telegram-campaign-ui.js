@@ -198,14 +198,31 @@ export function registerTelegramCampaignUi({
     await ctx.answerCbQuery();
     try {
       const report = await getCampaignReport(Number(ctx.match[1]));
+      const scheduleLabels = {PENDING:'Chờ gửi',PROCESSING:'Đang xử lý',COMPLETED:'Hoàn tất đợt gửi',MISSED:'Bỏ lỡ lịch gửi',CANCELLED:'Đã hủy',FAILED:'Thất bại'};
+      const deliveryLabels = {PENDING:'Chờ gửi',SENDING:'Đang gửi',SENT:'Gửi thành công',FAILED:'Gửi thất bại',SKIPPED:'Đã bỏ qua'};
       const lines = [
-        ...report.schedules.map(item => 'Lịch ' + item.status + ': ' + item.total),
-        ...report.deliveries.map(item => 'Người nhận ' + item.status + ': ' + item.total)
+        'Người nhận: ' + report.recipientCount,
+        'Số đợt gửi: ' + report.occurrenceCount,
+        'Tổng số tin dự kiến: ' + report.expectedMessages,
+        'Đã gửi thành công: ' + (report.deliveries.find(item=>item.status==='SENT')?.total || 0),
+        'Gửi thất bại: ' + (report.deliveries.find(item=>item.status==='FAILED')?.total || 0),
+        'Đang chờ: ' + (report.deliveries.find(item=>item.status==='PENDING')?.total || 0),
+        ...report.schedules.map(item => 'Lịch ' + (scheduleLabels[item.status] || item.status) + ': ' + item.total),
+        ...report.deliveries.map(item => 'Người nhận ' + (deliveryLabels[item.status] || item.status) + ': ' + item.total)
       ];
+      const dateText = value => value ? new Date(String(value).replace(' ','T')+'Z').toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}) : 'Không có';
+      const occurrenceLines = report.occurrences.map(item =>
+        '• ' + dateText(item.scheduled_at) + ' · ' + (scheduleLabels[item.status] || item.status) +
+        (item.missed_reason ? ' · ' + item.missed_reason : '')
+      );
+      const nextText = report.nextScheduledAt ? dateText(report.nextScheduledAt) : 'Không còn lịch chờ';
       await renderScreen(
         ctx,
         '📊 BÁO CÁO CHIẾN DỊCH #' + ctx.match[1] + ' · ' + report.campaign.name +
-          '\nTrạng thái: ' + report.campaign.status + '\n' + (lines.join('\n') || 'Chưa có dữ liệu gửi.'),
+          '\nTrạng thái: ' + report.campaign.status +
+          '\nLịch tiếp theo: ' + nextText +
+          '\n\n' + lines.join('\n') +
+          '\n\nCHI TIẾT TỪNG ĐỢT:\n' + (occurrenceLines.join('\n') || 'Chưa có lịch gửi.'),
         Markup.inlineKeyboard([
           [Markup.button.callback('⬅️ Chi tiết chiến dịch', 'admin:campaign:' + ctx.match[1])],
           [Markup.button.callback('📋 Danh sách chiến dịch', 'admin:campaigns')]
@@ -306,7 +323,11 @@ export function registerTelegramCampaignUi({
         '⚠️ XÁC NHẬN KÍCH HOẠT CHIẾN DỊCH #' + ctx.match[1] +
           '\n\nNhóm nhận tin:\n' + groupLines +
           '\n\nKhách riêng tư đã đồng ý marketing: ' + preview.privateCount +
-          '\nTổng người nhận dự kiến: ' + preview.recipientCount +
+          '\nTổng người nhận: ' + preview.recipientCount +
+          '\nSố đợt gửi: ' + preview.occurrenceCount +
+          '\nTổng số tin dự kiến: ' + preview.expectedMessages +
+          '\nLịch gửi đầu tiên: ' + (preview.firstScheduledAt ? preview.firstScheduledAt.toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}) : 'Không có') +
+          '\nMúi giờ: Asia/Ho_Chi_Minh' +
           '\n\nSau khi xác nhận, chiến dịch sẽ được đưa vào lịch gửi. Bot có thể gửi tin thật đến các đối tượng đã chọn.',
         Markup.inlineKeyboard([
           [Markup.button.callback('🚀 XÁC NHẬN KÍCH HOẠT', 'admin:campaign:activate:confirm:' + ctx.match[1])],
