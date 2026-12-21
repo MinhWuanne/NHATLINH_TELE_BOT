@@ -99,9 +99,9 @@ async function processSchedule(bot,scheduleId) {
     try {
       if(delivery.target_type==='PRIVATE') {
         const [[consent]]=await pool.execute(
-          \`SELECT 1 AS allowed FROM telegram_contacts c
+          `SELECT 1 AS allowed FROM telegram_contacts c
            JOIN telegram_contact_consents cc ON cc.contact_id=c.id
-           WHERE c.id=? AND c.is_blocked=0 AND cc.purpose='MARKETING' AND cc.revoked_at IS NULL LIMIT 1\`,
+           WHERE c.id=? AND c.is_blocked=0 AND cc.purpose='MARKETING' AND cc.revoked_at IS NULL LIMIT 1`,
           [delivery.contact_id]
         );
         if(!consent) {
