@@ -230,7 +230,8 @@ export function registerTelegramCampaignUi({
           '\nTrạng thái: ' + report.campaign.status +
           '\nLịch tiếp theo: ' + nextText +
           '\n\n' + lines.join('\n') +
-          '\n\nCHI TIẾT TỪNG ĐỢT:\n' + (occurrenceLines.join('\n') || 'Chưa có lịch gửi.'),
+          '\n\nCHI TIẾT TỪNG ĐỢT:\n' + (occurrenceLines.join('\n') || 'Chưa có lịch gửi.') +
+          '\n\nCHI TIẾT GỬI THẤT BẠI (tối đa 50):\n' + (failedLines.join('\n') || 'Không có tin thất bại.'),
         Markup.inlineKeyboard([
           [Markup.button.callback('⬅️ Chi tiết chiến dịch', 'admin:campaign:' + ctx.match[1])],
           [Markup.button.callback('📋 Danh sách chiến dịch', 'admin:campaigns')]
