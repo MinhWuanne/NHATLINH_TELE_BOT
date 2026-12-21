@@ -69,7 +69,7 @@ async function processSchedule(bot,scheduleId) {
      FROM message_campaign_schedules s JOIN message_campaigns c ON c.id=s.campaign_id
      WHERE s.id=?`,[scheduleId]
   );
-  if(!campaign || campaign.schedule_status!=='PROCESSING' || ['PAUSED','CANCELLED'].includes(campaign.status)) {
+  if(!campaign || campaign.schedule_status!=='PROCESSING' || campaign.status==='CANCELLED') {
     if(campaign?.schedule_status==='PROCESSING') {
       await pool.execute(
         `UPDATE message_campaign_schedules SET status='CANCELLED',completed_at=UTC_TIMESTAMP()
