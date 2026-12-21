@@ -157,7 +157,7 @@ export async function updateCampaignStatus(campaignId,status,adminTelegramId) {
 export async function listCampaigns(limit=20) {
   const safeLimit=Math.max(1,Math.min(100,Number(limit)||20));
   const [rows]=await pool.query(
-    `SELECT c.id,c.name,c.status,c.schedule_type,c.start_date,c.end_date,c.send_time,c.timezone,
+    `SELECT c.id,c.name,c.status,c.schedule_type,DATE_FORMAT(c.start_date,'%Y-%m-%d') AS start_date,DATE_FORMAT(c.end_date,'%Y-%m-%d') AS end_date,TIME_FORMAT(c.send_time,'%H:%i:%s') AS send_time,c.timezone,
       (SELECT COUNT(*) FROM message_campaign_recipients r WHERE r.campaign_id=c.id) AS recipient_count,
       (SELECT COUNT(*) FROM message_campaign_schedules s WHERE s.campaign_id=c.id) AS schedule_count
      FROM message_campaigns c ORDER BY c.created_at DESC LIMIT ?`,[safeLimit]
