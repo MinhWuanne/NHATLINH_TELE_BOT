@@ -39,7 +39,7 @@ clientBot.use(async (ctx, next) => {
 
   // Public entry points: /start and explicit marketing consent controls.
   const commandText = ctx.message?.text?.trim() || '';
-  if (/^\\/(start|consent|stop)(?:@\\w+)?(?:\\s|$)/i.test(commandText)) return next();
+  if (/^\/(start|consent|stop)(?:@\w+)?(?:\s|$)/i.test(commandText)) return next();
 
   const assignedAccount = await getMemberAccountForTelegram(ctx.from.id);
   if (!assignedAccount) {
