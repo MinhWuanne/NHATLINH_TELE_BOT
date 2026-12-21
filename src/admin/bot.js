@@ -96,7 +96,7 @@ adminBot.command('help', ctx => ctx.reply(adminHelpText));
 
 adminBot.command('groups', async ctx => {
   const rows=await listTelegramGroups();
-  return ctx.reply('👥 NHÓM TELEGRAM ĐANG KẾT NỐI\\n\\n'+(rows.map(row=>'ID #'+row.id+' · '+row.title+'\\nChat ID: '+row.telegram_chat_id+' · '+row.chat_type).join('\\n\\n')||'Chưa có nhóm. Hãy thêm Member Bot vào nhóm.'));
+  return ctx.reply('👥 NHÓM TELEGRAM ĐANG KẾT NỐI\n\n'+(rows.map(row=>'ID #'+row.id+' · '+row.title+'\nChat ID: '+row.telegram_chat_id+' · '+row.chat_type).join('\n\n')||'Chưa có nhóm. Hãy thêm Member Bot vào nhóm.'));
 });
 
 adminBot.command('campaigns', async ctx => {
