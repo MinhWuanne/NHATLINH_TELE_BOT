@@ -79,11 +79,12 @@ export async function setTelegramGroupSetting(groupId,setting,enabled) {
   const columns={welcome:'welcome_enabled',announcements:'announcements_enabled'};
   const column=columns[setting];
   if(!column)throw new Error('Cấu hình nhóm không hợp lệ.');
-  const [result]=await pool.execute(
-    `UPDATE telegram_group_settings s
-     JOIN telegram_groups g ON g.id=s.group_id
-     SET s.${column}=?
-     WHERE s.group_id=? AND g.is_active=1`,
+  const [[group]]=await pool.execute(
+    'SELECT id FROM telegram_groups WHERE id=? AND is_active=1',[groupId]
+  );
+  if(!group)throw new Error('Không tìm thấy nhóm đang hoạt động.');
+  await pool.execute(
+    `UPDATE telegram_group_settings SET ${column}=? WHERE group_id=?`,
     [enabled?1:0,groupId]
   );
   return true;
