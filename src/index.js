@@ -28,6 +28,7 @@ async function main() {
       { command: 'campaign_pause', description: 'Tạm dừng chiến dịch' },
       { command: 'campaign_resume', description: 'Tiếp tục chiến dịch' },
       { command: 'campaign_cancel', description: 'Hủy chiến dịch' },
+      { command: 'campaign_report', description: 'Báo cáo gửi tin' },
       { command: 'campaign_report', description: 'Báo cáo gửi tin' }
     ])
   ]);
