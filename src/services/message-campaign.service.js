@@ -62,7 +62,7 @@ export async function activateCampaign(campaignId, options, adminTelegramId) {
     if (!campaign) throw new Error('Không tìm thấy chiến dịch.');
     if (campaign.status!=='DRAFT' && campaign.status!=='PAUSED') throw new Error('Chỉ có thể kích hoạt chiến dịch ở trạng thái nháp hoặc tạm dừng.');
     const [groups]=await connection.execute(
-      'SELECT id,telegram_chat_id FROM telegram_groups WHERE is_active=1'
+      'SELECT g.id,g.telegram_chat_id FROM telegram_groups g JOIN telegram_group_settings s ON s.group_id=g.id WHERE g.is_active=1 AND s.announcements_enabled=1'
     );
     const selectedGroupIds=[...new Set((options.groupIds || []).map(Number))];
     const selectedGroups=groups.filter(group=>selectedGroupIds.includes(Number(group.id)));
@@ -163,4 +163,21 @@ export async function listCampaigns(limit=20) {
      FROM message_campaigns c ORDER BY c.created_at DESC LIMIT ?`,[safeLimit]
   );
   return rows;
+}
+
+export async function getCampaignReport(campaignId) {
+  const [[campaign]]=await pool.execute(
+    'SELECT id,name,status FROM message_campaigns WHERE id=?',[campaignId]
+  );
+  if(!campaign)throw new Error('Không tìm thấy chiến dịch.');
+  const [schedules]=await pool.execute(
+    `SELECT status,COUNT(*) AS total FROM message_campaign_schedules
+     WHERE campaign_id=? GROUP BY status ORDER BY status`,[campaignId]
+  );
+  const [deliveries]=await pool.execute(
+    `SELECT d.status,COUNT(*) AS total FROM message_delivery_logs d
+     JOIN message_campaign_schedules s ON s.id=d.schedule_id
+     WHERE s.campaign_id=? GROUP BY d.status ORDER BY d.status`,[campaignId]
+  );
+  return {campaign,schedules,deliveries};
 }
