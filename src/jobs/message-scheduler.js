@@ -105,7 +105,7 @@ async function processSchedule(bot,scheduleId) {
           [delivery.contact_id]
         );
         if(!consent) {
-          await pool.execute(\"UPDATE message_delivery_logs SET status='SKIPPED',next_retry_at=NULL,last_error='Marketing consent revoked or contact blocked' WHERE id=? AND status='SENDING'\",[delivery.id]);
+          await pool.execute("UPDATE message_delivery_logs SET status='SKIPPED',next_retry_at=NULL,last_error='Marketing consent revoked or contact blocked' WHERE id=? AND status='SENDING'",[delivery.id]);
           continue;
         }
       }
