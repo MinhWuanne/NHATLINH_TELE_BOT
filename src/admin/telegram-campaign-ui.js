@@ -213,7 +213,15 @@ export function registerTelegramCampaignUi({
       const dateText = value => value ? new Date(String(value).replace(' ','T')+'Z').toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}) : 'Không có';
       const occurrenceLines = report.occurrences.map(item =>
         '• ' + dateText(item.scheduled_at) + ' · ' + (scheduleLabels[item.status] || item.status) +
+        ' · Thành công: ' + (item.sent_count || 0) +
+        ' · Thất bại: ' + (item.failed_count || 0) +
+        ' · Chờ: ' + (item.pending_count || 0) +
         (item.missed_reason ? ' · ' + item.missed_reason : '')
+      );
+      const failedLines = report.failedDeliveries.map(item =>
+        '• Chat ' + item.telegram_chat_id + ' · lần thử ' + item.attempt_count +
+        ' · retry: ' + (item.next_retry_at ? dateText(item.next_retry_at) : 'Hết lượt / không tự retry') +
+        ' · ' + (item.last_error || 'Không có mô tả lỗi')
       );
       const nextText = report.nextScheduledAt ? dateText(report.nextScheduledAt) : 'Không còn lịch chờ';
       await renderScreen(
