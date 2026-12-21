@@ -106,11 +106,11 @@ adminBot.command('campaigns', async ctx => {
 
 adminBot.command('campaign_create', async ctx => {
   try {
-    const raw=ctx.message.text.replace(/^\\/campaign_create(?:@\\w+)?\\s*/,'');
+    const raw=ctx.message.text.replace(/^\/campaign_create(?:@\w+)?\s*/,'');
     const fields=split(raw);
     if(fields.length!==7)throw new Error('Cú pháp: /campaign_create name|start|end|HH:mm|INTERVAL|days|message hoặc FIXED_DATES|date1,date2|message.');
     const [name,startDate,endDate,sendTime,scheduleType,rule,messageText]=fields;
-    const time=/^\\d{2}:\\d{2}$/.test(sendTime)?sendTime+':00':sendTime;
+    const time=/^\d{2}:\d{2}$/.test(sendTime)?sendTime+':00':sendTime;
     const input={
       name,startDate,endDate,sendTime:time,scheduleType,messageText,
       intervalDays:scheduleType==='INTERVAL'?Number(rule):null,
@@ -126,10 +126,10 @@ adminBot.command('campaign_create', async ctx => {
 
 adminBot.command('campaign_activate', async ctx => {
   try {
-    const fields=split(ctx.message.text.replace(/^\\/campaign_activate(?:@\\w+)?\\s*/,''));
+    const fields=split(ctx.message.text.replace(/^\/campaign_activate(?:@\w+)?\s*/,''));
     if(fields.length!==3)throw new Error('Cú pháp: /campaign_activate id|group_ids|private_0_or_1');
     const [id,groupText,privateFlag]=fields;
-    if(!/^\\d+$/.test(id) || !['0','1'].includes(privateFlag))throw new Error('ID hoặc lựa chọn người nhận không hợp lệ.');
+    if(!/^\d+$/.test(id) || !['0','1'].includes(privateFlag))throw new Error('ID hoặc lựa chọn người nhận không hợp lệ.');
     const groupIds=groupText?groupText.split(',').map(value=>Number(value.trim())):[];
     if(groupIds.some(value=>!Number.isSafeInteger(value)||value<=0))throw new Error('Danh sách group_ids không hợp lệ.');
     const result=await activateCampaign(Number(id),{groupIds,includeConsentedPrivate:privateFlag==='1'},ctx.from.id);
@@ -143,8 +143,8 @@ adminBot.command('campaign_activate', async ctx => {
 for(const [command,status] of [['campaign_pause','PAUSED'],['campaign_resume','SCHEDULED'],['campaign_cancel','CANCELLED']]) {
   adminBot.command(command,async ctx=>{
     try {
-      const id=ctx.message.text.trim().split(/\\s+/)[1];
-      if(!/^\\d+$/.test(id||''))throw new Error('Cú pháp: /'+command+' campaign_id');
+      const id=ctx.message.text.trim().split(/\s+/)[1];
+      if(!/^\d+$/.test(id||''))throw new Error('Cú pháp: /'+command+' campaign_id');
       await updateCampaignStatus(Number(id),status,ctx.from.id);
       return ctx.reply('✅ Đã cập nhật chiến dịch #'+id+' thành '+status+'.');
     } catch(error){return fail(ctx,error);}
@@ -567,7 +567,7 @@ adminBot.action('admin:contact:view', async ctx => {
   try {
     const r = await contactGet();
     if (!r) return ctx.reply('Chưa thiết lập thông tin liên hệ.',adminSectionKeyboard('contact'));
-    const phone = String(r.phone || '').replace(/[^+\\d]/g, '');
+    const phone = String(r.phone || '').replace(/[^+\d]/g, '');
     const rows = [];
     if (phone) rows.push([{ text: '📋 SAO CHÉP SỐ ĐIỆN THOẠI', copy_text: { text: phone } }]);
     if (r.email) rows.push([{ text: '📋 SAO CHÉP EMAIL', copy_text: { text: r.email } }]);
