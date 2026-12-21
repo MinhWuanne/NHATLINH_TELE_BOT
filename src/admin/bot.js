@@ -4,8 +4,8 @@ import { approveMemberAccessRequest, getMemberAccessRequest, listMemberAccounts,
 import { requireAdmin } from '../shared/access.js';
 import { adminHomeKeyboard, adminSectionKeyboard } from '../shared/keyboards.js';
 import { changeInventory,findInventoryProducts,getInventoryHistory,getInventoryProduct,listInventory } from '../services/inventory.service.js';
-import { createCampaignDraft,activateCampaign,updateCampaignStatus,listCampaigns } from '../services/message-campaign.service.js';
-import { listTelegramGroups } from '../services/telegram-group.service.js';
+import { createCampaignDraft,activateCampaign,updateCampaignStatus,listCampaigns,getCampaignReport } from '../services/message-campaign.service.js';
+import { listTelegramGroups,setTelegramGroupSetting } from '../services/telegram-group.service.js';
 import { categories,categoryAdd,categoryEdit,categoryDelete,categoryRestore,products,searchProductsPage,productAdd,productEdit,productVisibility,specsVisibility,specSet,contactGet,contactSet,auditList,auditPage,searchAdminProductsPage,adminProductFilterOptions } from '../services/admin.service.js';
 export const adminBot=new Telegraf(env.adminBotToken);
 const clientTelegram = new Telegram(env.clientBotToken);
@@ -44,6 +44,9 @@ const adminHelpText = [
   '/start — Mở bảng điều khiển.',
   '/help — Mở hướng dẫn và danh sách lệnh.',
   '/groups — Danh sách nhóm Telegram đang kết nối.',
+  '/group_welcome id on|off — Bật/tắt lời chào.',
+  '/group_announcements id on|off — Cho phép/chặn chiến dịch gửi vào nhóm.',
+  '/campaign_report id — Báo cáo gửi tin của chiến dịch.',
   '/campaigns — Danh sách chiến dịch gửi tin.',
   '/campaign_create name|start|end|HH:mm|INTERVAL|days|message',
   '/campaign_create name|start|end|HH:mm|FIXED_DATES|date1,date2|message',
@@ -97,6 +100,33 @@ adminBot.command('help', ctx => ctx.reply(adminHelpText));
 adminBot.command('groups', async ctx => {
   const rows=await listTelegramGroups();
   return ctx.reply('👥 NHÓM TELEGRAM ĐANG KẾT NỐI\n\n'+(rows.map(row=>'ID #'+row.id+' · '+row.title+'\nChat ID: '+row.telegram_chat_id+' · '+row.chat_type).join('\n\n')||'Chưa có nhóm. Hãy thêm Member Bot vào nhóm.'));
+});
+
+
+adminBot.command('group_welcome',async ctx=>{
+  try{
+    const [,id,value]=ctx.message.text.trim().split(/\\s+/);
+    if(!/^\\d+$/.test(id||'')||!['on','off'].includes(value))throw new Error('Cú pháp: /group_welcome id on|off');
+    await setTelegramGroupSetting(Number(id),'welcome',value==='on');
+    return ctx.reply('✅ Đã '+(value==='on'?'bật':'tắt')+' lời chào cho nhóm #'+id+'.');
+  }catch(error){return fail(ctx,error);}
+});
+adminBot.command('group_announcements',async ctx=>{
+  try{
+    const [,id,value]=ctx.message.text.trim().split(/\\s+/);
+    if(!/^\\d+$/.test(id||'')||!['on','off'].includes(value))throw new Error('Cú pháp: /group_announcements id on|off');
+    await setTelegramGroupSetting(Number(id),'announcements',value==='on');
+    return ctx.reply('✅ Đã '+(value==='on'?'cho phép':'chặn')+' chiến dịch gửi vào nhóm #'+id+'.');
+  }catch(error){return fail(ctx,error);}
+});
+adminBot.command('campaign_report',async ctx=>{
+  try{
+    const id=ctx.message.text.trim().split(/\\s+/)[1];
+    if(!/^\\d+$/.test(id||''))throw new Error('Cú pháp: /campaign_report id');
+    const report=await getCampaignReport(Number(id));
+    const lines=[...report.schedules.map(x=>'Lịch '+x.status+': '+x.total),...report.deliveries.map(x=>'Người nhận '+x.status+': '+x.total)];
+    return ctx.reply('📊 BÁO CÁO CHIẾN DỊCH #'+id+' · '+report.campaign.name+'\\nTrạng thái: '+report.campaign.status+'\\n'+(lines.join('\\n')||'Chưa có dữ liệu gửi.'));
+  }catch(error){return fail(ctx,error);}
 });
 
 adminBot.command('campaigns', async ctx => {
