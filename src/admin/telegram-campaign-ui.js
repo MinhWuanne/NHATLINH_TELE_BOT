@@ -137,8 +137,10 @@ export function registerTelegramCampaignUi({
       ]));
     }
     const groups = await listTelegramGroups();
+    const eligibleGroups = groups.filter(group => Number(group.announcements_enabled) === 1);
+    const blockedGroups = groups.length - eligibleGroups.length;
     const selected = new Set(flow.groupIds || []);
-    const rows = groups.map(group => [
+    const rows = eligibleGroups.map(group => [
       Markup.button.callback(
         (selected.has(Number(group.id)) ? '☑️ ' : '⬜ ') + String(group.title).slice(0, 42),
         'admin:campaign:recipient:group:' + group.id
@@ -150,13 +152,13 @@ export function registerTelegramCampaignUi({
     )]);
     rows.push([Markup.button.callback('➡️ Xem trước người nhận', 'admin:campaign:activate:preview:' + campaignId)]);
     rows.push([Markup.button.callback('❌ Hủy', 'admin:campaign:activate:cancel')]);
-    const selectedNames = groups.filter(group => selected.has(Number(group.id))).map(group => group.title);
+    const selectedNames = eligibleGroups.filter(group => selected.has(Number(group.id))).map(group => group.title);
     return renderScreen(
       ctx,
       '🚀 CHỌN NGƯỜI NHẬN · CHIẾN DỊCH #' + campaignId +
         '\n\nNhóm đã chọn: ' + (selectedNames.join(', ') || 'Chưa chọn') +
         '\nKhách riêng tư: ' + (flow.includeConsentedPrivate ? 'Có, chỉ người đã đồng ý marketing' : 'Không') +
-        '\n\nChỉ nhóm đang hoạt động và được bật quyền nhận chiến dịch mới xuất hiện.',
+        '\n\nNhóm đủ điều kiện: ' + eligibleGroups.length + ' · Đang chặn nhận chiến dịch: ' + blockedGroups + '. Nhóm bị chặn không thể được chọn.',
       Markup.inlineKeyboard(rows)
     );
   }
