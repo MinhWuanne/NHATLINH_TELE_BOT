@@ -5,6 +5,7 @@ import { requireAdmin } from '../shared/access.js';
 import { adminHomeKeyboard, adminSectionKeyboard } from '../shared/keyboards.js';
 import { changeInventory,findInventoryProducts,getInventoryHistory,getInventoryProduct,listInventory } from '../services/inventory.service.js';
 import { createCampaignDraft,activateCampaign,updateCampaignStatus,listCampaigns } from '../services/message-campaign.service.js';
+import { listTelegramGroups } from '../services/telegram-group.service.js';
 import { categories,categoryAdd,categoryEdit,categoryDelete,categoryRestore,products,searchProductsPage,productAdd,productEdit,productVisibility,specsVisibility,specSet,contactGet,contactSet,auditList,auditPage,searchAdminProductsPage,adminProductFilterOptions } from '../services/admin.service.js';
 export const adminBot=new Telegraf(env.adminBotToken);
 const clientTelegram = new Telegram(env.clientBotToken);
@@ -42,6 +43,7 @@ const adminHelpText = [
   'MENU VÀ LỆNH CHUNG',
   '/start — Mở bảng điều khiển.',
   '/help — Mở hướng dẫn và danh sách lệnh.',
+  '/groups — Danh sách nhóm Telegram đang kết nối.',
   '/campaigns — Danh sách chiến dịch gửi tin.',
   '/campaign_create name|start|end|HH:mm|INTERVAL|days|message',
   '/campaign_create name|start|end|HH:mm|FIXED_DATES|date1,date2|message',
@@ -92,6 +94,11 @@ const adminHelpText = [
 ].join('\n');
 adminBot.command('help', ctx => ctx.reply(adminHelpText));
 
+adminBot.command('groups', async ctx => {
+  const rows=await listTelegramGroups();
+  return ctx.reply('👥 NHÓM TELEGRAM ĐANG KẾT NỐI\\n\\n'+(rows.map(row=>'ID #'+row.id+' · '+row.title+'\\nChat ID: '+row.telegram_chat_id+' · '+row.chat_type).join('\\n\\n')||'Chưa có nhóm. Hãy thêm Member Bot vào nhóm.'));
+});
+
 adminBot.command('campaigns', async ctx => {
   const rows=await listCampaigns(30);
   if(!rows.length)return ctx.reply('Chưa có chiến dịch nào.');
@@ -108,8 +115,9 @@ adminBot.command('campaign_create', async ctx => {
   try {
     const raw=ctx.message.text.replace(/^\/campaign_create(?:@\w+)?\s*/,'');
     const fields=split(raw);
-    if(fields.length!==7)throw new Error('Cú pháp: /campaign_create name|start|end|HH:mm|INTERVAL|days|message hoặc FIXED_DATES|date1,date2|message.');
-    const [name,startDate,endDate,sendTime,scheduleType,rule,messageText]=fields;
+    if(fields.length<7)throw new Error('Cú pháp: /campaign_create name|start|end|HH:mm|INTERVAL|days|message hoặc FIXED_DATES|date1,date2|message.');
+    const [name,startDate,endDate,sendTime,scheduleType,rule]=fields;
+    const messageText=fields.slice(6).join('|');
     const time=/^\d{2}:\d{2}$/.test(sendTime)?sendTime+':00':sendTime;
     const input={
       name,startDate,endDate,sendTime:time,scheduleType,messageText,
