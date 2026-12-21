@@ -97,6 +97,11 @@ export async function activateCampaign(campaignId, options, adminTelegramId) {
       const date=String(row.send_date).slice(0,10);
       return date;
     }));
+    if (!occurrences.length) throw new Error('Chiến dịch chưa có lịch gửi hợp lệ.');
+    const firstOccurrence = occurrences[0].scheduledAt;
+    if (firstOccurrence.getTime() <= Date.now()) {
+      throw new Error('Lịch gửi đầu tiên đã qua hoặc đang đến hạn. Hãy chỉnh ngày/giờ gửi về tương lai trước khi kích hoạt.');
+    }
     for (const occurrence of occurrences) {
       await connection.execute(
         `INSERT IGNORE INTO message_campaign_schedules(campaign_id,scheduled_at,status)
@@ -179,12 +184,40 @@ export async function getCampaignReport(campaignId) {
      JOIN message_campaign_schedules s ON s.id=d.schedule_id
      WHERE s.campaign_id=? GROUP BY d.status ORDER BY d.status`,[campaignId]
   );
-  return {campaign,schedules,deliveries};
+  const [occurrences]=await pool.execute(
+    `SELECT id,scheduled_at,status,started_at,completed_at,missed_reason
+     FROM message_campaign_schedules WHERE campaign_id=?
+     ORDER BY scheduled_at,id`,[campaignId]
+  );
+  const [[counts]]=await pool.execute(
+    `SELECT
+       (SELECT COUNT(*) FROM message_campaign_recipients WHERE campaign_id=?) AS recipient_count,
+       (SELECT COUNT(*) FROM message_campaign_schedules WHERE campaign_id=?) AS occurrence_count`,
+    [campaignId,campaignId]
+  );
+  const [[next]]=await pool.execute(
+    `SELECT MIN(scheduled_at) AS next_scheduled_at
+     FROM message_campaign_schedules
+     WHERE campaign_id=? AND status='PENDING'`,[campaignId]
+  );
+  return {
+    campaign,
+    schedules,
+    deliveries,
+    occurrences,
+    recipientCount:Number(counts.recipient_count || 0),
+    occurrenceCount:Number(counts.occurrence_count || 0),
+    expectedMessages:Number(counts.recipient_count || 0)*Number(counts.occurrence_count || 0),
+    nextScheduledAt:next.next_scheduled_at
+  };
 }
 
 export async function getCampaignActivationPreview(campaignId, options = {}) {
   const [[campaign]] = await pool.execute(
-    'SELECT id,status FROM message_campaigns WHERE id=?',
+    `SELECT id,status,schedule_type,DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,
+       DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date,
+       TIME_FORMAT(send_time,'%H:%i:%s') AS send_time,timezone,interval_days
+     FROM message_campaigns WHERE id=?`,
     [campaignId]
   );
   if (!campaign) throw new Error('Không tìm thấy chiến dịch.');
@@ -227,9 +260,22 @@ export async function getCampaignActivationPreview(campaignId, options = {}) {
     privateCount = Number(row.total || 0);
   }
 
+  const [fixedRows] = await pool.execute(
+    "SELECT DATE_FORMAT(send_date,'%Y-%m-%d') AS send_date FROM message_campaign_fixed_dates WHERE campaign_id=? ORDER BY send_date",
+    [campaignId]
+  );
+  const occurrences = buildCampaignOccurrences(campaign, fixedRows.map(row => String(row.send_date).slice(0,10)));
+  const firstOccurrence = occurrences[0]?.scheduledAt || null;
+  if (firstOccurrence && firstOccurrence.getTime() <= Date.now()) {
+    throw new Error('Lịch gửi đầu tiên đã qua hoặc đang đến hạn. Hãy chỉnh ngày/giờ gửi trước khi kích hoạt.');
+  }
+
   return {
     groups,
     privateCount,
-    recipientCount: groups.length + privateCount
+    recipientCount: groups.length + privateCount,
+    occurrenceCount: occurrences.length,
+    expectedMessages: (groups.length + privateCount) * occurrences.length,
+    firstScheduledAt: firstOccurrence
   };
 }
