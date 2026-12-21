@@ -19,6 +19,7 @@ async function main() {
     adminBot.telegram.setMyCommands([
       { command: 'start', description: 'Mở bảng điều khiển quản trị' },
       { command: 'help', description: 'Hướng dẫn sử dụng Admin Bot' },
+      { command: 'groups', description: 'Danh sách nhóm Telegram' },
       { command: 'campaigns', description: 'Danh sách chiến dịch gửi tin' },
       { command: 'campaign_create', description: 'Tạo chiến dịch gửi tin' },
       { command: 'campaign_activate', description: 'Kích hoạt chiến dịch' },
