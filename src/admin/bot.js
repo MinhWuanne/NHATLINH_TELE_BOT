@@ -105,27 +105,27 @@ adminBot.command('groups', async ctx => {
 
 adminBot.command('group_welcome',async ctx=>{
   try{
-    const [,id,value]=ctx.message.text.trim().split(/\\s+/);
-    if(!/^\\d+$/.test(id||'')||!['on','off'].includes(value))throw new Error('Cú pháp: /group_welcome id on|off');
+    const [,id,value]=ctx.message.text.trim().split(/\s+/);
+    if(!/^\d+$/.test(id||'')||!['on','off'].includes(value))throw new Error('Cú pháp: /group_welcome id on|off');
     await setTelegramGroupSetting(Number(id),'welcome',value==='on');
     return ctx.reply('✅ Đã '+(value==='on'?'bật':'tắt')+' lời chào cho nhóm #'+id+'.');
   }catch(error){return fail(ctx,error);}
 });
 adminBot.command('group_announcements',async ctx=>{
   try{
-    const [,id,value]=ctx.message.text.trim().split(/\\s+/);
-    if(!/^\\d+$/.test(id||'')||!['on','off'].includes(value))throw new Error('Cú pháp: /group_announcements id on|off');
+    const [,id,value]=ctx.message.text.trim().split(/\s+/);
+    if(!/^\d+$/.test(id||'')||!['on','off'].includes(value))throw new Error('Cú pháp: /group_announcements id on|off');
     await setTelegramGroupSetting(Number(id),'announcements',value==='on');
     return ctx.reply('✅ Đã '+(value==='on'?'cho phép':'chặn')+' chiến dịch gửi vào nhóm #'+id+'.');
   }catch(error){return fail(ctx,error);}
 });
 adminBot.command('campaign_report',async ctx=>{
   try{
-    const id=ctx.message.text.trim().split(/\\s+/)[1];
-    if(!/^\\d+$/.test(id||''))throw new Error('Cú pháp: /campaign_report id');
+    const id=ctx.message.text.trim().split(/\s+/)[1];
+    if(!/^\d+$/.test(id||''))throw new Error('Cú pháp: /campaign_report id');
     const report=await getCampaignReport(Number(id));
     const lines=[...report.schedules.map(x=>'Lịch '+x.status+': '+x.total),...report.deliveries.map(x=>'Người nhận '+x.status+': '+x.total)];
-    return ctx.reply('📊 BÁO CÁO CHIẾN DỊCH #'+id+' · '+report.campaign.name+'\\nTrạng thái: '+report.campaign.status+'\\n'+(lines.join('\\n')||'Chưa có dữ liệu gửi.'));
+    return ctx.reply('📊 BÁO CÁO CHIẾN DỊCH #'+id+' · '+report.campaign.name+'\nTrạng thái: '+report.campaign.status+'\n'+(lines.join('\n')||'Chưa có dữ liệu gửi.'));
   }catch(error){return fail(ctx,error);}
 });
 
