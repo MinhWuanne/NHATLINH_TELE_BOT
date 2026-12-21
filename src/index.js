@@ -18,7 +18,13 @@ async function main() {
     ]),
     adminBot.telegram.setMyCommands([
       { command: 'start', description: 'Mở bảng điều khiển quản trị' },
-      { command: 'help', description: 'Hướng dẫn sử dụng Admin Bot' }
+      { command: 'help', description: 'Hướng dẫn sử dụng Admin Bot' },
+      { command: 'campaigns', description: 'Danh sách chiến dịch gửi tin' },
+      { command: 'campaign_create', description: 'Tạo chiến dịch gửi tin' },
+      { command: 'campaign_activate', description: 'Kích hoạt chiến dịch' },
+      { command: 'campaign_pause', description: 'Tạm dừng chiến dịch' },
+      { command: 'campaign_resume', description: 'Tiếp tục chiến dịch' },
+      { command: 'campaign_cancel', description: 'Hủy chiến dịch' }
     ])
   ]);
   await Promise.all([clientBot.launch(), adminBot.launch()]);
