@@ -37,9 +37,9 @@ clientBot.use(async (ctx, next) => {
   pruneAuthFlows();
   if (!ctx.from) return next();
 
-  // /start is the only entry point available to an unassigned Telegram account.
-  const isStart = ctx.message?.text?.trim().startsWith('/start');
-  if (isStart) return next();
+  // Public entry points: /start and explicit marketing consent controls.
+  const commandText = ctx.message?.text?.trim() || '';
+  if (/^\\/(start|consent|stop)(?:@\\w+)?(?:\\s|$)/i.test(commandText)) return next();
 
   const assignedAccount = await getMemberAccountForTelegram(ctx.from.id);
   if (!assignedAccount) {
