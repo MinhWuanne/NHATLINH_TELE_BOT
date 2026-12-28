@@ -2,7 +2,7 @@
 
 ## Cài đặt hoặc nâng cấp
 
-1. Dừng bot và Web Admin phiên bản cũ trên tất cả máy. Sao lưu MySQL. Với DB đã qua 008, chọn đúng database rồi chạy [009_web_access_and_sources.sql](../database/migrations/009_web_access_and_sources.sql) một lần. Sau 009, chạy [010_support.sql](../database/migrations/010_support.sql) để tạo hộp thư. DB mới dùng [schema.sql](../database/schema.sql). Migration giữ trạng thái bật của bảng bot_control. Nếu cần, tạm dừng bot trước khi nâng cấp.
+1. Dừng bot và Web Admin phiên bản cũ trên tất cả máy. Sao lưu MySQL. Với DB đã qua 008, chọn đúng database rồi chạy [009_web_access_and_sources.sql](../database/migrations/009_web_access_and_sources.sql) một lần. Sau 009, chạy [010_support.sql](../database/migrations/010_support.sql) để tạo hộp thư. Sau 010, chạy [011_campaign_photos.sql](../database/migrations/011_campaign_photos.sql) trước khi bật lại bot. DB mới dùng [schema.sql](../database/schema.sql). Migration giữ trạng thái bật của bảng bot_control. Nếu cần, tạm dừng bot trước khi nâng cấp.
 2. Dùng Node.js 22, chạy `npm ci --ignore-scripts` và `npm run check`. Kiểm tra các biến trong [.env.example](../.env.example). Giữ thông tin riêng trong .env. Chọn WEB_ADMIN_ID là ID Telegram của người quản trị đầu tiên, thuộc ADMIN_TELEGRAM_IDS. Các tài khoản web khác không cần có quyền Admin Bot.
 3. Từ thư mục dự án, chạy một lần `npm run web:admin -- bootstrap`. Lưu riêng mật khẩu và mã ghép. Chạy `npm run web` hoặc dùng systemd. Mở http://127.0.0.1:4178, nhập ID và mật khẩu, bấm Đăng nhập. Nếu trình duyệt chưa được ghép, nhập tên máy và mã ở bước tiếp theo. Bản thử `npm run demo` chỉ mô phỏng điều phối, không dùng tài khoản thật.
 4. Vào **Hệ thống → Tài khoản Web Admin** để tạo tài khoản riêng cho từng người. Chuyển mật khẩu và mã cho đúng người qua các kênh riêng. Mã dùng một lần, hết hạn sau 15 phút. Trình duyệt đã ghép dùng cookie HttpOnly trong 90 ngày. Mỗi lần đăng nhập tạo phiên 8 giờ. Đăng xuất kết thúc phiên, không xóa ghép.
@@ -11,6 +11,14 @@
 ## Kết nối MySQL
 
 Với MySQL 8 dùng caching_sha2_password trên localhost, đặt DB_PUBLIC_KEY_FILE đến bản sao public_key.pem lấy trực tiếp từ thư mục dữ liệu của đúng máy chủ MySQL. Chỉ sao chép khóa công khai, không dùng private_key.pem. Trên Ubuntu với đường dẫn mặc định có thể chạy `sudo install -m 0644 /var/lib/mysql/public_key.pem /etc/nhatlinh-mysql-public.pem` và đặt `DB_PUBLIC_KEY_FILE=/etc/nhatlinh-mysql-public.pem`. Cập nhật bản sao nếu máy chủ đổi khóa. Khóa này không mã hóa toàn bộ kết nối. Khi dùng DB từ xa, đặt DB_CA_FILE đến chứng chỉ CA tin cậy cho TLS và dùng DB_HOST khớp chứng chỉ máy chủ.
+
+## Ảnh trong thông báo Telegram
+
+1. Trong Thông báo, chọn một ảnh JPG, PNG hoặc WebP từ máy, kéo thả hoặc dán bằng Ctrl+V. Ảnh nguồn tối đa 10 MB. Hãy kiểm tra ảnh không chứa giá bán hoặc thông tin nội bộ.
+2. Web nén ảnh thành JPEG tối đa 1 MB, cạnh dài tối đa 1.600 px, nền trong suốt chuyển sang trắng. Ảnh động được chuyển thành ảnh tĩnh. Dùng Đổi ảnh hoặc Gỡ ảnh trước khi lưu.
+3. Chú thích ảnh từ 1 đến 1.024 ký tự. Nếu vượt giới hạn, rút gọn hoặc gỡ ảnh để dùng tin văn bản tối đa 4.096 ký tự. Không tự tách tin.
+4. Lưu nháp, mở Xem chi tiết, kiểm tra nội dung và ảnh rồi chọn người nhận và xác nhận lịch. Lưu nháp không gửi tin. Quyền kích hoạt và quy tắc đồng ý nhận tin giữ nguyên.
+5. Bảng campaign_photos giữ một ảnh nén cho mỗi chiến dịch để xem lại và gửi từ máy khác. Sau lần gửi thành công, bot dùng lại file_id Telegram. Ảnh vẫn còn khi hủy chiến dịch và được xóa khi xóa bản ghi chiến dịch.
 
 ## Hộp thư và tài khoản
 

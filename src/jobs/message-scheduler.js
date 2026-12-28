@@ -1,3 +1,4 @@
+import {sendCampaign} from '../services/campaign-photo.js';
 import { randomUUID } from 'node:crypto';
 import { pool } from '../db/pool.js';
 
@@ -66,8 +67,9 @@ async function processSchedule(bot,scheduleId,isStopped) {
     [scheduleId,scheduleId]
   );
   const [[campaign]]=await pool.execute(
-    `SELECT c.message_text,c.parse_mode,c.status,s.status AS schedule_status
+    `SELECT c.id,c.message_text,c.parse_mode,c.status,s.status AS schedule_status,p.jpeg,p.telegram_file_id
      FROM message_campaign_schedules s JOIN message_campaigns c ON c.id=s.campaign_id
+     LEFT JOIN campaign_photos p ON p.campaign_id=c.id
      WHERE s.id=?`,[scheduleId]
   );
   if(!campaign || campaign.schedule_status!=='PROCESSING' || campaign.status==='CANCELLED') {
@@ -124,15 +126,19 @@ async function processSchedule(bot,scheduleId,isStopped) {
           continue;
         }
       }
-      const options={disable_web_page_preview:true};
-      if(campaign.parse_mode) options.parse_mode=campaign.parse_mode;
       submitted=true;
-      const sent=await bot.telegram.sendMessage(String(delivery.telegram_chat_id),campaign.message_text,options);
+      const sent=await sendCampaign(bot.telegram,String(delivery.telegram_chat_id),campaign);
       await pool.execute(
         `UPDATE message_delivery_logs SET status='SENT',telegram_message_id=?,sent_at=UTC_TIMESTAMP(),
           next_retry_at=NULL,last_error=NULL WHERE id=? AND status='SENDING'`,
         [sent.message_id,delivery.id]
       );
+      const fileId=sent.photo?.at(-1)?.file_id;
+      if(campaign.jpeg&&fileId&&!campaign.telegram_file_id){
+        campaign.telegram_file_id=fileId;
+        await pool.execute('UPDATE campaign_photos SET telegram_file_id=? WHERE campaign_id=?',[fileId,campaign.id])
+          .catch(()=>console.warn('Không lưu được mã ảnh cho chiến dịch',campaign.id));
+      }
     } catch(error) {
       // Never automatically repeat a request with an unknown Telegram outcome.
       const delay=attempt<MAX_ATTEMPTS && (!submitted||error?.response?.error_code===429)

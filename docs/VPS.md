@@ -42,7 +42,8 @@ sudo mysqldump --single-transaction nhatlinh_tele_bot > "$HOME/nhatlinh-$(date +
 sudo mysql nhatlinh_tele_bot < database/migrations/007_catalog_bridge.sql &&
 sudo mysql nhatlinh_tele_bot < database/migrations/008_bot_control.sql &&
 sudo mysql nhatlinh_tele_bot < database/migrations/009_web_access_and_sources.sql &&
-sudo mysql nhatlinh_tele_bot < database/migrations/010_support.sql
+sudo mysql nhatlinh_tele_bot < database/migrations/010_support.sql &&
+sudo mysql nhatlinh_tele_bot < database/migrations/011_campaign_photos.sql
 ```
 
 Tạo tài khoản dành riêng cho ứng dụng nếu chưa có. Mở `sudo mysql` và chạy các lệnh sau. Lưu mật khẩu được sinh ra ở dòng CREATE USER để điền vào .env.

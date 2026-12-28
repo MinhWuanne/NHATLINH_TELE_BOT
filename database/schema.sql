@@ -446,3 +446,12 @@ CREATE TABLE IF NOT EXISTS support_messages (
  KEY idx_support_thread(account_id,chat_id,id),
  FOREIGN KEY(account_id) REFERENCES member_accounts(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Optional attachment, one compressed JPEG per campaign regardless of recipient count.
+CREATE TABLE IF NOT EXISTS campaign_photos (
+  campaign_id BIGINT UNSIGNED PRIMARY KEY,
+  jpeg MEDIUMBLOB NOT NULL,
+  telegram_file_id VARCHAR(512) NULL,
+  CONSTRAINT fk_campaign_photo FOREIGN KEY (campaign_id)
+    REFERENCES message_campaigns(id) ON DELETE CASCADE
+) ENGINE=InnoDB;

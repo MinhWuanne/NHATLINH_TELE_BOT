@@ -1,3 +1,4 @@
+import jpeg from 'jpeg-js';
 // Isolated integration test. Requires a disposable MySQL service on loopback.
 import assert from 'node:assert/strict';
 import mysql from 'mysql2/promise';
@@ -20,6 +21,7 @@ try{
   const schema=await readFile('database/schema.sql','utf8');
   await pool.query(schema.replaceAll('nhatlinh_tele_bot',database));
   await pool.query(await readFile('database/migrations/009_web_access_and_sources.sql','utf8'));
+  await pool.query(await readFile('database/migrations/011_campaign_photos.sql','utf8'));
   const pc=supervisor({demo:true}),cloud=supervisor({demo:true});
   const probe=async()=>'123/456';
   const first=coordinator(pool,pc,'personal',probe);
@@ -77,6 +79,50 @@ try{
   const a=(await request('/login',owner)).cookie;
   const b=(await request('/login',staff)).cookie;
   const m=(await request('/login',manager)).cookie;
+  const photo=jpeg.encode({width:32,height:32,data:Buffer.alloc(4096,192)}).data.toString('base64');
+  const draft={name:'Mẫu',message:'Hàng mới',when:'2099-01-01T12:00',photo};
+  await request('/draft',{...draft,photo:'not-an-image'},b,400);
+  await request('/draft',{...draft,message:'x'.repeat(1025)},b,400);
+  await request('/draft',draft,b);
+  const list=(await request('/data',{},m)).data.campaigns;
+  assert.equal(list.length,1);
+  assert.ok(list[0].has_photo);
+  assert.ok(!JSON.stringify(list).includes(photo));
+  await request('/photo',{id:list[0].id},'',401);
+  assert.equal((await request('/photo',{id:list[0].id},m)).data.photo,photo);
+  await request('/activate',{id:list[0].id,private:true},b,403);
+  console.log('Campaign image storage and authorization OK');
+
+  // Run the real scheduler against this disposable database with a fake Telegram transport.
+  Object.assign(process.env,env);
+  const {pool:workerPool}=await import('../src/db/pool.js');
+  const {grantMarketingConsent}=await import('../src/services/telegram-contact.service.js');
+  const {startCampaignScheduler}=await import('../src/jobs/message-scheduler.js');
+  try{
+    await grantMarketingConsent({id:301});
+    await grantMarketingConsent({id:302});
+    await request('/activate',{id:list[0].id,private:true},a);
+    await pool.execute('UPDATE message_campaign_schedules SET scheduled_at=UTC_TIMESTAMP() WHERE campaign_id=?',[list[0].id]);
+    const photos=[];
+    const stop=startCampaignScheduler({telegram:{
+      async sendPhoto(chat,media,options){
+        photos.push({chat,media,options});
+        return {message_id:photos.length,photo:[{file_id:'cached'}]};
+      }
+    }});
+    try{
+      for(let i=0;i<100&&photos.length<2;i++)await new Promise(r=>setTimeout(r,50));
+    }finally{await stop()}
+    assert.deepEqual(photos.map(p=>p.chat).sort(),['301','302']);
+    assert.equal(photos[0].media.source.toString('base64'),photo);
+    assert.equal(photos[1].media,'cached');
+    assert.ok(photos.every(p=>p.options.caption===draft.message));
+    const [[stored]]=await pool.query('SELECT telegram_file_id FROM campaign_photos');
+    assert.equal(stored.telegram_file_id,'cached');
+    const [[result]]=await pool.query("SELECT COUNT(*) AS total FROM message_delivery_logs WHERE status='SENT'");
+    assert.equal(result.total,2);
+    console.log('Scheduled photo upload and file_id reuse for two recipients OK');
+  }finally{await workerPool.end()}
   await request('/login',staff,'',400);
   await request('/account',{id:1,action:'change',role:'STAFF',active:true},a,400);
   await request('/account',{id:4,action:'create',role:'OWNER'},m,403);

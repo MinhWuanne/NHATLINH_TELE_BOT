@@ -1,3 +1,4 @@
+import {parsePhoto} from '../src/services/campaign-photo.js';
 import {Telegram} from 'telegraf';
 import {inbox,reply,deleteMember} from '../src/services/support.js';
 import {access,deny,log,network,permitted} from './access.js';
@@ -16,6 +17,7 @@ const admin=demo?null:await import('../src/services/admin.service.js');
 const campaigns=demo?null:await import('../src/services/message-campaign.service.js');
 const groups=demo?null:await import('../src/services/telegram-group.service.js');
 const bots=supervisor({demo});
+const demoPhotos=new Map();
 const sample=[
  ['MCB-32','Aptomat 2P 32A',26],['CV-25','Dây điện CV 2.5 mm²',0],
  ['LED-18','Đèn LED tuýp 18W',145],['CB-63','Cầu dao tự động 63A',null],
@@ -50,6 +52,12 @@ const demoReport=()=>({...bots.state(),generation:version,selected:demoTarget,
   }))});
 const files={'/':'index.html','/app.js':'app.js','/style.css':'style.css'};
 async function api(path,d,user){
+  if(path==='/photo'){
+    if(!Number.isSafeInteger(d.id)||d.id<1)throw Error('Mã thông báo không hợp lệ.');
+    const bytes=demo?demoPhotos.get(d.id):await campaigns.campaignPhoto(d.id);
+    if(!bytes)throw Error('Không tìm thấy ảnh của thông báo.');
+    return {photo:bytes.toString('base64')};
+  }
   if(path==='/status')return demo?demoReport():report(pool);
   if(path==='/control'||path==='/switch'){
     if(!demo)return change(pool,user.id,d,path==='/switch');
@@ -132,10 +140,12 @@ async function api(path,d,user){
     else await admin.productVisibility(d.id,d.active,user.id);
   }else if(path==='/draft'){
     const date=d.when.slice(0,10),time=d.when.slice(11,16)+':00';
-    const input={name:d.name,messageText:d.message,scheduleType:'FIXED_DATES',startDate:date,endDate:date,sendTime:time,fixedDates:[date]};
+    const photo=parsePhoto(d.photo,d.message);
+    const input={photo,name:d.name,messageText:d.message,scheduleType:'FIXED_DATES',startDate:date,endDate:date,sendTime:time,fixedDates:[date]};
     const [occ]=buildCampaignOccurrences({start_date:date,end_date:date,send_time:time,schedule_type:'FIXED_DATES'},[date]);
     if(occ.scheduledAt<=new Date()||!d.name?.trim()||!d.message?.trim()||d.message.length>4096)throw Error('Kiểm tra lại nội dung và chọn giờ trong tương lai.');
-    if(demo)drafts.unshift({id:drafts.length+1,name:d.name,status:'DRAFT',start_date:date,send_time:time,message_text:d.message});
+    if(demo&&photo)demoPhotos.set(drafts.length+1,photo);
+    if(demo)drafts.unshift({id:drafts.length+1,has_photo:!!photo,name:d.name,status:'DRAFT',start_date:date,send_time:time,message_text:d.message});
     else await campaigns.createCampaignDraft(input,user.id);
   }else if(path==='/activate'){
     if(!d.private&&!d.group)throw Error('Chọn người nhận.');
@@ -151,7 +161,7 @@ async function api(path,d,user){
 }
 async function handle(req,res){
   res.setHeader('Cache-Control','no-store');
-  res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
   res.setHeader('Referrer-Policy','no-referrer');
   try{
     if(req.headers.host!==host||(!demo&&mode!=='DEVICE'&&!allowed(req.socket.remoteAddress)))deny();

@@ -63,3 +63,13 @@ td .buttons{margin:0}
 #pairStep legend{font-size:18px;font-weight:600}
 #login button+button{margin-left:8px}
 #people input[type=search],#accounts input[type=search]{max-width:310px;margin:0}
+.photoDrop{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;padding:15px;border:1px dashed #84aca5;background:#f3faf7;border-radius:12px;margin:18px 0}
+.photoDrop.drag,.photoDrop:focus-within{border-color:var(--accent);background:#e4f5ed}
+.photoDrop small{display:block;margin-top:2px}
+#captionInfo{display:flex;justify-content:space-between;gap:8px;margin:-8px 0 18px;flex-wrap:wrap}
+#charCount.danger{font-weight:700}
+.exampleChat{background:#dae8e6;border-radius:14px;padding:20px 16px;margin:10px 0 14px}
+.telegramCard{background:white;border-radius:14px 14px 14px 3px;padding:12px;box-shadow:0 2px 4px #1633390d}
+.telegramCard b{color:var(--accent)}
+.telegramCard pre{background:white;margin:6px 0 0;padding:0}
+#photoPreview,.savedPhoto{width:100%;max-height:420px;object-fit:contain;margin:8px 0;border-radius:9px;background:#f2f6f4}

@@ -26,6 +26,7 @@ async function load(){
   draw();
 }
 function draw(){
+  document.onpaste=null;
   document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('on',i===tab));
   [catalog,upload,notify,contacts,systemPage,inboxPage][tab]();
 }
@@ -102,18 +103,103 @@ function upload(){
 }
 function notify(){
   const items=data.products.filter(p=>picked.has(p.id)&&p.active),c=data.contact||{};
-  page.innerHTML=heading('Thông báo Telegram')+'<div class="split"><section class="panel"><h2>Soạn tin giới thiệu</h2><p>Chọn sản phẩm ở danh mục. Kiểm tra nội dung trước khi gửi, không ghi giá bán.</p><input id="name" maxlength="160" placeholder="Tên đợt giới thiệu"><textarea id="message" rows="8" maxlength="4096"></textarea><label>Giờ gửi tại Việt Nam<input id="when" type="datetime-local"></label><button class="primary" id="draft">Lưu bản nháp</button></section><section class="panel"><h2>Khách sẽ thấy</h2><pre id="bubble"></pre><small>Nội dung được lưu cố định. Khách tra cứu tồn mới nhất trên bot.</small></section></div><section class="panel"><h2>Lịch thông báo gần đây</h2><div id="list"></div></section>';
+  page.innerHTML=heading('Thông báo Telegram')+`<div class="split"><section class="panel">
+    <h2>Soạn tin giới thiệu</h2>
+    <label>Tên đợt giới thiệu<input id="name" maxlength="160" placeholder="Ví dụ: Hàng mới về tháng này"></label>
+    <div class="photoDrop" id="drop" tabindex="0">
+      <input hidden type="file" id="photoInput" accept="image/jpeg,image/png,image/webp">
+      <div><b id="photoTitle">Ảnh đính kèm</b>
+        <small id="photoInfo" aria-live="polite">Dán bằng Ctrl+V hoặc kéo ảnh vào đây</small>
+        <small>JPG, PNG, WebP · 1 ảnh, tối đa 10 MB</small>
+      </div>
+      <div><button id="choosePhoto">Chọn ảnh</button> <button id="removePhoto" class="danger" hidden>Gỡ ảnh</button></div>
+    </div>
+    <label>Nội dung<textarea id="message" rows="7" maxlength="4096"></textarea></label>
+    <div id="captionInfo"><small>Kiểm tra nội dung và ảnh, không ghi giá bán.</small><small id="charCount" aria-live="polite"></small></div>
+    <label>Giờ gửi tại Việt Nam<input id="when" type="datetime-local"></label>
+    <button class="primary" id="draft">Lưu bản nháp</button>
+  </section><section class="panel"><h2>Khách sẽ thấy</h2>
+    <div class="exampleChat"><div class="telegramCard"><b>Nhật Linh</b>
+      <img id="photoPreview" hidden alt="Ảnh đính kèm"><pre id="bubble"></pre>
+    </div></div>
+    <small>Đây là bản xem trước. Bạn sẽ chọn người nhận và xác nhận lịch sau khi lưu.</small>
+  </section></div><section class="panel"><h2>Lịch thông báo gần đây</h2><div id="list"></div></section>`;
   const msg=$('#message');
   msg.value=['Nhật Linh trân trọng giới thiệu',...items.map(p=>'• '+p.name+(p.sku?' ('+p.sku+')':'')),'','Tra cứu trên bot để kiểm tra tồn kho.',c.phone?'Liên hệ '+c.contact_name+' · '+c.phone:''].join('\n');
-  msg.oninput=()=>$('#bubble').textContent=msg.value;msg.oninput();
-  bind('#draft',async()=>{await api('draft',{name:$('#name').value,message:msg.value,when:$('#when').value});picked.clear();await load();note('Đã lưu nháp. Chưa gửi tin.')});
+  const preview=$('#photoPreview'),drop=$('#drop'),picker=$('#photoInput'),save=$('#draft');
+  let photo=null,processing=false,saving=false;
+  function display(){
+    const length=Array.from(msg.value).length,limit=photo?1024:4096;
+    $('#bubble').textContent=msg.value;
+    $('#charCount').textContent=length>limit?'Cần giảm '+(length-limit)+' ký tự':length+' / '+limit;
+    $('#charCount').classList.toggle('danger',length>limit);
+    save.disabled=processing||saving||length>limit||!msg.value.trim();
+    $('#choosePhoto').disabled=processing||saving;
+    $('#removePhoto').disabled=processing||saving;
+    $('#removePhoto').hidden=!photo;
+    $('#choosePhoto').textContent=photo?'Đổi ảnh':'Chọn ảnh';
+    $('#photoTitle').textContent=processing?'Đang xử lý ảnh…':photo?'Đã đính kèm ảnh':'Ảnh đính kèm';
+    $('#photoInfo').textContent=photo?'JPEG · '+Math.ceil(photo.length*0.75/1024)+' KB sau khi nén':'Dán bằng Ctrl+V hoặc kéo ảnh vào đây';
+    preview.hidden=!photo;
+  }
+  async function attach(files){
+    if(processing||saving)return;
+    if(files.length!==1)return note('Chọn một ảnh cho mỗi thông báo.');
+    const file=files[0];
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>10*1024*1024)
+      return note('Chọn ảnh JPG, PNG hoặc WebP tối đa 10 MB.');
+    processing=true;display();
+    let bitmap;
+    try{
+      bitmap=await createImageBitmap(file);
+      if(!save.isConnected)return;
+      const {width:w,height:h}=bitmap;
+      if(Math.max(w,h)>Math.min(w,h)*20)return note('Ảnh quá dài. Hãy cắt ảnh theo tỉ lệ tối đa 20:1.');
+      const canvas=document.createElement('canvas'),ratio=Math.min(1,1600/Math.max(w,h));
+      canvas.width=Math.ceil(w*ratio);canvas.height=Math.ceil(h*ratio);
+      const ctx=canvas.getContext('2d');
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      for(const quality of [.88,.78,.66,.53,.4]){
+        const url=canvas.toDataURL('image/jpeg',quality);
+        if(url.startsWith('data:image/jpeg;base64,')&&url.length*0.75<=1024*1024){
+          photo=url.split(',')[1];preview.src=url;return;
+        }
+      }
+      note('Ảnh chưa nén được dưới 1 MB. Hãy chọn ảnh nhỏ hơn.');
+    }catch{note('Không đọc được ảnh. Hãy thử một tệp khác.')}
+    finally{bitmap?.close();processing=false;if(save.isConnected)display()}
+  }
+  msg.oninput=display;display();
+  picker.onchange=()=>{const files=Array.from(picker.files);picker.value='';if(files.length)attach(files)};
+  bind('#choosePhoto',()=>picker.click());
+  bind('#removePhoto',()=>{photo=null;preview.removeAttribute('src');display()});
+  drop.ondragover=e=>{e.preventDefault();drop.classList.add('drag')};
+  drop.ondragleave=()=>drop.classList.remove('drag');
+  drop.ondrop=e=>{e.preventDefault();drop.classList.remove('drag');attach(e.dataTransfer.files)};
+  document.onpaste=e=>{
+    if(!save.isConnected||dialog.open)return;
+    const images=Array.from(e.clipboardData?.files||[]).filter(f=>f.type.startsWith('image/'));
+    if(images.length){e.preventDefault();attach(images)}
+  };
+  bind('#draft',async()=>{
+    if(save.disabled)return;
+    saving=true;display();
+    try{
+      await api('draft',{name:$('#name').value,message:msg.value,when:$('#when').value,photo});
+      picked.clear();await load();note('Đã lưu nháp. Chưa gửi tin.');
+    }finally{saving=false;if(save.isConnected)display()}
+  });
   const statuses={DRAFT:'Bản nháp',SCHEDULED:'Đã lên lịch',RUNNING:'Đang chạy',PAUSED:'Tạm dừng',CANCELLED:'Đã hủy',COMPLETED:'Hoàn tất'};
-  $('#list').innerHTML=data.campaigns.map(c=>'<div class="row"><div><b>'+esc(c.name)+'</b><br><small>'+esc(c.start_date)+' · '+esc(c.send_time)+' · '+statuses[c.status]+'</small></div><button data-id="'+c.id+'">Xem chi tiết</button></div>').join('')||'<p>Chưa có thông báo.</p>';
+  $('#list').innerHTML=data.campaigns.map(c=>'<div class="row"><div><b>'+esc(c.name)+'</b> '+(c.has_photo?'<span class="pill ok">Có ảnh</span>':'')+'<br><small>'+esc(c.start_date)+' · '+esc(c.send_time)+' · '+statuses[c.status]+'</small></div><button data-id="'+c.id+'">Xem chi tiết</button></div>').join('')||'<p>Chưa có thông báo.</p>';
   $('#list').onclick=run(async e=>{
     const item=data.campaigns.find(c=>c.id===+e.target.dataset.id);
     if(!item)return;
     const draft=manager()&&item.status==='DRAFT'&&(!item.schedule_type||item.schedule_type==='FIXED_DATES'&&item.start_date===item.end_date&&!item.parse_mode);
-    modal('<h2>'+esc(item.name)+'</h2><pre>'+esc(item.message_text)+'</pre><p>'+esc(item.start_date)+' · '+esc(item.send_time)+' (Việt Nam)</p>'+(draft?'<label><input id="private" type="checkbox"> Tất cả khách đã đồng ý nhận tin</label><select id="group"><option value="">Không gửi vào nhóm</option>'+data.groups.map(g=>'<option value="'+g.id+'">'+esc(g.title)+'</option>').join('')+'</select><button id="activate" class="primary">Xác nhận lên lịch</button> ':manager()&&item.status==='DRAFT'?'<p>Dùng Admin Bot để kích hoạt lịch nâng cao.</p>':'')+(manager()&&!['COMPLETED','CANCELLED'].includes(item.status)?'<button id="cancel">Hủy thông báo</button>':''));
+    const attachment=item.has_photo?await api('photo',{id:item.id}):null;
+    if(!$('#list'))return;
+    const image=attachment?'<img class="savedPhoto" alt="Ảnh đã lưu" src="data:image/jpeg;base64,'+esc(attachment.photo)+'">':'';
+    modal('<h2>'+esc(item.name)+'</h2>'+image+'<pre>'+esc(item.message_text)+'</pre><p>'+esc(item.start_date)+' · '+esc(item.send_time)+' (Việt Nam)</p>'+(draft?'<label><input id="private" type="checkbox"> Tất cả khách đã đồng ý nhận tin</label><select id="group"><option value="">Không gửi vào nhóm</option>'+data.groups.map(g=>'<option value="'+g.id+'">'+esc(g.title)+'</option>').join('')+'</select><button id="activate" class="primary">Xác nhận lên lịch</button> ':manager()&&item.status==='DRAFT'?'<p>Dùng Admin Bot để kích hoạt lịch nâng cao.</p>':'')+(manager()&&!['COMPLETED','CANCELLED'].includes(item.status)?'<button id="cancel">Hủy thông báo</button>':''));
     if(draft)bind('#activate',async()=>{
       if(!confirm('Lên lịch gửi đến các đối tượng vừa chọn?'))return;
       await api('activate',{id:item.id,private:$('#private').checked,group:$('#group').value});dialog.close();await load();note('Đã lên lịch.');
@@ -134,6 +220,7 @@ const statuses={RUNNING:'Đang chạy',STARTING:'Đang khởi động',STOPPING:
   RETRY:'Đang thử lại',WAITING:'Chờ nhận quyền',OFFLINE:'Chưa sẵn sàng'};
 let state;
 function loginPage(){
+  document.onpaste=null;
   dialog.close();data=null;state=null;picked.clear();tab=0;filter=0;
   $('#hint').textContent='';$('#control').hidden=true;$('nav').hidden=true;
   $('#logout').hidden=true;$('#mode').textContent='Quản trị nội bộ';

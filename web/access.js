@@ -6,7 +6,7 @@ const secret=()=>randomBytes(24).toString('base64url');
 const hash=value=>createHash('sha256').update(value||'').digest('hex');
 export const roles=['STAFF','MANAGER','OWNER'];
 const routes=[
- ['/data','/status','/select','/visible','/draft','/edit','/logout'],
+ ['/data','/photo','/status','/select','/visible','/draft','/edit','/logout'],
  ['/control','/export','/preview','/apply','/contact','/activate','/cancel','/members','/member','/inbox','/reply'],
  ['/delete-member','/switch','/operators','/account','/device','/events']
 ];

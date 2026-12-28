@@ -6,7 +6,7 @@
 
 [Tham khảo khi có máy chủ Ubuntu 24.04](docs/VPS.md)
 
-Xem [hướng dẫn chạy thử và triển khai](HUONG-DAN.md). Chạy `npm run demo` để thử và `npm run web` để quản lý hai bot trên MySQL sau khi hoàn tất migration đến 010 và tạo tài khoản bằng `npm run web:admin -- bootstrap`. Không chạy đồng thời npm start với Web Admin. Lệnh npm start cũng chạy Web Admin.
+Xem [hướng dẫn chạy thử và triển khai](HUONG-DAN.md). Chạy `npm run demo` để thử và `npm run web` để quản lý hai bot trên MySQL sau khi hoàn tất migration đến 011 và tạo tài khoản bằng `npm run web:admin -- bootstrap`. Không chạy đồng thời npm start với Web Admin. Lệnh npm start cũng chạy Web Admin.
 
 # NhatLinh Telegram Product Catalogue
 
