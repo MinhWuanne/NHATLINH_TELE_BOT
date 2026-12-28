@@ -12,7 +12,8 @@ import {supervisor} from '../web/supervisor.js';
 const database='nl_test_'+randomBytes(8).toString('hex');
 const port=Number(process.env.TEST_MYSQL_PORT);
 if(!port)throw Error('Set TEST_MYSQL_PORT to a disposable MySQL instance.');
-const pool=mysql.createPool({host:'127.0.0.1',port,user:'root',password:process.env.TEST_MYSQL_PASSWORD||'',multipleStatements:true,connectionLimit:1});
+const serverPublicKey=process.env.DB_PUBLIC_KEY_FILE?await readFile(process.env.DB_PUBLIC_KEY_FILE,'utf8'):undefined;
+const pool=mysql.createPool({serverPublicKey,host:'127.0.0.1',port,user:'root',password:process.env.TEST_MYSQL_PASSWORD||'',multipleStatements:true,connectionLimit:1});
 await pool.query('CREATE DATABASE '+database+' CHARACTER SET utf8mb4');
 let child;
 try{

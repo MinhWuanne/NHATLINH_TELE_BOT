@@ -8,6 +8,10 @@
 4. Vào **Hệ thống → Tài khoản Web Admin** để tạo tài khoản riêng cho từng người. Chuyển mật khẩu và mã cho đúng người qua các kênh riêng. Mã dùng một lần, hết hạn sau 15 phút. Trình duyệt đã ghép dùng cookie HttpOnly trong 90 ngày. Mỗi lần đăng nhập tạo phiên 8 giờ. Đăng xuất kết thúc phiên, không xóa ghép.
 5. Đổi vai trò hoặc khóa sẽ thu hồi phiên hiện có. Khóa và đặt lại mật khẩu cũng xóa các ghép cũ. Có thể thu hồi từng trình duyệt. Super Admin có thể cấp mã cho chính mình nhưng không tự khóa hoặc tự đổi vai trò. Nếu mất trình duyệt cuối cùng, người vận hành chạy `npm run web:admin -- pair` hoặc `npm run web:admin -- reset` để tạo lại mật khẩu và mã của WEB_ADMIN_ID. Có thể thêm ID khác sau lệnh nếu nằm trong ADMIN_TELEGRAM_IDS.
 
+## Kết nối MySQL
+
+Với MySQL 8 dùng caching_sha2_password trên localhost, đặt DB_PUBLIC_KEY_FILE đến bản sao public_key.pem lấy trực tiếp từ thư mục dữ liệu của đúng máy chủ MySQL. Chỉ sao chép khóa công khai, không dùng private_key.pem. Trên Ubuntu với đường dẫn mặc định có thể chạy `sudo install -m 0644 /var/lib/mysql/public_key.pem /etc/nhatlinh-mysql-public.pem` và đặt `DB_PUBLIC_KEY_FILE=/etc/nhatlinh-mysql-public.pem`. Cập nhật bản sao nếu máy chủ đổi khóa. Khóa này không mã hóa toàn bộ kết nối. Khi dùng DB từ xa, đặt DB_CA_FILE đến chứng chỉ CA tin cậy cho TLS và dùng DB_HOST khớp chứng chỉ máy chủ.
+
 ## Quyền trên Web Admin
 
 | Nghiệp vụ | Nhân viên | Quản lý | Super Admin |

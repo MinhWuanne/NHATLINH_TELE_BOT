@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import 'dotenv/config';
 
 function positiveInteger(name, value, fallback, max = Number.MAX_SAFE_INTEGER) {
@@ -47,6 +48,8 @@ export const env = {
   adminPinHash,
   db: {
     host: dbHost,
+    ...(process.env.DB_PUBLIC_KEY_FILE ? {serverPublicKey:readFileSync(process.env.DB_PUBLIC_KEY_FILE,'utf8')} : {}),
+    ...(process.env.DB_CA_FILE ? {ssl:{ca:readFileSync(process.env.DB_CA_FILE,'utf8'),rejectUnauthorized:true,verifyIdentity:true}} : {}),
     port: positiveInteger('DB_PORT', process.env.DB_PORT || parsedDbUrl?.port, 3306, 65535),
     database: dbName,
     user: dbUser,

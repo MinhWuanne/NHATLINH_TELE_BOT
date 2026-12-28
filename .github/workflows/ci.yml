@@ -31,8 +31,11 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Syntax and unit checks
         run: npm run check
+      - name: Read the test database public key from the local service
+        run: docker exec "${{ job.services.mysql.id }}" cat /var/lib/mysql/public_key.pem > "$RUNNER_TEMP/mysql-public.pem"
       - name: Web access and bot handover (isolated MySQL)
         env:
+          DB_PUBLIC_KEY_FILE: ${{ runner.temp }}/mysql-public.pem
           TEST_MYSQL_PASSWORD: nl-ci-${{ github.run_id }}
           TEST_MYSQL_PORT: ${{ job.services.mysql.ports[3306] }}
         run: npm run test:web:mysql

@@ -64,7 +64,7 @@ sudoedit /opt/nhatlinh/.env
 
 Chỉ chạy lệnh install trên khi chưa có .env. Điền NODE_ENV=production, hai token riêng CLIENT_BOT_TOKEN và ADMIN_BOT_TOKEN từ BotFather, ADMIN_TELEGRAM_IDS, WEB_ADMIN_ID thuộc danh sách đó, ADMIN_PIN_SALT và ADMIN_PIN_HASH vừa tạo. Đặt DB_HOST=127.0.0.1, DB_NAME=nhatlinh_tele_bot, DB_USER=tech_device_app và DB_PASSWORD theo mật khẩu MySQL, bọc giá trị trong dấu nháy nếu có ký tự #. Kiểm tra DEFAULT_WAREHOUSE_CODE. Không đưa .env, token hoặc liên kết quản trị vào Git.
 
-Trước khi khởi động, chạy `sudo -u nhatlinh /usr/bin/node scripts/web-admin.js bootstrap` một lần để tạo tài khoản đầu tiên. Xem [hướng dẫn ghép trình duyệt, vai trò và BOT_SOURCE](WEB-ADMIN.md). Nếu dùng cùng DB với máy cá nhân, đặt BOT_SOURCE=cloud trên VPS.
+Cấu hình DB_PUBLIC_KEY_FILE theo [hướng dẫn MySQL 8](WEB-ADMIN.md#kết-nối-mysql) khi dùng mật khẩu trên localhost. Trước khi khởi động, chạy `sudo -u nhatlinh /usr/bin/node scripts/web-admin.js bootstrap` một lần để tạo tài khoản đầu tiên. Xem [hướng dẫn ghép trình duyệt, vai trò và BOT_SOURCE](WEB-ADMIN.md). Nếu dùng cùng DB với máy cá nhân, đặt BOT_SOURCE=cloud trên VPS.
 
 ## 4. Khởi chạy dịch vụ
 
