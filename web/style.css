@@ -101,3 +101,14 @@ td .buttons{margin:0}
 #chatCount.danger{color:#ad3214}
 .openPhoto{display:block;padding:8px 16px;color:#006d61;background:#f2fcf8;margin:0 0 4px}
 .chatFull{display:block;width:100%;max-height:72vh;object-fit:contain;margin-bottom:14px}
+.threadPreview{grid-column:1/-1;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:400;color:#415e69}
+.inbox button.thread{grid-template-columns:minmax(0,1fr) auto}
+.feedLegend{display:block;margin-top:12px}
+.bubble.lookup{align-self:end;background:#eaf2fc;color:#214361;white-space:normal}
+.bubble.lookup details{font-size:14px;margin-top:4px}
+.bubble.lookup summary{cursor:pointer}
+.bubble.lookup ol{padding-left:20px}
+.bubble.lookup.missing,#context.missing{background:#fff1e3;color:#883b0a}
+.productEvent{align-self:center;max-width:95%;overflow-wrap:anywhere;color:#405762;font-size:14px}
+#feed .bubble{flex:none}
+#missedCount{display:inline-block;padding:1px 7px;border-radius:16px;font-size:12px;color:#733000;background:#ffdba5}

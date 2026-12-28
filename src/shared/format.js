@@ -1,7 +1,9 @@
-export function stockLabel(product) {
-  if (!product?.is_initialized) return '⚪ Chưa cập nhật tồn kho';
+export function stockLabel(product,lang='vi') {
+  const en=lang==='en';
+  if (!product?.is_initialized) return en?'⚪ Stock not updated':'⚪ Chưa cập nhật tồn kho';
   const available = Number(product.quantity_available ?? 0);
-  if (available <= 0) return '🔴 Hết hàng';
+  if (available <= 0) return en?'🔴 Out of stock':'🔴 Hết hàng';
+  if(en)return '🟢 In stock · '+available.toLocaleString('en-US');
   return `🟢 Còn hàng: ${available.toLocaleString('vi-VN')}`;
 }
 

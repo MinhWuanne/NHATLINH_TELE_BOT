@@ -345,11 +345,17 @@ function systemPage(){
   })();
 }
 dialog.onclose=()=>$('#modal').replaceChildren();
+function showMissed(count){
+  const badge=$('#missedCount');
+  badge.hidden=!count;
+  badge.textContent=count?count+' cần giúp':'';
+}
 async function health(){
   if(!data)return;
   const current=await api('status');
   if(!data)return;
   state=current;
+  showMissed(current.missed);
   $('#health').textContent='Telegram · '+(statuses[state.status]||state.status)+' · '+state.selected;
   $('#toggle').textContent=state.desired?'Tạm dừng bot':'Khởi chạy bot';
   $('#toggle').disabled=state.status==='STOPPING';
@@ -382,10 +388,10 @@ function inboxPage(){
     `<div class="inbox">
       <aside class="panel">
         <label for="who">Phiên khách hàng</label>
-        <input type="search" id="who" placeholder="Tìm tên tài khoản">
+        <input type="search" id="who" placeholder="Tên, từ khóa hoặc sản phẩm">
         <select id="queue" aria-label="Lọc cuộc trò chuyện">
           <option value="">Tất cả</option><option value="recent">Vừa tương tác</option>
-          <option value="wait">Chờ phản hồi</option><option value="mine">Tôi phụ trách</option>
+          <option value="missed">Không có kết quả</option><option value="wait">Chờ phản hồi</option><option value="mine">Tôi phụ trách</option>
         </select>
         <div id="threads"></div>
       </aside>
@@ -393,6 +399,7 @@ function inboxPage(){
         <div class="chatHead"><div><h2 id="person">Chọn cuộc trò chuyện</h2><small id="presence"></small></div>
           <button hidden id="release">Trả lại cho bot</button></div>
         <div id="context" hidden></div>
+        <small class="feedLegend">10 lượt tra cứu gần nhất trong 24 giờ và tin nhắn hỗ trợ</small>
         <div id="feed" role="log" aria-label="Nội dung hỗ trợ"></div>
         <p id="chatHint"></p>
         <form id="answer" hidden>
@@ -434,10 +441,26 @@ function inboxPage(){
       modal('<img class="chatFull" alt="Ảnh trong hội thoại" src="'+esc(url)+'">');
     }finally{button.disabled=false;button.textContent='Xem ảnh'}
   });
+  function transcript(messages,lookups){
+    const timeline=[...lookups.map(item=>({...item,lookup:true})),...messages];
+    return timeline.sort((a,b)=>new Date(a.created_at)-new Date(b.created_at)).map(m=>{
+      const date=new Date(m.created_at).toLocaleString('vi-VN');
+      if(!m.lookup)return '<div class="bubble '+(m.operator_id?'outgoing':'')+'">'+
+        (m.has_photo?'<button class="openPhoto" data-photo="'+m.id+'">Xem ảnh</button>':'')+esc(m.body)+'<br><small>'+
+        (m.operator_id?'NV '+esc(m.operator_id):'Khách')+' · '+date+
+        ({SENDING:' · Đang xác minh',UNKNOWN:' · Chưa rõ kết quả',SENT:' · Đã gửi'}[m.delivery]||'')+'</small></div>';
+      if(m.query_text===null)return '<div class="productEvent">Khách mở · '+esc(m.products[0])+' <small>'+date+'</small></div>';
+      const answer=m.result_count===null?'Chào khách và mở menu':m.result_count===0?'Không tìm thấy sản phẩm':m.result_count+' kết quả';
+      const products=m.products.length?'<details><summary>Xem '+m.products.length+' sản phẩm đã hiện</summary><ol>'+
+        m.products.map(name=>'<li>'+esc(name)+'</li>').join('')+'</ol></details>':'';
+      return '<div class="bubble">'+esc(m.query_text)+'<br><small>Khách · '+date+'</small></div>'+
+        '<div class="bubble lookup '+(m.result_count===0?'missing':'')+'"><b>Bot</b> · '+answer+products+'</div>';
+    }).join('');
+  }
   const mine=t=>t.agent===data.user.id;
   const waiting=t=>t.delivery==='RECEIVED';
   const label=t=>!t.signed_in?'Đã đăng xuất':mine(t)?'Tôi phụ trách':t.agent?'NV '+t.agent:
-    waiting(t)?'Chờ phản hồi':t.recent?'Vừa tương tác':'Lịch sử';
+    t.missed?'Không có kết quả':waiting(t)?'Chờ phản hồi':t.recent?'Vừa tương tác':'Lịch sử';
   function age(t){
     const s=t.seconds_ago;
     if(s===null||s===undefined)return '';
@@ -445,13 +468,14 @@ function inboxPage(){
   }
   function renderList(){
     const q=$('#who').value.trim().toLowerCase(),filter=$('#queue').value;
-    const visible=threads.filter(t=>t.username.toLowerCase().includes(q)&&
-      (!filter||(filter==='recent'?t.recent:filter==='wait'?waiting(t):mine(t))));
+    const visible=threads.filter(t=>[t.username,t.keyword,t.product,t.sku].some(v=>String(v??'').toLowerCase().includes(q))&&
+      (!filter||(filter==='recent'?t.recent:filter==='missed'?t.missed:filter==='wait'?waiting(t):mine(t))));
     $('#threads').innerHTML=visible.map(t=>
       '<button class="thread '+(t.id===selected?.id?'on':'')+'" data-thread="'+t.id+'">'+
       '<b>'+esc(t.username)+'</b><small>'+esc(age(t))+'</small>'+
-      '<span class="pill '+(waiting(t)?'out':t.recent||t.agent?'ok':'')+'">'+esc(label(t))+'</span>'+
-      (waiting(t)&&t.agent?'<small class="newMsg">Tin mới</small>':'')+'</button>').join('')||
+      '<span class="pill '+(waiting(t)||t.missed?'out':t.recent||t.agent?'ok':'')+'">'+esc(label(t))+'</span>'+
+      (waiting(t)&&t.agent?'<small class="newMsg">Tin mới</small>':'')+
+      '<span class="threadPreview">'+esc(t.missed?t.keyword:waiting(t)?t.preview||'Ảnh':t.keyword||t.preview||t.product)+'</span></button>').join('')||
       '<p>'+(threads.length?'Không có phiên phù hợp.':'Chưa có hoạt động trong 24 giờ qua hoặc tin hỗ trợ gần đây.')+'</p>';
   }
   $('#who').oninput=renderList;
@@ -468,22 +492,21 @@ function inboxPage(){
         input.value='';attachment.clear();
         note('Phiên đã thay đổi. Đã gỡ nội dung chưa gửi để tránh nhầm khách.');
       }
-      selected=t;threads=r.threads;renderList();
+      selected=t;threads=r.threads;showMissed(threads.filter(item=>item.missed).length);renderList();
       $('#syncState').textContent='Cập nhật lúc '+new Date().toLocaleTimeString('vi-VN');
-      $('#person').textContent=t?t.username:'Chọn cuộc trò chuyện';
+      $('#person').textContent=t?t.username+(t.lang==='en'?' · EN':' · VI'):'Chọn cuộc trò chuyện';
       const action={HOME:'Trang chủ',BROWSE:'Đang duyệt',SEARCH:'Tìm sản phẩm',PRODUCT:'Tra cứu sản phẩm',SUPPORT:'Nhắn hỗ trợ'};
       $('#presence').textContent=t?[label(t),action[t.activity],age(t)].filter(Boolean).join(' · '):'';
-      $('#context').hidden=!t?.product;
-      $('#context').textContent=t?.product?'Sản phẩm gần nhất · '+t.product+(t.sku?' ('+t.sku+')':''):'';
+      $('#context').hidden=!t?.product&&!t?.missed;
+      $('#context').classList.toggle('missing',!!t?.missed);
+      $('#context').textContent=t?.missed?'Không có kết quả cho “'+t.keyword+'” · Bạn có thể gửi tin để hỗ trợ.':
+        t?.product?'Sản phẩm gần nhất · '+t.product+(t.sku?' ('+t.sku+')':''):'';
       const feed=$('#feed'),bottom=feed.scrollHeight-feed.scrollTop-feed.clientHeight<45;
       cursor=r.cursor;
       if(r.messages){
         last=r.messages.at(-1)?.id??null;
-        feed.innerHTML=r.messages.map(m=>'<div class="bubble '+(m.operator_id?'outgoing':'')+'">'+
-          (m.has_photo?'<button class="openPhoto" data-photo="'+m.id+'">Xem ảnh</button>':'')+esc(m.body)+'<br><small>'+
-          (m.operator_id?'NV '+esc(m.operator_id)+' · ':'')+new Date(m.created_at).toLocaleString('vi-VN')+
-          ({SENDING:' · Đang xác minh',UNKNOWN:' · Chưa rõ kết quả',SENT:' · Đã gửi'}[m.delivery]||'')+'</small></div>').join('')||
-          '<p>'+(t?'Chưa có tin nhắn hỗ trợ.':'Chọn một khách để xem phiên và hỗ trợ.')+'</p>';
+        feed.innerHTML=transcript(r.messages,r.lookups||[])||
+          '<p>'+(t?'Chưa có tra cứu hay tin hỗ trợ trong thời gian lưu.':'Chọn một khách để xem phiên và hỗ trợ.')+'</p>';
         if(changed||bottom)feed.scrollTop=feed.scrollHeight;
       }
       end.hidden=!t||!mine(t);

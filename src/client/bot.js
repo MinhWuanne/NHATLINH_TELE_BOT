@@ -1,9 +1,10 @@
 import {choosePhoto} from '../services/support-photo.js';
-import { routeCustomer, productViewed } from '../services/support.js';
+import { routeCustomer, productViewed, recordLookup } from '../services/support.js';
 import { Telegraf, Markup } from 'telegraf';
 import { env } from '../config/env.js';
 import { pool } from '../db/pool.js';
-import { clientHomeKeyboard } from '../shared/keyboards.js';
+import {tr,languageOf,setLanguage} from '../services/client-language.js';
+import {button,homeButton,supportButton,switchButton,loginKeyboard,homeOptions,html,welcome,help,productList} from './screens.js';
 import { stockLabel } from '../shared/format.js';
 import {
   getTopCategories, getChildCategories, getCategoryProductCount,
@@ -14,17 +15,15 @@ import { registerMemberAccessRequest, establishMemberSession, getAuthorizedMembe
 import { handleGroupUpdate } from '../services/telegram-group.service.js';
 import { upsertTelegramContact, grantMarketingConsent, revokeMarketingConsent } from '../services/telegram-contact.service.js';
 
+const pageSize=Math.min(5,env.productsPerPage);
 export const clientBot = new Telegraf(env.clientBotToken);
 clientBot.catch((error, ctx) => {
   console.error('Client bot update failed:', error);
-  return ctx.reply('Đã xảy ra lỗi khi xử lý yêu cầu. Vui lòng thử lại sau.').catch(replyError => {
+  return ctx.reply(tr(ctx,'Đã xảy ra lỗi khi xử lý yêu cầu. Vui lòng thử lại sau.',"Something went wrong. Please try again later.")).catch(replyError => {
     console.error('Client bot error reply failed:', replyError);
   });
 });
 const supportPending=new Map();
-const html=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-const homeOptions=()=>({...clientHomeKeyboard(),parse_mode:'HTML'});
-const welcome=name=>'<b>Nhật Linh</b>  ·  Tra cứu sản phẩm\n\nXin chào, '+html(name)+'!\nGõ tên, mã hàng hoặc model để kiểm tra tồn kho.\nNhân viên có thể xem sản phẩm gần nhất để hỗ trợ. Gửi /endchat để kết thúc trò chuyện.\n\n<i>Ví dụ</i>   <code>1.92T</code>  ·  <code>3.84T</code>';
 const authFlows = new Map();
 const AUTH_FLOW_TTL_MS = 10 * 60 * 1000;
 function pruneAuthFlows() {
@@ -33,7 +32,6 @@ function pruneAuthFlows() {
   while (authFlows.size > 500) authFlows.delete(authFlows.keys().next().value);
 }
 const pendingCategorySearch = new Map();
-const loginKeyboard = () => Markup.inlineKeyboard([[Markup.button.callback('🔐 ĐĂNG NHẬP TÀI KHOẢN', 'client:login')]]);
 
 clientBot.use(async (ctx, next) => {
   if (ctx.chat && (ctx.chat.type === 'group' || ctx.chat.type === 'supergroup')) {
@@ -44,6 +42,27 @@ clientBot.use(async (ctx, next) => {
   if(ctx.callbackQuery||ctx.message?.text?.startsWith('/'))supportPending.delete(ctx.from?.id);
   if (!ctx.from) return next();
 
+  if(ctx.chat?.type!=='private')return;
+  const lang=await languageOf(pool,ctx.from.id);
+  ctx.state.lang=lang;
+  const choice=ctx.callbackQuery?.data?.match(/^client:lang:(en|vi)$/)?.[1]||
+    ctx.message?.text?.trim().match(/^\/(vi|en)(?:@\w+)?$/i)?.[1].toLowerCase();
+  if(choice||/^\/language(?:@\w+)?$/i.test(ctx.message?.text?.trim()||'')){
+    if(ctx.callbackQuery)await ctx.answerCbQuery();
+    if(!choice)return ctx.reply('Chọn ngôn ngữ / Choose language',Markup.inlineKeyboard([[
+      button('Tiếng Việt','client:lang:vi'),button('English','client:lang:en')
+    ]]));
+    await setLanguage(pool,ctx.from.id,choice);
+    ctx.state.lang=choice;
+    const flow=authFlows.get(ctx.from.id);
+    if(flow)return ctx.reply(flow.step==='password'?tr(ctx,'Nhập mật khẩu tài khoản:','Enter your password:'):tr(ctx,'Nhập tên đăng nhập:','Enter your username:'));
+    const member=await getAuthorizedMember(ctx.from.id);
+    if(!member)return ctx.reply(tr(ctx,'Đã chọn Tiếng Việt. Gửi /start để yêu cầu truy cập hoặc đăng nhập.','English selected. Send /start to request access or sign in.'),loginKeyboard(ctx));
+    const [[live]]=await pool.execute('SELECT 1 FROM support_sessions WHERE account_id=? AND chat_id=? AND live_until>CURRENT_TIMESTAMP',[member.id,ctx.from.id]);
+    if(live)return ctx.reply(tr(ctx,'Đã chọn Tiếng Việt. Gửi /endchat để kết thúc hỗ trợ.','English selected. Use /endchat to end live chat.'));
+    pendingCategorySearch.delete(ctx.from.id);
+    return renderScreen(ctx,welcome(ctx,member.username),homeOptions(ctx));
+  }
   // Public entry points: /start and explicit marketing consent controls.
   const commandText = ctx.message?.text?.trim() || '';
   if (/^\/(start|consent|stop)(?:@\w+)?(?:\s|$)/i.test(commandText)) return next();
@@ -52,18 +71,18 @@ clientBot.use(async (ctx, next) => {
   if (!assignedAccount) {
     authFlows.delete(ctx.from.id);
     if (ctx.callbackQuery) {
-      await ctx.answerCbQuery('Telegram này chưa được Admin cấp quyền.').catch(() => {});
-      await ctx.reply('🔒 Tài khoản Telegram của bạn chưa được cấp quyền sử dụng NHATLINH MEMBER. Vui lòng gửi /start để đăng ký yêu cầu truy cập.');
+      await ctx.answerCbQuery(tr(ctx,'Telegram này chưa được Admin cấp quyền.',"Access has not been granted yet.")).catch(() => {});
+      await ctx.reply(tr(ctx,'🔒 Tài khoản Telegram của bạn chưa được cấp quyền sử dụng NHATLINH MEMBER. Vui lòng gửi /start để đăng ký yêu cầu truy cập.',"🔒 Send /start to request access to Nhật Linh."));
     } else if (ctx.message) {
-      await ctx.reply('🔒 Bạn chưa được cấp quyền sử dụng NHATLINH MEMBER. Vui lòng gửi /start để đăng ký yêu cầu truy cập.');
+      await ctx.reply(tr(ctx,'🔒 Bạn chưa được cấp quyền sử dụng NHATLINH MEMBER. Vui lòng gửi /start để đăng ký yêu cầu truy cập.',"🔒 Send /start to request access to Nhật Linh."));
     }
     return;
   }
 
   if (!Number(assignedAccount.is_active)) {
     authFlows.delete(ctx.from.id);
-    if (ctx.callbackQuery) await ctx.answerCbQuery('Tài khoản đã bị Admin khóa.').catch(() => {});
-    else if (ctx.message) await ctx.reply('🔒 Tài khoản của bạn hiện đang bị Admin khóa. Vui lòng liên hệ quản trị viên.');
+    if (ctx.callbackQuery) await ctx.answerCbQuery(tr(ctx,'Tài khoản đã bị Admin khóa.',"Account disabled.")).catch(() => {});
+    else if (ctx.message) await ctx.reply(tr(ctx,'🔒 Tài khoản của bạn hiện đang bị Admin khóa. Vui lòng liên hệ quản trị viên.',"🔒 Your account is disabled. Please contact an administrator."));
     return;
   }
 
@@ -77,11 +96,11 @@ clientBot.use(async (ctx, next) => {
     if(callback==='client:logout'||/^\/logout(?:@\w+)?$/i.test(commandText))return next();
     const plain=commandText&&!commandText.startsWith('/');
     const photoId=choosePhoto(ctx.message?.photo);
-    if(ctx.message?.photo&&!photoId)return ctx.reply('Ảnh quá lớn. Hãy gửi ảnh nhỏ hơn ở chế độ Ảnh.');
+    if(ctx.message?.photo&&!photoId)return ctx.reply(tr(ctx,'Ảnh quá lớn. Hãy gửi ảnh nhỏ hơn ở chế độ Ảnh.',"Image too large. Send a smaller image as a photo."));
     const pending=(plain||photoId)&&supportPending.get(ctx.from.id);
     if(pending){
       supportPending.delete(ctx.from.id);
-      if(pending.until<Date.now()||pending.accountId!==account.id)return ctx.reply('Đã hết thời gian nhập. Gửi /support để nhắn lại.');
+      if(pending.until<Date.now()||pending.accountId!==account.id)return ctx.reply(tr(ctx,'Đã hết thời gian nhập. Gửi /support để nhắn lại.',"Request expired. Use /support to try again."));
     }
     const action=await routeCustomer(pool,account.id,ctx.from.id,{
       activity:plain?'SEARCH':callback==='client:home'?'HOME':'BROWSE',
@@ -90,28 +109,28 @@ clientBot.use(async (ctx, next) => {
       request:!!pending,exit,liveId:end?Number(end[1]):undefined
     });
     if(action==='BOT'){
-      if(photoId)return ctx.reply('Ảnh chưa gửi cho nhân viên. Gõ /support rồi gửi lại ảnh để yêu cầu hỗ trợ.');
+      if(photoId)return ctx.reply(tr(ctx,'Ảnh chưa gửi cho nhân viên. Gõ /support rồi gửi lại ảnh để yêu cầu hỗ trợ.',"Photo not sent. Use /support and send the photo again."));
       return next();
     }
     pendingCategorySearch.delete(ctx.from.id);
     if(action==='RECEIVED')return;
-    if(action==='REQUESTED')return ctx.reply('✓ Đã chuyển tin cho nhân viên. Bạn sẽ nhận phản hồi tại đây.',Markup.inlineKeyboard([[Markup.button.callback('Nhắn thêm','client:support')],homeButton()]));
+    if(action==='REQUESTED')return ctx.reply(tr(ctx,'✓ Đã chuyển tin cho nhân viên. Bạn sẽ nhận phản hồi tại đây.',"✓ Sent to our team. We will reply here."),Markup.inlineKeyboard([[Markup.button.callback(tr(ctx,'Nhắn thêm',"Send more"),'client:support')],homeButton(ctx)]));
     if(action==='LIVE'){
-      const hint='Đang chat với nhân viên. Hãy gửi văn bản, ảnh ở chế độ Ảnh hoặc dùng /endchat để tra cứu.';
+      const hint=tr(ctx,'Đang chat với nhân viên. Hãy gửi văn bản, ảnh ở chế độ Ảnh hoặc dùng /endchat để tra cứu.',"Live chat is active. Send text or photos, or use /endchat to search.");
       return ctx.callbackQuery?ctx.answerCbQuery(hint):ctx.reply(hint);
     }
-    if(action==='STALE')return ctx.answerCbQuery('Nút này thuộc phiên cũ. Gửi /endchat để kết thúc phiên hiện tại.');
+    if(action==='STALE')return ctx.answerCbQuery(tr(ctx,'Nút này thuộc phiên cũ. Gửi /endchat để kết thúc phiên hiện tại.',"This button is from an earlier session. Use /endchat to end the current chat."));
     if(ctx.callbackQuery)await ctx.answerCbQuery();
-    const notice=action==='EXPIRED'?'Phiên hỗ trợ đã hết hạn. Tin vừa rồi chưa gửi cho nhân viên. Gửi /support nếu cần hỗ trợ tiếp.':'Đã trở lại chế độ tra cứu.';
-    return ctx.reply(notice+'\n\n'+welcome(account.username),homeOptions());
+    const notice=action==='EXPIRED'?tr(ctx,'Phiên hỗ trợ đã hết hạn. Tin vừa rồi chưa gửi cho nhân viên. Gửi /support nếu cần hỗ trợ tiếp.',"Chat expired. Your message was not sent to staff. Use /support to start again."):tr(ctx,'Đã trở lại chế độ tra cứu.',"You can search again.");
+    return ctx.reply(notice+'\n\n'+welcome(ctx,account.username),homeOptions(ctx));
   }
 
   // Assigned accounts without an active session may authenticate; no other feature is exposed.
   const isLogin = ctx.message?.text?.trim() === '/login' || ctx.callbackQuery?.data === 'client:login';
-  if (isLogin || authFlows.has(ctx.from.id)) return next();
+  if (isLogin || (authFlows.has(ctx.from.id)&&commandText&&!commandText.startsWith('/')))return next();
 
-  if (ctx.callbackQuery) await ctx.answerCbQuery('Bạn cần đăng nhập để sử dụng bot.').catch(() => {});
-  await ctx.reply('🔐 Tài khoản đã được Admin cấp quyền. Vui lòng đăng nhập để tiếp tục.', loginKeyboard());
+  if (ctx.callbackQuery) await ctx.answerCbQuery(tr(ctx,'Bạn cần đăng nhập để sử dụng bot.',"Please sign in first.")).catch(() => {});
+  await ctx.reply(tr(ctx,'🔐 Tài khoản đã được Admin cấp quyền. Vui lòng đăng nhập để tiếp tục.',"🔐 Access granted. Please sign in to continue."), loginKeyboard(ctx));
 });
 const searchSessions = new Map();
 const SESSION_TTL_MS = 15 * 60 * 1000;
@@ -148,302 +167,158 @@ async function userId(ctx) {
   return row.id;
 }
 
-function productButton(product) {
-  // Keep the product name readable on narrow Telegram clients; SKU is shown in product details.
-  const label = Array.from((!product.is_initialized?'⚪':Number(product.quantity_available)>0?'🟢':'🔴')+' '+product.name+(product.sku?' · '+product.sku:'')).slice(0, 64).join('');
-  return Markup.button.callback(label, 'client:product:' + product.id);
-}
 
-function chunk(items, size) {
-  const rows = [];
-  for (let i = 0; i < items.length; i += size) {
-    rows.push(items.slice(i, i + size));
+async function renderScreen(ctx,message,keyboard){
+  if(ctx.callbackQuery?.message){
+    try{return await ctx.editMessageText(message,keyboard)}
+    catch(error){if(String(error.description||error.message).includes('message is not modified'))return}
   }
-  return rows;
+  return ctx.reply(message,keyboard);
 }
 
-function homeButton() {
-  return [Markup.button.callback('⌂  Trang chủ', 'client:home')];
+function screen(command,callback,handler){
+  clientBot.command(command,handler);
+  clientBot.action('client:'+callback,async ctx=>{
+    await ctx.answerCbQuery();
+    return handler(ctx);
+  });
 }
-
-async function renderScreen(ctx, message, keyboard) {
-  if (ctx.callbackQuery?.message) {
-    try { return await ctx.editMessageText(message, keyboard); }
-    catch (error) {
-      if (String(error.description || error.message).includes('message is not modified')) return;
-    }
+function drawList(ctx,params){
+  const list=productList(ctx,params);
+  return renderScreen(ctx,list.text,list.keyboard);
+}
+async function showSearchResults(ctx,result,query,categoryId,page=0){
+  const term=Array.from(query).slice(0,180).join('');
+  if(!result.total){
+    const back=categoryId?'client:cat:'+categoryId+':0':'client:categories';
+    return renderScreen(ctx,tr(ctx,'Không tìm thấy sản phẩm cho “','No matches for “')+term+'”.\n'+
+      tr(ctx,'Thử tách các từ hoặc nhờ nhân viên tìm giúp.','Try separating the words or ask our team for help.'),
+      Markup.inlineKeyboard([supportButton(ctx),[button(tr(ctx,'‹ Danh mục','‹ Categories'),back)],homeButton(ctx)]));
   }
-  return ctx.reply(message, keyboard);
+  return drawList(ctx,{title:'🔎 '+term+' · '+result.total+tr(ctx,' sản phẩm',' results'),
+    products:result.rows,page,pages:Math.ceil(result.total/pageSize),prefix:'client:searchpage:',categoryId});
 }
 
-async function showSearchResults(ctx, result, query, categoryId, page = 0, edit = false) {
-  const pages = Math.max(1, Math.ceil(result.total / env.productsPerPage));
-  if (!result.total) {
-    const back = categoryId
-      ? [[Markup.button.callback('‹ Danh mục', 'client:cat:' + categoryId + ':0')], homeButton()]
-      : [[Markup.button.callback('📂 QUAY LẠI NHÓM HÀNG', 'client:categories')], homeButton()];
-    return renderScreen(ctx,
-      'Chưa có kết quả phù hợp\nTừ khóa: ' + query +
-      '\nBạn có thể thử từ khóa khác hoặc quay lại danh mục.',
-      Markup.inlineKeyboard(back)
-    );
-  }
-
-  const buttons = result.rows.map(product => [productButton(product)]);
-  const nav = [];
-  if (page > 0) nav.push(Markup.button.callback('‹ Trước', 'client:searchpage:' + (page - 1)));
-  nav.push(Markup.button.callback('Trang ' + (page + 1) + '/' + pages, 'client:noop'));
-  if (page + 1 < pages) nav.push(Markup.button.callback('Sau ›', 'client:searchpage:' + (page + 1)));
-  if (nav.length) buttons.push(nav);
-  if (categoryId) buttons.push([Markup.button.callback('🔎 Tìm lại trong danh mục', 'client:catsearch:' + categoryId)]);
-  buttons.push(homeButton());
-
-  const message = '🔎  Kết quả tra cứu\nTừ khóa: ' + query +
-    '\nTổng: ' + result.total + ' sản phẩm | Trang ' + (page + 1) + '/' + pages;
-  const keyboard = Markup.inlineKeyboard(buttons);
-  if (edit) {
-    try { return await ctx.editMessageText(message, keyboard); }
-    catch (e) {
-      if (String(e.description || e.message).includes('message is not modified')) return;
-      throw e;
-    }
-  }
-  return ctx.reply(message, keyboard);
-}
-
-clientBot.command('consent', async ctx => {
+clientBot.command('consent',async ctx=>{
   await grantMarketingConsent(ctx.from);
-  return ctx.reply('✅ Bạn đã đồng ý nhận thông tin giới thiệu và thông báo chiến dịch từ NHATLINH qua tin nhắn riêng. Gửi /stop bất cứ lúc nào để ngừng nhận.');
+  return ctx.reply(tr(ctx,'✅ Đã đăng ký thông báo. Gửi /stop để ngừng nhận.','✅ Announcements enabled. Use /stop to unsubscribe.'));
 });
-clientBot.command('stop', async ctx => {
-  const revoked = await revokeMarketingConsent(ctx.from);
-  return ctx.reply(revoked
-    ? '🔕 Đã hủy đăng ký nhận tin chiến dịch. Bạn sẽ không còn được chọn làm người nhận tin riêng.'
-    : 'Bạn hiện không có đăng ký nhận tin chiến dịch đang hoạt động.');
+clientBot.command('stop',async ctx=>{
+  await revokeMarketingConsent(ctx.from);
+  return ctx.reply(tr(ctx,'🔕 Bạn đã tắt thông báo.','🔕 Announcements are off.'));
 });
+screen('help','help',ctx=>renderScreen(ctx,help(ctx),Markup.inlineKeyboard([homeButton(ctx),switchButton(ctx)])));
 
-clientBot.command('help', async ctx => ctx.reply(
-  '📘 HƯỚNG DẪN NHATLINH MEMBER\n━━━━━━━━━━━━━━━━━━\n'+
-  'MENU VÀ LỆNH NHANH\n'+
-  '• /start — mở menu chính.\n'+
-  '• /search — tìm sản phẩm.\n'+
-  '• /categories — duyệt danh mục.\n'+
-  '• /favorites — xem sản phẩm đang theo dõi.\n'+
-  '• /profile — xem tài khoản.\n'+
-  '• /history — xem lịch sử đăng nhập/đăng xuất.\n'+
-  '• /help — mở hướng dẫn này.\n'+
-  '• /logout — đăng xuất.\n\n'+
-  '1. TÌM KIẾM\n'+
-  'Chọn Tìm kiếm hoặc gửi /search. Nhập tên sản phẩm, mã SKU, model, thương hiệu hoặc thông số kỹ thuật. Có thể nhập nhiều từ khóa trong một lần, phân cách bằng dấu phẩy. Ví dụ: 1.92T, 3.84T. Các từ khóa được hiểu là lựa chọn thay thế; kết quả khớp một trong các từ khóa sẽ được hiển thị.\n\n'+
-  '2. DANH MỤC\n'+
-  'Chọn Danh mục hoặc /categories. Mở nhóm hàng, tiếp tục chọn danh mục con để xem sản phẩm. Dùng Trước/Sau để chuyển trang. Chọn tên sản phẩm để mở trang chi tiết.\n\n'+
-  '3. CHI TIẾT VÀ TỒN KHO\n'+
-  'Trang chi tiết có thể hiển thị mã hàng, model, thương hiệu, danh mục, bảo hành, thông số và mô tả. Tồn kho có ba trạng thái: Còn hàng (có số lượng), Hết hàng (đã cập nhật nhưng số lượng bằng 0), Chưa cập nhật tồn kho (chưa có số liệu xác nhận). Chưa cập nhật không đồng nghĩa với hết hàng.\n\n'+
-  '4. ĐANG THEO DÕI\n'+
-  'Tại trang chi tiết, bấm Theo dõi sản phẩm để lưu sản phẩm vào danh sách cá nhân. Chọn Đang theo dõi hoặc /favorites để xem danh sách. Bấm tên sản phẩm để mở chi tiết; tại đó bấm Bỏ theo dõi nếu không muốn lưu nữa. Danh sách theo dõi riêng cho từng tài khoản Member.\n\n'+
-  '5. XIN THÔNG TIN LIÊN HỆ\n'+
-  'Trong trang chi tiết sản phẩm, chọn Xin thông tin liên hệ. Bot hiển thị người phụ trách, số điện thoại và email nếu đã được Admin cập nhật. Dùng nút Sao chép để sao chép số điện thoại hoặc email. Việc hỏi giá và đặt hàng được trao đổi trực tiếp với người phụ trách.\n\n'+
-  '6. TÀI KHOẢN VÀ LỊCH SỬ\n'+
-  'Chọn Tài khoản hoặc /profile để xem tên đăng nhập, thông tin Telegram, trạng thái và ngày cấp tài khoản. Chọn Lịch sử thao tác hoặc /history để xem tối đa 20 lần đăng nhập/đăng xuất gần nhất của chính bạn. Đây không phải nhật ký mọi thao tác tìm kiếm.\n\n'+
-  '7. ĐĂNG XUẤT VÀ HỖ TRỢ\n'+
-  'Chọn Đăng xuất hoặc gửi /logout. Khi đăng xuất, bạn cần đăng nhập lại bằng thông tin Admin đã cấp. Nếu quên mật khẩu hoặc tài khoản bị khóa, liên hệ Admin để được hỗ trợ. Không gửi mật khẩu vào nhóm chat.\n\n'+
-  'LƯU Ý\n'+
-  'Bot hiện hỗ trợ tra cứu sản phẩm, danh mục và tồn kho; chưa hỗ trợ đặt hàng trực tuyến, giỏ hàng, thanh toán hoặc hiển thị giá bán trực tuyến. Tình trạng tồn kho phụ thuộc thời điểm dữ liệu được cập nhật.'
-));
-
-clientBot.start(async ctx => {
+clientBot.start(async ctx=>{
   await upsertTelegramContact(ctx.from);
   authFlows.delete(ctx.from.id);
-  const account = await getAuthorizedMember(ctx.from.id);
-  if (account) {
+  pendingCategorySearch.delete(ctx.from.id);
+  const account=await getAuthorizedMember(ctx.from.id);
+  if(account){
     await routeCustomer(pool,account.id,ctx.from.id,{exit:true});
     await userId(ctx);
-    return ctx.reply(welcome(account.username),homeOptions());
+    return ctx.reply(welcome(ctx,account.username),homeOptions(ctx));
   }
-  const request = await registerMemberAccessRequest(ctx.from);
-  if (request.status === 'approved') {
-    if (!request.active) return ctx.reply('🔒 Tài khoản '+request.username+' hiện đang bị Admin khóa. Vui lòng liên hệ Admin.');
-    if (!request.sessionActive) return ctx.reply('🔐 Tài khoản '+request.username+' đã được cấp quyền nhưng phiên đăng nhập chưa hoạt động. Bấm Đăng nhập để xác thực lại.', loginKeyboard());
-    return ctx.reply('Tài khoản đã được cấp quyền. Vui lòng gửi /start lại để mở menu.');
+  const request=await registerMemberAccessRequest(ctx.from);
+  if(request.status==='approved'){
+    if(!request.active)return ctx.reply(tr(ctx,'🔒 Tài khoản bị khóa. Hãy liên hệ quản trị viên.','🔒 Account disabled. Please contact an administrator.'),Markup.inlineKeyboard([switchButton(ctx)]));
+    return ctx.reply(tr(ctx,'🔐 Đã cấp quyền. Đăng nhập để tiếp tục.','🔐 Access granted. Sign in to continue.'),loginKeyboard(ctx));
   }
-  const displayName = [ctx.from.first_name, ctx.from.last_name].filter(Boolean).join(' ') || 'Chưa cung cấp';
-  return ctx.reply('👋 NHATLINH | ĐĂNG KÝ TRUY CẬP\n━━━━━━━━━━━━━━━━━━\nYêu cầu truy cập của bạn đã được gửi đến quản trị viên.\n\nThông tin Telegram đã gửi:\n• Tên hiển thị: ' + displayName + '\n• Username: ' + (ctx.from.username ? '@' + ctx.from.username : 'Chưa thiết lập') + '\n• Telegram ID: ' + ctx.from.id + '\n\nQuản trị viên sẽ kiểm tra thông tin và cấp tài khoản nếu được duyệt. Bạn vui lòng giữ cuộc trò chuyện này và chờ thông báo. Nếu chưa có username, bạn nên thiết lập trong Telegram để quản trị viên dễ tìm và liên hệ.');
-
+  const name=[ctx.from.first_name,ctx.from.last_name].filter(Boolean).join(' ');
+  return ctx.reply(tr(ctx,'👋 Nhật Linh · Đăng ký truy cập\n\nĐã gửi yêu cầu cho quản trị viên. Bạn sẽ nhận thông báo tại đây khi được duyệt.',
+    '👋 Nhật Linh · Request access\n\nYour request has been sent. We will notify you here when approved.')+
+    '\n\n'+name+(ctx.from.username?' · @'+ctx.from.username:'')+'\nTelegram ID · '+ctx.from.id,Markup.inlineKeyboard([switchButton(ctx)]));
 });
 
-
-clientBot.command('search', async ctx => {
+screen('search','search',ctx=>{
   pendingCategorySearch.delete(ctx.from.id);
-  return ctx.reply('🔎 TÌM KIẾM\nNhập tên sản phẩm, SKU, model, thương hiệu hoặc thông số. Có thể nhập nhiều từ khóa, phân cách bằng dấu phẩy.');
+  return renderScreen(ctx,tr(ctx,'🔎 TÌM KIẾM\nNhập tên sản phẩm, SKU, model, thương hiệu hoặc thông số. Tách nhiều lựa chọn bằng dấu phẩy.',
+    '🔎 SEARCH\nEnter a product name, SKU, model, brand or specification. Separate alternatives with commas.')+
+    '\n\n'+tr(ctx,'Ví dụ','Examples')+' · 1.92T, 3.84T',Markup.inlineKeyboard([homeButton(ctx)]));
 });
-clientBot.command('categories', async ctx => {
-  const categories = await getTopCategories();
-  const rows = chunk(categories.map(item => Markup.button.callback('📁 ' + item.name, 'client:cat:' + item.id + ':0')), 2);
-  rows.push(homeButton());
-  return ctx.reply('🗂️ DANH MỤC', Markup.inlineKeyboard(rows));
+function categoryRows(items){
+  const rows=[];
+  for(let i=0;i<items.length;i+=2)rows.push(items.slice(i,i+2).map(item=>button('📁 '+item.name,'client:cat:'+item.id+':0')));
+  return rows;
+}
+screen('categories','categories',async ctx=>{
+  const rows=categoryRows(await getTopCategories());
+  rows.push(homeButton(ctx));
+  return renderScreen(ctx,tr(ctx,'▦ Danh mục · Chọn nhóm hàng','▦ Categories · Choose a category'),Markup.inlineKeyboard(rows));
 });
-clientBot.command('favorites', async ctx => showFavorites(ctx, 0));
-clientBot.command('profile', async ctx => {
-  const account = await getMemberProfile(ctx.from.id);
-  if (!account) return ctx.reply('Không tìm thấy hồ sơ tài khoản đang hoạt động.');
-  const name = [account.first_name, account.last_name].filter(Boolean).join(' ') || 'Chưa cập nhật';
-  const date = value => value ? new Date(value).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}) : '—';
-  return ctx.reply('👤 TÀI KHOẢN\nTên đăng nhập: '+account.username+'\nTên Telegram: '+name+'\nTelegram username: '+(account.telegram_username?'@'+account.telegram_username:'Chưa thiết lập')+'\nTelegram ID: '+account.telegram_user_id+'\nTrạng thái: '+(Number(account.is_active)?'Đang hoạt động':'Đã khóa')+'\nNgày cấp: '+date(account.created_at));
+const localDate=(ctx,value)=>value?new Date(value).toLocaleString(tr(ctx,'vi-VN','en-GB'),{timeZone:'Asia/Ho_Chi_Minh'}):'—';
+screen('profile','profile',async ctx=>{
+  const a=await getMemberProfile(ctx.from.id);
+  if(!a)return ctx.reply(tr(ctx,'Không tìm thấy hồ sơ.','Profile not found.'));
+  const name=[a.first_name,a.last_name].filter(Boolean).join(' ')||'—';
+  const lines=[tr(ctx,'👤 Tài khoản','👤 Account'),tr(ctx,'Tên đăng nhập','Username')+' · '+a.username,
+    'Telegram · '+name+(a.telegram_username?' (@'+a.telegram_username+')':''),'ID · '+a.telegram_user_id,
+    Number(a.is_active)?tr(ctx,'Đang hoạt động','Active'):tr(ctx,'Đã khóa','Disabled'),
+    tr(ctx,'Ngày cấp','Created')+' · '+localDate(ctx,a.created_at)];
+  return renderScreen(ctx,lines.join('\n'),Markup.inlineKeyboard([
+    [button(tr(ctx,'Lịch sử','History'),'client:access-log'),button(tr(ctx,'Đăng xuất','Sign out'),'client:logout')],switchButton(ctx),homeButton(ctx)]));
 });
-clientBot.command('history', async ctx => {
-  const rows = await listMemberAccessHistory(ctx.from.id,20);
-  const body = rows.map(row => (row.event_type==='LOGIN'?'🔐 Đăng nhập':'🚪 Đăng xuất')+' · '+new Date(row.created_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})).join('\n');
-  return ctx.reply('🕘 LỊCH SỬ ĐĂNG NHẬP/ĐĂNG XUẤT\n'+(body||'Chưa có lịch sử được ghi nhận.')+'\nTối đa 20 sự kiện gần nhất.');
+screen('history','access-log',async ctx=>{
+  const rows=await listMemberAccessHistory(ctx.from.id,20);
+  return renderScreen(ctx,tr(ctx,'🕘 Lịch sử truy cập','🕘 Sign-in history')+'\n'+
+    (rows.map(r=>(r.event_type==='LOGIN'?tr(ctx,'🔐 Đăng nhập','🔐 Sign in'):tr(ctx,'🚪 Đăng xuất','🚪 Sign out'))+
+      ' · '+localDate(ctx,r.created_at)).join('\n')||tr(ctx,'Chưa có lịch sử.','No history yet.')),Markup.inlineKeyboard([homeButton(ctx)]));
 });
-clientBot.command('logout', async ctx => {
+screen('logout','logout',async ctx=>{
   await endMemberSession(ctx.from.id);
-  authFlows.delete(ctx.from.id);
-  return ctx.reply('🚪 Bạn đã đăng xuất. Gửi /login để đăng nhập lại.', loginKeyboard());
+  for(const map of [searchSessions,authFlows,pendingCategorySearch,supportPending])map.delete(ctx.from.id);
+  return renderScreen(ctx,tr(ctx,'🚪 Đã đăng xuất. Gửi /login để đăng nhập lại.','🚪 Signed out. Use /login to sign in again.'),loginKeyboard(ctx));
 });
-clientBot.command('login', async ctx => ctx.reply('Nhấn nút bên dưới để đăng nhập.', loginKeyboard()));
-clientBot.action('client:login', async ctx => {
+clientBot.command('login',ctx=>ctx.reply(tr(ctx,'Nhấn nút để đăng nhập.','Tap below to sign in.'),loginKeyboard(ctx)));
+clientBot.action('client:login',async ctx=>{
   await ctx.answerCbQuery();
-  authFlows.set(ctx.from.id, { step: 'username', updatedAt: Date.now() });
-  await ctx.reply('Nhập tên đăng nhập được Admin cấp:');
+  authFlows.set(ctx.from.id,{step:'username',updatedAt:Date.now()});
+  return ctx.reply(tr(ctx,'Nhập tên đăng nhập được cấp:','Enter your assigned username:'));
 });
-
-clientBot.action('client:home', async ctx => {
-  await ctx.answerCbQuery();
-  pendingCategorySearch.delete(ctx.from.id);
-  return renderScreen(ctx,welcome(ctx.state.memberAccount.username),homeOptions());
-});
-
-
-clientBot.action('client:profile', async ctx => {
-  await ctx.answerCbQuery();
-  const account = await getMemberProfile(ctx.from.id);
-  if (!account) return ctx.reply('Không tìm thấy hồ sơ tài khoản đang hoạt động.');
-  const name = [account.first_name,account.last_name].filter(Boolean).join(' ') || 'Chưa cập nhật';
-  const date = value => value ? new Date(value).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}) : '—';
-  return renderScreen(ctx,
-    '👤 THÔNG TIN TÀI KHOẢN CÁ NHÂN\n━━━━━━━━━━━━━━━━━━\n'+
-    'Tên đăng nhập: '+account.username+'\nTên Telegram: '+name+'\n'+
-    'Telegram username: '+(account.telegram_username?'@'+account.telegram_username:'Chưa thiết lập')+'\n'+
-    'Telegram ID: '+account.telegram_user_id+'\n'+
-    'Trạng thái: '+(Number(account.is_active)?'Đang hoạt động':'Đã khóa')+'\n'+
-    'Ngày cấp tài khoản: '+date(account.created_at)+'\n\n'+
-    'Tên đăng nhập và Telegram ID được Admin quản lý. Nếu cần thay đổi liên kết, vui lòng liên hệ Admin.',
-    Markup.inlineKeyboard([[Markup.button.callback('Lịch sử', 'client:access-log'),Markup.button.callback('Đăng xuất','client:logout')],homeButton()])
-  );
-});
-
-clientBot.action('client:access-log', async ctx => {
-  await ctx.answerCbQuery();
-  const rows = await listMemberAccessHistory(ctx.from.id,20);
-  const body = rows.map(row =>
-    (row.event_type==='LOGIN'?'🔐 Đăng nhập':'🚪 Đăng xuất')+' · '+
-    new Date(row.created_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'})
-  ).join('\n');
-  return renderScreen(ctx,
-    '🕘 LỊCH SỬ TRUY CẬP CÁ NHÂN\n━━━━━━━━━━━━━━━━━━\n'+
-    (body||'Chưa có lịch sử đăng nhập/đăng xuất được ghi nhận.')+
-    '\n\nChỉ bạn mới xem được lịch sử gắn với tài khoản Telegram đang đăng nhập. Tối đa 20 sự kiện gần nhất.',
-    Markup.inlineKeyboard([homeButton()])
-  );
-});
-
-clientBot.action('client:logout', async ctx => {
-  await ctx.answerCbQuery();
-  await endMemberSession(ctx.from.id);
-  authFlows.delete(ctx.from.id);
-  return renderScreen(ctx,'🚪 Bạn đã đăng xuất khỏi NHATLINH MEMBER. Để sử dụng lại, hãy đăng nhập bằng tài khoản được Admin cấp.',loginKeyboard());
-});
-
-clientBot.action('client:noop', async ctx => ctx.answerCbQuery());
-
-clientBot.action('client:search', async ctx => {
+clientBot.action('client:home',async ctx=>{
   await ctx.answerCbQuery();
   pendingCategorySearch.delete(ctx.from.id);
-  await renderScreen(ctx, 'Nhập tên sản phẩm, mã hàng, model hoặc thông số để tìm kiếm. Có thể nhập nhiều từ khóa, ngăn cách bằng dấu phẩy (ví dụ: 1.92T, 3.84T) để tìm sản phẩm khớp một trong các từ khóa.');
+  return renderScreen(ctx,welcome(ctx,ctx.state.memberAccount.username),homeOptions(ctx));
 });
-
-clientBot.action('client:categories', async ctx => {
+clientBot.action('client:noop',ctx=>ctx.answerCbQuery());
+clientBot.action(/^client:cat:(\d+):(\d+)$/,async ctx=>{
   await ctx.answerCbQuery();
-  const categories = await getTopCategories();
-  const rows = chunk(categories.map(item =>
-    Markup.button.callback('📁 ' + item.name, 'client:cat:' + item.id + ':0')
-  ), 2);
-  rows.push(homeButton());
-  await renderScreen(ctx, '▦  Danh mục  ·  Chọn nhóm hàng', Markup.inlineKeyboard(rows));
+  const id=Number(ctx.match[1]),page=Number(ctx.match[2]);
+  const children=await getChildCategories(id);
+  if(children.length){
+    const rows=categoryRows(children);
+    rows.push([button(tr(ctx,'🔎 Tìm trong nhóm này','🔎 Search this category'),'client:catsearch:'+id)],homeButton(ctx));
+    return renderScreen(ctx,tr(ctx,'▦ Chọn nhóm con','▦ Choose a subcategory'),Markup.inlineKeyboard(rows));
+  }
+  const total=await getCategoryProductCount(id);
+  const products=await getProductsByCategory(id,pageSize,page*pageSize);
+  return drawList(ctx,{title:tr(ctx,'▦ Danh mục','▦ Categories')+' · '+total,products,page,
+    pages:Math.ceil(total/pageSize),prefix:'client:cat:'+id+':',categoryId:id});
 });
-
-clientBot.action(/^client:cat:(\d+):(\d+)$/, async ctx => {
-  await ctx.answerCbQuery();
-  const id = Number(ctx.match[1]);
-  const page = Number(ctx.match[2]);
-  const children = await getChildCategories(id);
-
-  if (children.length) {
-    const rows = chunk(children.map(item =>
-      Markup.button.callback('📁 ' + item.name, 'client:cat:' + item.id + ':0')
-    ), 3);
-    rows.push([Markup.button.callback('🔎 Tìm trong nhóm này', 'client:catsearch:' + id)]);
-    rows.push(homeButton());
-    const keyboard = Markup.inlineKeyboard(rows);
-    try { return await ctx.editMessageText('▦  Danh mục  /  Chọn nhóm con', keyboard); }
-    catch (e) {
-      if (String(e.description || e.message).includes('message is not modified')) return;
-      return ctx.reply('▦  Danh mục  /  Chọn nhóm con', keyboard);
-    }
-  }
-
-  const total = await getCategoryProductCount(id);
-  const pages = Math.max(1, Math.ceil(total / env.productsPerPage));
-  const products = await getProductsByCategory(id, env.productsPerPage, page * env.productsPerPage);
-  if (!total || !products.length) {
-    return renderScreen(ctx, 'Danh mục này chưa có sản phẩm.', Markup.inlineKeyboard([
-      [Markup.button.callback('‹ Danh mục', 'client:categories')],
-      homeButton()
-    ]));
-  }
-
-  const rows = products.map(product => [productButton(product)]);
-  const nav = [];
-  if (page > 0) nav.push(Markup.button.callback('‹ Trước', 'client:cat:' + id + ':' + (page - 1)));
-  nav.push(Markup.button.callback('Trang ' + (page + 1) + '/' + pages, 'client:noop'));
-  if (page + 1 < pages) nav.push(Markup.button.callback('Sau ›', 'client:cat:' + id + ':' + (page + 1)));
-  rows.push(nav);
-  rows.push([Markup.button.callback('🔎 Tìm trong danh mục', 'client:catsearch:' + id)]);
-  rows.push(homeButton());
-
-  const message = '▦  Danh mục  ·  ' + total + ' sản phẩm\n\n🟢 Còn hàng    🔴 Hết hàng    ⚪ Chưa cập nhật\nChọn một sản phẩm để xem chi tiết.';
-  const keyboard = Markup.inlineKeyboard(rows);
-  try { return await ctx.editMessageText(message, keyboard); }
-  catch (e) {
-    if (String(e.description || e.message).includes('message is not modified')) return;
-    return ctx.reply(message, keyboard);
-  }
-});
-
-clientBot.action(/^client:catsearch:(\d+)$/, async ctx => {
+clientBot.action(/^client:catsearch:(\d+)$/,async ctx=>{
   await ctx.answerCbQuery();
   pruneSessions(pendingCategorySearch);
-  pendingCategorySearch.set(ctx.from.id, { categoryId: Number(ctx.match[1]), createdAt: Date.now() });
-  await renderScreen(ctx, 'Nhập từ khóa cần tìm trong danh mục này. Có thể nhập nhiều từ khóa, ngăn cách bằng dấu phẩy (ví dụ: 1.92T, 3.84T) để tìm sản phẩm khớp một trong các từ khóa.');
+  pendingCategorySearch.set(ctx.from.id,{categoryId:Number(ctx.match[1]),createdAt:Date.now()});
+  return renderScreen(ctx,tr(ctx,'Nhập từ khóa trong nhóm này, ví dụ 1.92T, 3.84T.','Enter search terms in this category, e.g. 1.92T, 3.84T.'),Markup.inlineKeyboard([homeButton(ctx)]));
 });
 
 clientBot.action(/^client:searchpage:(\d+)$/, async ctx => {
   await ctx.answerCbQuery();
   const session = getSearchSession(ctx.from.id);
-  if (!session) return ctx.reply('Phiên tìm kiếm đã hết. Vui lòng tìm kiếm lại.');
+  if (!session) return ctx.reply(tr(ctx,'Phiên tìm kiếm đã hết. Vui lòng tìm kiếm lại.',"Search expired. Please search again."));
   const page = Number(ctx.match[1]);
   const result = session.categoryId
     ? session.queries.length > 1
-      ? await searchProductsAnyInCategory(session.categoryId, session.queries, env.productsPerPage, page * env.productsPerPage)
-      : await searchProductsInCategory(session.categoryId, session.query, env.productsPerPage, page * env.productsPerPage)
+      ? await searchProductsAnyInCategory(session.categoryId, session.queries, pageSize, page * pageSize)
+      : await searchProductsInCategory(session.categoryId, session.query, pageSize, page * pageSize)
     : session.queries.length > 1
-      ? await searchProductsAny(session.queries, env.productsPerPage, page * env.productsPerPage)
-      : await searchProducts(session.query, env.productsPerPage, page * env.productsPerPage);
-  const pages = Math.max(1, Math.ceil(result.total / env.productsPerPage));
+      ? await searchProductsAny(session.queries, pageSize, page * pageSize)
+      : await searchProducts(session.query, pageSize, page * pageSize);
+  const pages = Math.max(1, Math.ceil(result.total / pageSize));
   if (page < 0 || page >= pages) return;
   session.total = result.total;
   session.createdAt = Date.now();
-  await showSearchResults(ctx, result, session.query, session.categoryId, page, true);
+  await showSearchResults(ctx, result, session.query, session.categoryId, page);
 });
 
 async function showFavorites(ctx, page = 0) {
@@ -453,30 +328,19 @@ async function showFavorites(ctx, page = 0) {
     [uid]
   );
   const total = Number(countRow.total || 0);
-  const pages = Math.max(1, Math.ceil(total / env.productsPerPage));
+  const pages = Math.max(1, Math.ceil(total / pageSize));
   const safePage = Math.max(0, Math.min(Number(page) || 0, pages - 1));
   const [products] = await pool.execute(
-    'SELECT p.id, p.name FROM user_favorites uf JOIN products p ON p.id = uf.product_id WHERE uf.bot_user_id = ? AND p.is_active = 1 ORDER BY uf.created_at DESC LIMIT ? OFFSET ?',
-    [uid, env.productsPerPage, safePage * env.productsPerPage]
+    'SELECT p.id,p.name,p.sku FROM user_favorites uf JOIN products p ON p.id = uf.product_id WHERE uf.bot_user_id = ? AND p.is_active = 1 ORDER BY uf.created_at DESC LIMIT ? OFFSET ?',
+    [uid, pageSize, safePage * pageSize]
   );
-  const rows = products.map(product => [
-    Markup.button.callback(Array.from(product.name).slice(0, 64).join(''), 'client:product:' + product.id)
-  ]);
-  if (!rows.length) rows.push([Markup.button.callback('Chưa có sản phẩm theo dõi', 'client:noop')]);
-  const nav = [];
-  if (safePage > 0) nav.push(Markup.button.callback('◀️ Trước', 'client:favorites:page:' + (safePage - 1)));
-  nav.push(Markup.button.callback(safePage + 1 + '/' + pages, 'client:noop'));
-  if (safePage + 1 < pages) nav.push(Markup.button.callback('Sau ▶️', 'client:favorites:page:' + (safePage + 1)));
-  if (nav.length) rows.push(nav);
-  rows.push(homeButton());
-  return renderScreen(ctx,
-    '⭐ ĐANG THEO DÕI\n' + total + ' sản phẩm\n\nChọn tên sản phẩm để xem chi tiết hoặc bỏ theo dõi.',
-    Markup.inlineKeyboard(rows)
-  );
+  return drawList(ctx,{title:tr(ctx,'⭐ Đã lưu','⭐ Saved')+' · '+total,products,page:safePage,pages,
+    prefix:'client:favorites:page:',stock:false});
 }
 
 async function showProductDetails(ctx, product) {
   await productViewed(pool,ctx.state.memberAccount.id,ctx.from.id,product.id);
+  await recordLookup(pool,ctx,null,1,[product]);
   const uid = await userId(ctx);
   const [[favorite]] = await pool.execute(
     'SELECT 1 FROM user_favorites WHERE bot_user_id = ? AND product_id = ? LIMIT 1',
@@ -484,36 +348,36 @@ async function showProductDetails(ctx, product) {
   );
   const lines = [
     product.name,
-    product.sku ? 'Mã: ' + product.sku : null,
+    product.sku ? tr(ctx,'Mã: ',"SKU: ") + product.sku : null,
     product.model ? 'Model: ' + product.model : null,
-    product.brand_name ? 'Thương hiệu: ' + product.brand_name : null,
-    'Danh mục: ' + product.category_name,
-    product.warranty ? 'Bảo hành: ' + product.warranty : null,
+    product.brand_name ? tr(ctx,'Thương hiệu: ',"Brand: ") + product.brand_name : null,
+    tr(ctx,'Danh mục: ',"Category: ") + product.category_name,
+    product.warranty ? tr(ctx,'Bảo hành: ',"Warranty: ") + product.warranty : null,
     '',
-    stockLabel(product)
+    stockLabel(product,ctx.state.lang)
   ];
   if (Number(product.show_specs) !== 0 && product.attributes.length) {
-    lines.push('', 'THÔNG SỐ KỸ THUẬT',
+    lines.push('', tr(ctx,'THÔNG SỐ KỸ THUẬT',"SPECIFICATIONS"),
       ...product.attributes.map(item => '• ' + item.name + ': ' + (item.value ?? '—') + (item.unit ? ' ' + item.unit : '')));
   }
   if (product.short_description) lines.push('', product.short_description);
   const favoriteButton = favorite
-    ? Markup.button.callback('★ Bỏ lưu', 'client:favorite:remove:' + product.id)
-    : Markup.button.callback('☆ Lưu sản phẩm', 'client:favorite:add:' + product.id);
+    ? Markup.button.callback(tr(ctx,'★ Bỏ lưu',"★ Remove"), 'client:favorite:remove:' + product.id)
+    : Markup.button.callback(tr(ctx,'☆ Lưu sản phẩm',"☆ Save"), 'client:favorite:add:' + product.id);
   const title='<b>'+html(lines.shift())+'</b>';
   const full=lines.filter(line=>line!==null).join('\n');
-  const details=full.length>3400?full.slice(0,3350)+'…\nNhắn nhân viên để xem thêm thông số.':full;
-  return renderScreen(ctx,title+'\n\n'+html(details).replace('THÔNG SỐ KỸ THUẬT','<b>Thông số kỹ thuật</b>'), {parse_mode:'HTML',...Markup.inlineKeyboard([
-    [favoriteButton, Markup.button.callback('💬 Hỏi nhân viên','client:support:'+product.id)],
-    [Markup.button.callback('☎ Thông tin liên hệ', 'client:contact:' + product.id)],
-    homeButton()
+  const details=Array.from(full).length>3350?Array.from(full).slice(0,3300).join('')+tr(ctx,'…\nNhắn nhân viên để xem thêm thông số.','…\nAsk our team for more specifications.'):full;
+  return renderScreen(ctx,title+'\n\n'+html(details), {parse_mode:'HTML',...Markup.inlineKeyboard([
+    [favoriteButton, Markup.button.callback(tr(ctx,'💬 Hỏi nhân viên',"💬 Ask staff"),'client:support:'+product.id)],
+    [Markup.button.callback(tr(ctx,'☎ Thông tin liên hệ',"☎ Contact details"), 'client:contact:' + product.id)],
+    homeButton(ctx)
   ])});
 }
 
 clientBot.action(/^client:product:(\d+)$/, async ctx => {
   await ctx.answerCbQuery();
   const product = await getProductDetails(Number(ctx.match[1]));
-  if (!product) return renderScreen(ctx, 'Không tìm thấy sản phẩm.', Markup.inlineKeyboard([homeButton()]));
+  if (!product) return renderScreen(ctx, tr(ctx,'Không tìm thấy sản phẩm.',"Product not found."), Markup.inlineKeyboard([homeButton(ctx)]));
   return showProductDetails(ctx, product);
 });
 
@@ -521,20 +385,20 @@ clientBot.action(/^client:contact:(\d+)$/, async ctx => {
   await ctx.answerCbQuery();
   const product = await getProductDetails(Number(ctx.match[1]));
   const contact = await contactGet();
-  if (!product) return ctx.reply('Sản phẩm không còn khả dụng.');
-  if (!contact) return ctx.reply('Chưa có thông tin người liên hệ.');
+  if (!product) return ctx.reply(tr(ctx,'Sản phẩm không còn khả dụng.',"This product is no longer available."));
+  if (!contact) return ctx.reply(tr(ctx,'Chưa có thông tin người liên hệ.',"Contact details are unavailable."));
   const phone = String(contact.phone || '').replace(/[^+\d]/g, '');
   const buttons = [];
-  if (phone) buttons.push([{ text: 'Sao chép số điện thoại', copy_text: { text: phone } }]);
-  if (contact.email) buttons.push([{ text: 'Sao chép email', copy_text: { text: contact.email } }]);
-  buttons.push([Markup.button.callback('‹ Chi tiết sản phẩm', 'client:product:' + product.id)], homeButton());
+  if (phone) buttons.push([{ text: tr(ctx,'Sao chép số điện thoại',"Copy phone number"), copy_text: { text: phone } }]);
+  if (contact.email) buttons.push([{ text: tr(ctx,'Sao chép email',"Copy email"), copy_text: { text: contact.email } }]);
+  buttons.push([Markup.button.callback(tr(ctx,'‹ Chi tiết sản phẩm',"‹ Product details"), 'client:product:' + product.id)], homeButton(ctx));
   await renderScreen(ctx,
-    '☎ Nhật Linh  ·  Liên hệ\nSản phẩm: ' + product.name +
-    '\nNgười liên hệ: ' + contact.contact_name +
-    '\nĐiện thoại: ' + contact.phone +
+    tr(ctx,'☎ Nhật Linh  ·  Liên hệ\nSản phẩm: ',"☎ Nhật Linh · Contact\nProduct: ") + product.name +
+    tr(ctx,'\nNgười liên hệ: ',"\nContact: ") + contact.contact_name +
+    tr(ctx,'\nĐiện thoại: ',"\nPhone: ") + contact.phone +
     (contact.email ? '\nEmail: ' + contact.email : '') +
-    (contact.note ? '\nGhi chú: ' + contact.note : '') +
-    '\n\nChọn nút tương ứng để sao chép số điện thoại hoặc email.',
+    (contact.note ? tr(ctx,'\nGhi chú: ',"\nNote: ") + contact.note : '') +
+    tr(ctx,'\n\nChọn nút tương ứng để sao chép số điện thoại hoặc email.',"\n\nUse the buttons below to copy the phone number or email address."),
     Markup.inlineKeyboard(buttons)
   );
 });
@@ -562,24 +426,23 @@ clientBot.action(/^client:favorite:(add|remove):(\d+)$/, async ctx => {
     await pool.execute('DELETE FROM user_favorites WHERE bot_user_id = ? AND product_id = ?', [uid, productId]);
   }
   const product = await getProductDetails(productId);
-  if (!product) return renderScreen(ctx, 'Sản phẩm không còn khả dụng.', Markup.inlineKeyboard([homeButton()]));
+  if (!product) return renderScreen(ctx, tr(ctx,'Sản phẩm không còn khả dụng.',"This product is no longer available."), Markup.inlineKeyboard([homeButton(ctx)]));
   return showProductDetails(ctx, product);
 });
 
-clientBot.action('client:help', async ctx => {
-  await ctx.answerCbQuery();
-  await renderScreen(ctx, 'Duyệt danh mục hoặc tìm kiếm; mở chi tiết để xem thông số, tồn kho, thông tin liên hệ và theo dõi sản phẩm.', Markup.inlineKeyboard([homeButton()]));
-});
 
 async function askSupport(ctx){
   if(ctx.callbackQuery)await ctx.answerCbQuery();
   if(!ctx.state.memberAccount||ctx.chat?.type!=='private')return;
   const product=ctx.match?.[1]?await getProductDetails(Number(ctx.match[1])):null;
-  const topic=product?'Sản phẩm #'+product.id+' · '+product.name+'\n':'';
+  const topic=product?tr(ctx,'Sản phẩm #',"Product #")+product.id+' · '+product.name+'\n':'';
   pendingCategorySearch.delete(ctx.from.id);
   for(const [id,entry] of supportPending)if(entry.until<Date.now())supportPending.delete(id);
   supportPending.set(ctx.from.id,{accountId:ctx.state.memberAccount.id,topic,until:Date.now()+300000});
-  return ctx.reply('💬 Nhật Linh  ·  Hỗ trợ\n\n'+topic+'Tin văn bản hoặc ảnh tiếp theo trong 5 phút sẽ được gửi cho nhân viên. Sau đó bạn có thể tìm hàng như bình thường. Không gửi mật khẩu hoặc mã xác thực.',Markup.inlineKeyboard([[Markup.button.callback('Hủy và về trang chủ','client:home')]]));
+  return ctx.reply(tr(ctx,'💬 Nhật Linh · Hỗ trợ','💬 Nhật Linh · Support')+'\n\n'+topic+
+    tr(ctx,'Gửi một tin nhắn hoặc ảnh trong 5 phút tới để chuyển cho nhân viên. Không gửi mật khẩu hoặc mã xác thực.',
+      'Your next message or photo within 5 minutes goes to our team. Never share passwords or verification codes.'),
+    Markup.inlineKeyboard([[button(tr(ctx,'Hủy và về trang chủ','Cancel and go home'),'client:home')]]));
 }
 clientBot.command('support',askSupport);
 clientBot.action(/^client:support(?::(\d+))?$/,askSupport);
@@ -588,41 +451,43 @@ clientBot.on('text', async ctx => {
   if (authFlow) {
     const value = ctx.message.text.trim();
     if (authFlow.step === 'username') {
-      if (!value || value.startsWith('/')) return ctx.reply('Vui lòng nhập tên đăng nhập hợp lệ.');
+      if (!value || value.startsWith('/')) return ctx.reply(tr(ctx,'Vui lòng nhập tên đăng nhập hợp lệ.',"Please enter a valid username."));
       authFlows.set(ctx.from.id, { step: 'password', username: value, updatedAt: Date.now() });
-      return ctx.reply('Nhập mật khẩu tài khoản:');
+      return ctx.reply(tr(ctx,'Nhập mật khẩu tài khoản:',"Enter your password:"));
     }
     if (authFlow.step === 'password') {
       authFlows.delete(ctx.from.id);
       try { await ctx.deleteMessage(); } catch {}
       const ok = await verifyMemberLogin(authFlow.username, value, ctx.from.id);
-      if (!ok) return ctx.reply('❌ Thông tin đăng nhập không đúng hoặc Telegram này chưa được Admin cấp quyền. Vui lòng kiểm tra username, mật khẩu và liên hệ Admin nếu cần đặt lại mật khẩu.');
+      if (!ok) return ctx.reply(tr(ctx,'❌ Thông tin đăng nhập không đúng hoặc Telegram này chưa được Admin cấp quyền. Vui lòng kiểm tra username, mật khẩu và liên hệ Admin nếu cần đặt lại mật khẩu.',"❌ Sign-in failed. Check your username and password or contact an administrator for access."));
       await establishMemberSession(authFlow.username, ctx.from.id);
       const member=await getAuthorizedMember(ctx.from.id);
       if(member)await routeCustomer(pool,member.id,ctx.from.id,{exit:true});
       await userId(ctx);
-      return ctx.reply(welcome(authFlow.username),homeOptions());
+      return ctx.reply(welcome(ctx,authFlow.username),homeOptions(ctx));
     }
   }
   const query = ctx.message.text.trim();
   if (!query || query.startsWith('/')) return;
   // Comma-separated terms are alternatives (OR); spaces within a term retain existing AND matching.
   const queries = [...new Set(query.split(',').map(term => term.trim()).filter(Boolean))];
-  if (!queries.length) return ctx.reply('Vui lòng nhập ít nhất một từ khóa hợp lệ.');
-  if (queries.length > 10) return ctx.reply('Bạn chỉ có thể tìm tối đa 10 từ khóa trong một lần.');
+  if (!queries.length) return ctx.reply(tr(ctx,'Vui lòng nhập ít nhất một từ khóa hợp lệ.',"Enter at least one valid search term."));
+  if (queries.length > 10) return ctx.reply(tr(ctx,'Bạn chỉ có thể tìm tối đa 10 từ khóa trong một lần.',"Use up to 10 search terms at a time."));
   const pending = pendingCategorySearch.get(ctx.from.id);
   const categoryId = pending && Date.now() - pending.createdAt <= SESSION_TTL_MS ? pending.categoryId : null;
   pendingCategorySearch.delete(ctx.from.id);
 
-  const result = categoryId
+  const greeting=/^(hi|hello|hey|xin chào|chào|alo)[!?. ]*$/iu.test(query);
+  const result = greeting?{rows:[],total:0}:categoryId
     ? queries.length > 1
-      ? await searchProductsAnyInCategory(categoryId, queries, env.productsPerPage, 0)
-      : await searchProductsInCategory(categoryId, queries[0], env.productsPerPage, 0)
+      ? await searchProductsAnyInCategory(categoryId, queries, pageSize, 0)
+      : await searchProductsInCategory(categoryId, queries[0], pageSize, 0)
     : queries.length > 1
-      ? await searchProductsAny(queries, env.productsPerPage, 0)
-      : await searchProducts(queries[0], env.productsPerPage, 0);
+      ? await searchProductsAny(queries, pageSize, 0)
+      : await searchProducts(queries[0], pageSize, 0);
 
-  // Keep product context without retaining free-form customer text.
+  await recordLookup(pool,ctx,query,greeting?null:result.total,result.rows);
+  if(greeting)return ctx.reply(tr(ctx,'Xin chào! Bạn cần tìm sản phẩm nào?','Hello! Which product can we help you find?'),homeOptions(ctx));
   if(Number(result.total)===1&&result.rows[0])await productViewed(pool,ctx.state.memberAccount.id,ctx.from.id,result.rows[0].id);
 
   pruneSessions(searchSessions);

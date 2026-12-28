@@ -10,6 +10,11 @@ export function choosePhoto(sizes){
   return best?.file_id??null;
 }
 
+export function photoIntro(lang){
+  return lang==='en'?'💬 Nhật Linh · Live chat. Send text or photos here. Never share passwords. Use /endchat to search again.':
+    '💬 Nhật Linh · Chat trực tiếp. Gửi ảnh hoặc nhắn tại đây. Không gửi mật khẩu. Gõ /endchat để tra cứu.';
+}
+
 export function prepareReply({body,photo,liveId}){
   const text=String(body??'').trim();
   if(photo==null){
@@ -18,7 +23,7 @@ export function prepareReply({body,photo,liveId}){
   }
   const limit=liveId?1024:900;
   if(Array.from(text).length>limit)throw Error('Chú thích ảnh tối đa '+limit+' ký tự.');
-  const intro=liveId?'':'💬 Nhật Linh · Chat trực tiếp. Gửi ảnh hoặc nhắn tại đây. Không gửi mật khẩu. Gõ /endchat để tra cứu.';
+  const intro=liveId?'':photoIntro('vi');
   return {text,caption:[intro,text].filter(Boolean).join('\n\n'),bytes:decodePhoto(photo)};
 }
 

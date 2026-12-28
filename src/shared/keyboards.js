@@ -1,10 +1,11 @@
+import {switchData,switchLabel,tr} from '../services/client-language.js';
 import { Markup } from 'telegraf';
 
-export const clientHomeKeyboard = () => Markup.inlineKeyboard([
-  [Markup.button.callback('🔎  Tìm sản phẩm', 'client:search'), Markup.button.callback('▦  Danh mục', 'client:categories')],
-  [Markup.button.callback('⭐  Đã lưu', 'client:favorites'), Markup.button.callback('👤  Tài khoản', 'client:profile')],
-  [Markup.button.callback('💬  Nhắn cho Nhật Linh', 'client:support')],
-  [Markup.button.callback('Hướng dẫn sử dụng', 'client:help')]
+export const clientHomeKeyboard = ctx => Markup.inlineKeyboard([
+  [Markup.button.callback(tr(ctx,'🔎 Tìm sản phẩm','🔎 Search'),'client:search'),Markup.button.callback(tr(ctx,'▦ Danh mục','▦ Categories'),'client:categories')],
+  [Markup.button.callback(tr(ctx,'⭐ Đã lưu','⭐ Saved'),'client:favorites'),Markup.button.callback(tr(ctx,'👤 Tài khoản','👤 Account'),'client:profile')],
+  [Markup.button.callback(tr(ctx,'💬 Nhắn cho Nhật Linh','💬 Chat with Nhật Linh'),'client:support')],
+  [Markup.button.callback(tr(ctx,'Hướng dẫn','Help'),'client:help'),Markup.button.callback(switchLabel(ctx),switchData(ctx))]
 ]);
 
 export const adminHomeKeyboard = () => Markup.inlineKeyboard([

@@ -1,3 +1,5 @@
+import {languageOf} from '../services/client-language.js';
+import {pool} from '../db/pool.js';
 import { Telegraf, Telegram, Markup } from 'telegraf';
 import { env } from '../config/env.js';
 import { approveMemberAccessRequest, getMemberAccessRequest, listMemberAccounts, searchMemberAccounts, listMemberAccessRequests, setMemberAccountActive, unbindMemberTelegram, resetMemberPassword } from '../services/member-auth.service.js';
@@ -240,7 +242,10 @@ adminBot.action(/^admin:account:approve:(\d+)$/, async ctx => {
   try {
     const credentials=await approveMemberAccessRequest({telegramId,createdBy:ctx.from.id});
     try {
+      const english=await languageOf(pool,telegramId)==='en';
       await clientTelegram.sendMessage(telegramId,
+        english?'🎉 Access approved\n\nUsername: '+credentials.username+'\nTemporary password: '+credentials.password+
+          '\n\nKeep these details safe. Use the button below to sign in and never share your password.':
         '🎉 TÀI KHOẢN MEMBER ĐÃ ĐƯỢC CẤP QUYỀN\n\n'+
         'Yêu cầu truy cập của bạn đã được Admin phê duyệt.\n\n'+
         '🔐 THÔNG TIN ĐĂNG NHẬP\n'+
@@ -248,9 +253,9 @@ adminBot.action(/^admin:account:approve:(\d+)$/, async ctx => {
         'Mật khẩu tạm thời: '+credentials.password+'\n\n'+
         'Hãy lưu thông tin này an toàn và đăng nhập bằng nút bên dưới. Không chia sẻ mật khẩu cho người khác.',
         Markup.inlineKeyboard([
-          [{ text: '📋 Sao chép tài khoản', copy_text: { text: credentials.username } }],
-          [{ text: '📋 Sao chép mật khẩu', copy_text: { text: credentials.password } }],
-          [Markup.button.callback('🔐 ĐĂNG NHẬP','client:login')]
+          [{ text: english?'📋 Copy username':'📋 Sao chép tài khoản', copy_text: { text: credentials.username } }],
+          [{ text: english?'📋 Copy password':'📋 Sao chép mật khẩu', copy_text: { text: credentials.password } }],
+          [Markup.button.callback(english?'🔐 Sign in':'🔐 ĐĂNG NHẬP','client:login')]
         ])
       );
       await renderScreen(ctx,'✅ ĐÃ CẤP TÀI KHOẢN MEMBER\n\nTên hiển thị: '+credentials.displayName+'\nUsername: '+credentials.username+'\nTelegram ID: '+telegramId+'\n\nHệ thống đã gửi thông tin đăng nhập trực tiếp đến Member Bot. Mật khẩu chỉ hiển thị trong tin nhắn gửi cho Member.',
@@ -306,14 +311,17 @@ adminBot.action(/^admin:account:reset:([a-zA-Z0-9_.-]+)$/, async ctx => {
   const username=ctx.match[1];
   try {
     const result=await resetMemberPassword(username,ctx.from.id);
+    const english=await languageOf(pool,result.telegramId)==='en';
     await clientTelegram.sendMessage(result.telegramId,
+      english?'🔐 Password reset\n\nUsername: '+username+'\nNew password: '+result.password+
+        '\n\nYour previous session has been revoked. Please sign in again and keep this password private.':
       '🔐 MẬT KHẨU MEMBER ĐÃ ĐƯỢC ĐẶT LẠI\n\n'+
       'Admin đã tạo mật khẩu mới cho tài khoản: '+username+'\n'+
       'Mật khẩu mới: '+result.password+'\n\n'+
       'Phiên đăng nhập cũ đã bị thu hồi. Hãy đăng nhập lại và không chia sẻ mật khẩu cho người khác.',
       Markup.inlineKeyboard([
-        [{text:'📋 Sao chép mật khẩu',copy_text:{text:result.password}}],
-        [Markup.button.callback('🔐 ĐĂNG NHẬP','client:login')]
+        [{text:english?'📋 Copy password':'📋 Sao chép mật khẩu',copy_text:{text:result.password}}],
+        [Markup.button.callback(english?'🔐 Sign in':'🔐 ĐĂNG NHẬP','client:login')]
       ])
     );
     await renderScreen(ctx,'✅ Đã đặt lại mật khẩu cho '+username+' và gửi mật khẩu mới qua Member Bot. Phiên đăng nhập cũ đã bị thu hồi.',

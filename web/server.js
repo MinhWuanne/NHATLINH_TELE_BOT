@@ -1,7 +1,8 @@
+import {languageOf} from '../src/services/client-language.js';
 import {prepareReply,readChatPhoto} from '../src/services/support-photo.js';
 import {parseAlbum} from '../src/services/campaign-photo.js';
 import {Telegram} from 'telegraf';
-import {inbox,reply,deleteMember,release,pruneSupport,HISTORY_DAYS} from '../src/services/support.js';
+import {inbox,reply,deleteMember,release,pruneSupport,HISTORY_DAYS,countMissed} from '../src/services/support.js';
 import {access,deny,log,network,permitted} from './access.js';
 import {change,coordinator,probeTelegram,report} from './routing.js';
 import {createServer as httpsServer} from 'node:https';
@@ -71,7 +72,11 @@ async function api(path,d,user){
     if(!bytes)throw Error('Không tìm thấy ảnh của thông báo.');
     return {photo:bytes.toString('base64')};
   }
-  if(path==='/status')return demo?demoReport():report(pool);
+  if(path==='/status'){
+    const status=demo?demoReport():await report(pool);
+    if(permitted(user.role,'/inbox'))status.missed=demo?Number(!demoLive.has(2)&&!demoChats.get(2).length):await countMissed(pool);
+    return status;
+  }
   if(path==='/control'||path==='/switch'){
     if(!demo)return change(pool,user.id,d,path==='/switch');
     if(path==='/switch')demoTarget=d.name;
@@ -102,20 +107,27 @@ async function api(path,d,user){
   if(path==='/inbox'){
     if(!demo)return inbox(pool,d.id,d.cursor);
     const threads=demoMembers.filter(m=>demoChats.has(m.id)).map(m=>({
-      ...m,signed_in:m.is_active,recent:true,available:!!m.is_active,seconds_ago:m.id*45,
+      ...m,lang:m.id===2?'en':'vi',keyword:m.id===2?'winsvr':null,result_count:m.id===2?0:null,
+      missed:m.id===2&&!demoLive.has(m.id)&&!demoChats.get(m.id).length,preview:demoChats.get(m.id).at(-1)?.body,
+      signed_in:m.is_active,recent:true,available:!!m.is_active,seconds_ago:m.id*45,
       activity:m.id===1?'SUPPORT':'PRODUCT',product:sample[m.id-1].name,sku:sample[m.id-1].sku,
       agent:demoLive.has(m.id)?user.id:null,live_id:demoLive.get(m.id)??null,
       delivery:demoChats.get(m.id).at(-1)?.delivery
     }));
     const selected=threads.find(t=>t.id===d.id)||threads[0];
-    return {threads,selected,messages:demoChats.get(selected?.id)||[],days:HISTORY_DAYS};
+    const lookups=selected?.id===2?[
+      {query_text:'Hi',result_count:null,created_at:new Date(Date.now()-90000),products:[]},
+      {query_text:'winsvr',result_count:0,created_at:new Date(Date.now()-60000),products:[]}
+    ]:[];
+    return {threads,selected,lookups,messages:demoChats.get(selected?.id)||[],days:HISTORY_DAYS};
   }
   if(path==='/release'){
     if(demo){demoLive.delete(d.id);return {notified:true}}
     const chat=await release(pool,user.id,d);
     try{
       const telegram=await supportTelegram();
-      await telegram.sendMessage(chat,'Đã kết thúc hỗ trợ trực tiếp. Gõ tên hoặc mã hàng để tra cứu. Gửi /support nếu bạn cần nhắn thêm.');
+      const lang=await languageOf(pool,chat);
+      await telegram.sendMessage(chat,lang==='en'?'Live chat ended. Enter a product name or SKU to search. Use /support to contact us again.':'Đã kết thúc hỗ trợ trực tiếp. Gõ tên hoặc mã hàng để tra cứu. Gửi /support nếu bạn cần nhắn thêm.');
       return {notified:true};
     }catch{return {notified:false}}
   }
@@ -242,7 +254,7 @@ async function handle(req,res){
     res.end(JSON.stringify(result));
   }catch(e){
     res.writeHead(e.status||400);
-    res.end(e.code?'Lỗi máy chủ. Kiểm tra kết nối và migration đến 013.':e.message);
+    res.end(e.code?'Lỗi máy chủ. Kiểm tra kết nối và migration đến 014.':e.message);
   }
 }
 const server=tls?httpsServer({
@@ -254,6 +266,7 @@ if(!demo){
   await pool.query('SELECT live_id FROM support_sessions LIMIT 0');
   await pool.query('SELECT telegram_file_id FROM support_photos LIMIT 0');
   await pool.query('SELECT slot FROM campaign_photos LIMIT 0');
+  await pool.query('SELECT l.id FROM support_lookups l JOIN client_languages p ON p.telegram_id=l.chat_id LIMIT 0');
   const clean=()=>pruneSupport(pool).catch(e=>console.warn('Chưa dọn được dữ liệu hỗ trợ',e.code));
   await clean();
   setInterval(clean,3600000).unref();

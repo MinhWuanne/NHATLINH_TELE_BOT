@@ -6,7 +6,9 @@
 
 [Tham khảo khi có máy chủ Ubuntu 24.04](docs/VPS.md)
 
-Xem [hướng dẫn chạy thử và triển khai](HUONG-DAN.md). Chạy `npm run demo` để thử và `npm run web` để quản lý hai bot trên MySQL sau khi hoàn tất migration đến 013 và tạo tài khoản bằng `npm run web:admin -- bootstrap`. Không chạy đồng thời npm start với Web Admin. Lệnh npm start cũng chạy Web Admin.
+Xem [hướng dẫn chạy thử và triển khai](HUONG-DAN.md). Chạy `npm run demo` để thử và `npm run web` để quản lý hai bot trên MySQL sau khi hoàn tất migration đến 014 và tạo tài khoản bằng `npm run web:admin -- bootstrap`. Không chạy đồng thời npm start với Web Admin. Lệnh npm start cũng chạy Web Admin.
+
+**Bản 014** thêm cảnh báo tra cứu không có kết quả trong Hộp thư, hiển thị đoạn trao đổi trước khi tiếp quản, nút Việt / English và danh sách tên sản phẩm đầy đủ. Từ 013, sao lưu MySQL rồi chạy [014_client_context.sql](database/migrations/014_client_context.sql). [Hướng dẫn](docs/WEB-ADMIN.md#hộp-thư-và-hỗ-trợ-trực-tiếp).
 
 **Bản 013** thêm ảnh hai chiều trong Hộp thư và album thông báo tối đa 10 ảnh. Từ 012, sao lưu MySQL rồi chạy [013_support_photos.sql](database/migrations/013_support_photos.sql) trước khi khởi động. [Hướng dẫn thao tác](docs/WEB-ADMIN.md#ảnh-trong-thông-báo-telegram).
 

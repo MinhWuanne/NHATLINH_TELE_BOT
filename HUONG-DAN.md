@@ -34,11 +34,11 @@ Chỉ ghi khi bấm Xác nhận cập nhật. Sản phẩm trong danh sách đư
 
 ## Thử hỗ trợ trực tiếp
 
-Mở Hộp thư trong demo. Chọn khách thứ hai đang xem sản phẩm, dán một ảnh hoặc nhập lời chào rồi bấm Gửi và tiếp quản. Kiểm tra bộ lọc Tôi phụ trách, sau đó bấm Trả lại cho bot. Demo chỉ mô phỏng thao tác quản trị.
+Mở Hộp thư trong demo. Chọn bộ lọc Không có kết quả, mở khách thứ hai đã nhập winsvr, dán một ảnh hoặc nhập lời chào rồi bấm Gửi và tiếp quản. Kiểm tra bộ lọc Tôi phụ trách, sau đó bấm Trả lại cho bot. Demo chỉ mô phỏng thao tác quản trị.
 
 ## Chạy thật với MySQL 8
 
-Đọc [hướng dẫn nâng cấp, tạo tài khoản và chuyển máy](docs/WEB-ADMIN.md) trước khi chạy. Bản nâng cấp từ 008 cần migration 009, 010, 011, 012 và 013. Nếu đang ở bản 012, sao lưu MySQL và chỉ chạy database/migrations/013_support_photos.sql. Sao lưu trước khi bật bản 012 vì hộp thư tự dọn tin quá 30 ngày và chỉ giữ 100 tin gần nhất mỗi cuộc. Dùng [hướng dẫn VPS](docs/VPS.md) nếu có máy chạy Linux. Lần cài mới mặc định tắt bot. Kiểm tra các chiến dịch cũ trước khi bật vì lịch còn hiệu lực và lượt xử lý dở có thể tiếp tục. Telegram có thể trả cập nhật còn chờ sau khi khởi động.
+Đọc [hướng dẫn nâng cấp, tạo tài khoản và chuyển máy](docs/WEB-ADMIN.md) trước khi chạy. Bản nâng cấp từ 008 cần migration 009, 010, 011, 012, 013 và 014. Nếu đang ở bản 013, sao lưu MySQL và chỉ chạy database/migrations/014_client_context.sql. Sao lưu trước khi bật bản 012 vì hộp thư tự dọn tin quá 30 ngày và chỉ giữ 100 tin gần nhất mỗi cuộc. Dùng [hướng dẫn VPS](docs/VPS.md) nếu có máy chạy Linux. Lần cài mới mặc định tắt bot. Kiểm tra các chiến dịch cũ trước khi bật vì lịch còn hiệu lực và lượt xử lý dở có thể tiếp tục. Telegram có thể trả cập nhật còn chờ sau khi khởi động.
 
 ## Đường nối AMIS Kế toán
 

@@ -31,12 +31,14 @@ async function main() {
   await recoverInterruptedDeliveries();
   await Promise.all([
     clientBot.telegram.setMyCommands([
-      { command: 'start', description: 'Mở giao diện tra cứu sản phẩm' },
-      { command: 'help', description: 'Hướng dẫn sử dụng bot' },
-      { command: 'support', description: 'Nhắn cho nhân viên Nhật Linh' },
-      { command: 'endchat', description: 'Kết thúc hỗ trợ và tra cứu sản phẩm' },
-      { command: 'consent', description: 'Đồng ý nhận tin chiến dịch' },
-      { command: 'stop', description: 'Ngừng nhận tin chiến dịch' }
+      { command: 'start', description: 'Trang chủ / Home' },
+      { command: 'language', description: 'Tiếng Việt / English' },
+      { command: 'search', description: 'Tìm sản phẩm / Search' },
+      { command: 'help', description: 'Hướng dẫn / Help' },
+      { command: 'support', description: 'Nhắn nhân viên / Contact support' },
+      { command: 'endchat', description: 'Kết thúc hỗ trợ / End chat' },
+      { command: 'consent', description: 'Nhận thông báo / Subscribe' },
+      { command: 'stop', description: 'Ngừng nhận tin / Unsubscribe' }
     ]),
     adminBot.telegram.setMyCommands([
       { command: 'start', description: 'Mở bảng điều khiển quản trị' },

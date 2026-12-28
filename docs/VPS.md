@@ -45,7 +45,8 @@ sudo mysql nhatlinh_tele_bot < database/migrations/009_web_access_and_sources.sq
 sudo mysql nhatlinh_tele_bot < database/migrations/010_support.sql &&
 sudo mysql nhatlinh_tele_bot < database/migrations/011_campaign_photos.sql &&
 sudo mysql nhatlinh_tele_bot < database/migrations/012_live_support.sql &&
-sudo mysql nhatlinh_tele_bot < database/migrations/013_support_photos.sql
+sudo mysql nhatlinh_tele_bot < database/migrations/013_support_photos.sql &&
+sudo mysql nhatlinh_tele_bot < database/migrations/014_client_context.sql
 ```
 
 Tạo tài khoản dành riêng cho ứng dụng nếu chưa có. Mở `sudo mysql` và chạy các lệnh sau. Lưu mật khẩu được sinh ra ở dòng CREATE USER để điền vào .env.
