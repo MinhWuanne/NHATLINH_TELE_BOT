@@ -1,14 +1,20 @@
 # Bàn giao dự án Nhật Linh
 
-**Ngân sách hạ tầng 0 đồng, không dùng tên miền riêng. Web Admin là kênh quản trị chính.** Mã ứng dụng tại [1c570b4](https://github.com/MinhWuanne/NHATLINH_TELE_BOT/commit/1c570b4c6df051ee3119d85636b93613368323b6) chưa được xác nhận triển khai 24/7. Database hiện ở localhost. Đã có hai bot Telegram, chưa xác nhận nơi đang chạy.
+**Ngân sách hạ tầng 0 đồng, không dùng tên miền riêng. Web Admin là kênh quản trị chính.** Mã ứng dụng tại [1c570b4](https://github.com/MinhWuanne/NHATLINH_TELE_BOT/commit/1c570b4c6df051ee3119d85636b93613368323b6) đang dùng MySQL tại localhost. Hiện không có máy tính có thể bật 24/7. Đã có hai bot Telegram, chưa xác nhận nơi đang chạy.
 
 ## 1. Phạm vi đã thống nhất
+
+| Quy mô | Thông tin chủ dự án xác nhận |
+|---|---|
+| Danh mục | Khoảng 400 sản phẩm hiện có |
+| Khách dùng Telegram | Dự kiến khoảng 100 người, chưa xác định số truy cập đồng thời |
+| Quản trị | 3–7 thành viên, chỉ truy cập Web Admin từ mạng hoặc thiết bị được duyệt |
 
 - Khách dùng Telegram để tìm sản phẩm, xem thông số, kiểm tra tồn, theo dõi sản phẩm, nhận thông báo giới thiệu hàng và lấy thông tin liên hệ.
 - Không công khai giá. Không thêm yêu cầu báo giá, giỏ hàng, đơn hàng, thanh toán hoặc quy trình bán hàng vào bot. Giao dịch diễn ra qua người liên hệ.
 - Web Admin là nơi thao tác chính. Telegram Admin Bot chỉ là kênh phụ. Ưu tiên chuyển các thao tác còn phụ thuộc Admin Bot như tạo sản phẩm, quản lý danh mục và thành viên lên web. Giữ cả hai bot hiện có.
 - Admin dùng website để quản lý danh sách, nhập tồn, cập nhật liên hệ, chọn mặt hàng muốn chào, xem trước và lên lịch thông báo. Admin cần bật hoặc tạm dừng bot mà vẫn truy cập được website.
-- Mục tiêu vận hành là chạy 24/7 khi admin bật bot, kể cả khi máy cá nhân đã tắt. Chỉ xem xét gói miễn phí. Không tự kích hoạt gói trả phí hoặc dựa vào ưu đãi dùng thử có thời hạn để vận hành lâu dài.
+- Mục tiêu dài hạn khi có hạ tầng phù hợp là chạy 24/7 khi admin bật bot, kể cả khi máy cá nhân đã tắt. Chỉ xem xét gói miễn phí. Không tự kích hoạt gói trả phí hoặc dựa vào ưu đãi dùng thử có thời hạn để vận hành lâu dài.
 
 ## 2. Bắt đầu với bản hiện có
 
@@ -48,20 +54,39 @@ Chủ dự án có thể tạo tài khoản Aiven, Vercel và Render trên gói 
 | [Vercel Hobby](https://vercel.com/pricing) | Chỉ dành cho cá nhân, phi thương mại. Loại khỏi phương án vận hành website doanh nghiệp Nhật Linh. |
 | [Render Free](https://render.com/docs/free) | Web service ngủ sau 15 phút không có lưu lượng đến. Long polling gọi ra ngoài và bộ lập lịch trong tiến trình chưa bảo đảm chạy liên tục ở đây. Nếu thử webhook, vẫn cần giải pháp cho tác vụ theo lịch khi không có khách nhắn. |
 
-**Đề xuất cần xác nhận trước tiên** là dùng máy sẵn có có thể bật liên tục với MySQL hiện tại, Web Admin, hai bot và scheduler. Cách này tránh phí thuê mới, vẫn phụ thuộc nguồn điện, Internet và chi phí vận hành máy. Nếu máy tắt hoặc ngủ, bot và lịch cũng dừng. Giữ trang quản trị ở localhost hoặc qua kênh riêng. Không mở trực tiếp cổng web hoặc MySQL ra Internet. [Tài liệu VPS](VPS.md) chỉ là tham khảo cho máy Linux phù hợp.
+### Chuyển nơi chạy bot theo hai chiều · yêu cầu chưa triển khai
 
-Nếu không có máy chạy liên tục, cần đánh giá lại khả năng đáp ứng lịch gửi và thời gian hoạt động trước khi cam kết 24/7. Không tự chuyển database, tách frontend hoặc đổi sang webhook chỉ vì có tài khoản miễn phí.
+**Hiện tại** có thể chạy tạm trên máy cá nhân trong giờ máy hoạt động. Khi máy tắt, ngủ hoặc mất kết nối, không thể bảo đảm tra cứu hay gửi đúng giờ. Không coi máy này là nguồn chạy 24/7. Đặc biệt, nếu cả web và MySQL cùng ở máy đó thì admin cũng không thể dùng web để bật máy từ xa.
+
+**Khi có hạ tầng chạy liên tục**, máy chủ là nơi chạy chính. Máy cá nhân là phương án dự phòng, chỉ nhận việc khi được chuyển quyền. Có thể chuyển ngược về máy chủ sau khi khôi phục. Đây là chuyển nơi thực thi hai bot và bộ lập lịch, độc lập với việc chọn nguồn tồn kho Excel hay AMIS. [Tài liệu VPS](VPS.md) chỉ áp dụng nếu có máy Linux phù hợp.
+
+Đề xuất cho phiên bản đầu là chuyển thủ công có xác nhận trên Web Admin, chưa tự động chuyển khi mất mạng.
+
+1. Hiển thị nơi đang chạy, lần liên lạc gần nhất, trạng thái từng máy và trạng thái bật/tạm dừng do admin đặt. Tách nút **Chuyển nơi chạy** khỏi **Khởi chạy/Tạm dừng**. Chỉ cho người có quyền vận hành chuyển máy.
+2. Trước khi chuyển, kiểm tra máy đích đang trực tuyến, kết nối được Telegram và cùng nguồn dữ liệu. Khi chuyển sang máy chủ, phải đặt MySQL và thông tin điều phối ở nơi vẫn truy cập được khi máy cá nhân tắt. Không dùng hai bản localhost ghi độc lập. Nếu chính máy chủ chứa DB bị hỏng, máy phụ cũng cần DB được khôi phục mới có thể tiếp quản.
+3. Máy cũ ngừng nhận việc mới, hoàn tất hoặc đánh dấu lượt gửi chưa rõ kết quả. Chỉ cấp quyền chạy cho máy đích sau khi máy cũ nhả quyền hoặc hết hạn quyền chạy độc quyền. Máy mất quyền phải dừng nhận cập nhật và gửi tin. Nếu không xác minh được quyền, giữ trạng thái dừng. Chặn tiến trình cũ tự khởi chạy lại khi có mạng.
+4. Kiểm tra tiến trình đích, ghi người chuyển, thời gian, nguồn, đích và kết quả. Giữ trạng thái tạm dừng qua các lần chuyển, giữ lịch và nhật ký gửi. Không tự gửi lại tin chưa rõ kết quả. Khi chuyển ngược, áp dụng cùng quy trình.
+
+### Truy cập Web Admin · yêu cầu chưa triển khai
+
+- Mỗi thành viên có tài khoản riêng, có thể thu hồi quyền và xem lịch sử thao tác theo người. Đề xuất tách quyền quản lý sản phẩm, gửi thông báo, điều khiển bot và quản lý tài khoản. Chờ chủ dự án chốt phân công.
+- Ngoài đăng nhập, giới hạn truy cập bằng danh sách mạng được phép hoặc thiết bị đã đăng ký. Chưa chọn cơ chế cụ thể. Áp dụng cho cả giao diện và API. Từ chối truy cập ngoài phạm vi được duyệt. Quy định này dành cho quản trị, không giới hạn mạng của khách Telegram.
+- Bản hiện tại dùng liên kết riêng cho một người và một WEB_ADMIN_ID. Không chia sẻ liên kết này cho cả nhóm. Không công khai cổng quản trị, MySQL hoặc danh sách IP và thiết bị trong repo.
 
 ## 5. Các thông tin còn thiếu
 
-- Máy đang chạy MySQL có thể bật 24/7 không? Hệ điều hành nào? Admin cần truy cập từ máy đó hay từ xa?
-- MySQL đang ở phiên bản và migration nào? Có bản sao lưu khôi phục được chưa? Hai bot hiện chạy ở đâu?
-- Bao nhiêu sản phẩm, khách hàng, nhóm và người nhận mỗi đợt? Tần suất cập nhật tồn và gửi tin thế nào?
-- Kho nào làm chuẩn? Có bao nhiêu người quản trị? Khi tích hợp AMIS, đơn vị có quyền đọc dữ liệu nào?
+- Ưu tiên duyệt theo mạng văn phòng, theo từng thiết bị hay kết hợp cả hai? IP văn phòng cố định hay thay đổi? Có cần truy cập từ điện thoại bên ngoài văn phòng?
+- Ai được duyệt thành viên, chuyển nơi chạy, bật/tắt bot, nhập tồn và xác nhận gửi tin?
+- Máy cá nhân dùng hệ điều hành nào? MySQL đang ở phiên bản và migration nào? Có bản sao lưu khôi phục được chưa? Hai bot hiện chạy ở đâu?
+- Có bao nhiêu nhóm và người nhận mỗi đợt? Tần suất cập nhật tồn và gửi tin thế nào? Kho nào làm chuẩn? Khi tích hợp AMIS, đơn vị có quyền đọc dữ liệu nào?
 
 Chỉ ghi câu trả lời không nhạy cảm vào repo công khai. Giữ mật khẩu, token, liên kết quản trị, chuỗi kết nối, file khách hàng và bản sao DB ngoài Git.
 
 ## 6. Tiêu chí nghiệm thu trước khi vận hành
+
+- [ ] Thử chuyển máy cá nhân → máy chủ → máy cá nhân khi có lịch đang chạy. Mỗi thời điểm chỉ một máy xử lý cập nhật và gửi. Kiểm tra máy cũ kết nối lại, máy đích ngoại tuyến và mất kết nối DB.
+- [ ] Chuyển nơi chạy lúc bot đang tạm dừng và xác nhận cả hai máy đều không tự bật bot.
+- [ ] Thử tài khoản hợp lệ trên mạng hoặc thiết bị được duyệt và ngoài phạm vi. Kiểm tra cả API, quyền từng người, thu hồi quyền và nhật ký thao tác.
 
 - [ ] Kiểm tra phục hồi bản sao MySQL, đối chiếu sản phẩm và số tồn mẫu trước khi chuyển nguồn.
 - [ ] Xác nhận khách tra cứu đúng, có liên hệ và không thấy giá hay tên VAT nội bộ.
