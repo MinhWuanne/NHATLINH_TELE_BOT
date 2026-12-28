@@ -310,9 +310,9 @@ CREATE TABLE IF NOT EXISTS message_campaign_recipients (
   CONSTRAINT fk_campaign_recipient_campaign FOREIGN KEY(campaign_id)
     REFERENCES message_campaigns(id) ON UPDATE CASCADE ON DELETE CASCADE,
   CONSTRAINT fk_campaign_recipient_group FOREIGN KEY(group_id)
-    REFERENCES telegram_groups(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+    REFERENCES telegram_groups(id) ON UPDATE RESTRICT ON DELETE RESTRICT,
   CONSTRAINT fk_campaign_recipient_contact FOREIGN KEY(contact_id)
-    REFERENCES telegram_contacts(id) ON UPDATE CASCADE ON DELETE RESTRICT
+    REFERENCES telegram_contacts(id) ON UPDATE RESTRICT ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- One row represents one exact planned occurrence. MISSED is terminal and never re-queued.
@@ -369,3 +369,23 @@ CREATE TABLE IF NOT EXISTS message_campaign_audit_logs (
   CONSTRAINT fk_campaign_audit_campaign FOREIGN KEY(campaign_id)
     REFERENCES message_campaigns(id) ON UPDATE CASCADE ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS catalog_bridge (
+ product_id BIGINT UNSIGNED NOT NULL,
+ warehouse_id BIGINT UNSIGNED NOT NULL,
+ misa_id VARCHAR(160) NULL,
+ vat_name VARCHAR(500) NULL,
+ source_type ENUM('SHEET','MISA') NOT NULL,
+ observed_at DATETIME(3) NOT NULL,
+ PRIMARY KEY(product_id,warehouse_id),
+ UNIQUE KEY uniq_item(warehouse_id,misa_id),
+ FOREIGN KEY(product_id) REFERENCES products(id),
+ FOREIGN KEY(warehouse_id) REFERENCES warehouses(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS bot_control (
+  id TINYINT UNSIGNED PRIMARY KEY,
+  enabled TINYINT(1) NOT NULL DEFAULT 0,
+  changed_by BIGINT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+INSERT IGNORE INTO bot_control(id,enabled) VALUES(1,0);

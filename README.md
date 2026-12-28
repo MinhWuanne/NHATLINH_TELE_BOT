@@ -1,3 +1,9 @@
+# Nhật Linh Web Admin
+
+[Triển khai VPS Ubuntu 24.04 để chạy 24/7](docs/VPS.md)
+
+Xem [hướng dẫn chạy thử và triển khai](HUONG-DAN.md). Chạy `npm run demo` để thử và `npm run web` để quản lý hai bot trên MySQL sau khi hoàn tất migration 007 và 008. Không chạy đồng thời npm start với Web Admin. Phần dưới giữ lại tài liệu của bản bot độc lập.
+
 # NhatLinh Telegram Product Catalogue
 
 Hai Telegram bot dùng chung một MySQL database:

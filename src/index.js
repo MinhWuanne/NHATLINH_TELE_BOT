@@ -28,28 +28,38 @@ async function main() {
       { command: 'campaign_pause', description: 'Tạm dừng chiến dịch' },
       { command: 'campaign_resume', description: 'Tiếp tục chiến dịch' },
       { command: 'campaign_cancel', description: 'Hủy chiến dịch' },
-      { command: 'campaign_report', description: 'Báo cáo gửi tin' },
       { command: 'campaign_report', description: 'Báo cáo gửi tin' }
     ])
   ]);
-  await Promise.all([clientBot.launch(), adminBot.launch()]);
+  await Promise.all([clientBot.telegram.getMe(), adminBot.telegram.getMe()]);
   stopCampaignScheduler = startCampaignScheduler(clientBot);
-  console.log('Client and Admin bots are running.');
+  console.log('Campaign scheduler started. Starting bots.');
+  const polling=Promise.all([clientBot.launch(),adminBot.launch()]);
+  process.send?.('ready');
+  await polling;
 }
 
+let stopping=false;
 async function shutdown(signal) {
+  if(stopping)return;
+  stopping=true;
   console.log(`Received ${signal}; stopping bots...`);
-  stopCampaignScheduler();
-  clientBot.stop(signal);
-  adminBot.stop(signal);
+  const drained=stopCampaignScheduler();
+  for(const bot of [clientBot,adminBot]){
+    try{bot.stop(signal)}catch{ /* polling not started */ }
+  }
+  await drained;
   await pool.end();
   process.exit(0);
 }
 
+process.on('message',msg=>{if(msg==='stop')shutdown('WEB')});
+process.once('disconnect',()=>shutdown('PARENT'));
 process.once('SIGINT', () => shutdown('SIGINT'));
 process.once('SIGTERM', () => shutdown('SIGTERM'));
 
 main().catch(async (error) => {
+  stopCampaignScheduler();
   console.error('Startup failed:', error);
   await pool.end();
   process.exit(1);

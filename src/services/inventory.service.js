@@ -93,6 +93,10 @@ export async function changeInventory({ productId, type, quantity, note, adminTe
       'SELECT id, name, sku FROM products WHERE id = ? AND is_active = 1 FOR UPDATE',
       [productId]
     );
+    const [[linked]]=await connection.execute(
+      "SELECT product_id FROM catalog_bridge WHERE product_id=? AND warehouse_id=? AND source_type='MISA' FOR UPDATE",
+      [productId,warehouse.id]);
+    if(linked) throw Error('Tồn mặt hàng này do AMIS quản lý.');
     const product = products[0];
     if (!product) throw new Error('Không tìm thấy sản phẩm đang hoạt động.');
 

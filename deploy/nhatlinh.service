@@ -1,0 +1,27 @@
+[Unit]
+Description=Nhat Linh Telegram and Web Admin
+After=network-online.target mysql.service
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=nhatlinh
+Group=nhatlinh
+WorkingDirectory=/opt/nhatlinh
+ExecStart=/usr/bin/node web/server.js
+Environment=WEB_LINK_FILE=/run/nhatlinh/admin-link
+RuntimeDirectory=nhatlinh
+RuntimeDirectoryMode=0700
+UMask=0077
+Restart=always
+RestartSec=15
+KillMode=mixed
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,33 @@
+import {fork} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+
+export function supervisor({demo=false,entry=new URL('../src/index.js',import.meta.url),retryMs=15000}={}){
+  let child,desired=false,status='STOPPED',timer,killTimer;
+  function start(){
+    desired=true;
+    if(child||timer)return;
+    if(demo){status='RUNNING';return}
+    status='STARTING';
+    const proc=fork(fileURLToPath(entry),[],{stdio:['ignore','inherit','inherit','ipc']});
+    child=proc;
+    proc.on('message',msg=>{
+      if(msg==='ready'&&desired&&child===proc)status='RUNNING';
+    });
+    proc.on('error',e=>console.error('Bot process error',e.code));
+    proc.once('close',()=>{
+      clearTimeout(killTimer);
+      child=null;
+      status=desired?'RETRY':'STOPPED';
+      if(desired)timer=setTimeout(()=>{timer=null;start()},retryMs);
+    });
+  }
+  function stop(){
+    desired=false;clearTimeout(timer);timer=null;
+    if(!child){status='STOPPED';return}
+    if(status==='STOPPING')return;
+    status='STOPPING';
+    if(child.connected)child.send('stop',()=>{});
+    killTimer=setTimeout(()=>child?.kill('SIGKILL'),20000);
+  }
+  return {start,stop,state:()=>({desired,status})};
+}

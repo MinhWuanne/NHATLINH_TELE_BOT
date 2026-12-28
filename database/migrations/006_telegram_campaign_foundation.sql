@@ -124,9 +124,9 @@ CREATE TABLE IF NOT EXISTS message_campaign_recipients (
   CONSTRAINT fk_campaign_recipient_campaign FOREIGN KEY(campaign_id)
     REFERENCES message_campaigns(id) ON UPDATE CASCADE ON DELETE CASCADE,
   CONSTRAINT fk_campaign_recipient_group FOREIGN KEY(group_id)
-    REFERENCES telegram_groups(id) ON UPDATE CASCADE ON DELETE RESTRICT,
+    REFERENCES telegram_groups(id) ON UPDATE RESTRICT ON DELETE RESTRICT,
   CONSTRAINT fk_campaign_recipient_contact FOREIGN KEY(contact_id)
-    REFERENCES telegram_contacts(id) ON UPDATE CASCADE ON DELETE RESTRICT
+    REFERENCES telegram_contacts(id) ON UPDATE RESTRICT ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- One row represents one exact planned occurrence. MISSED is terminal and never re-queued.

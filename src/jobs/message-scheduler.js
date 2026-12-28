@@ -58,7 +58,7 @@ async function claimDueSchedules() {
   } finally { connection.release(); }
 }
 
-async function processSchedule(bot,scheduleId) {
+async function processSchedule(bot,scheduleId,isStopped) {
   await pool.execute(
     `INSERT IGNORE INTO message_delivery_logs(schedule_id,campaign_recipient_id,status)
      SELECT ?,r.id,'PENDING' FROM message_campaign_recipients r
@@ -81,7 +81,7 @@ async function processSchedule(bot,scheduleId) {
   }
 
   const [deliveries]=await pool.execute(
-    `SELECT d.id,d.attempt_count,r.telegram_chat_id,r.target_type,r.contact_id
+    `SELECT d.id,d.attempt_count,r.telegram_chat_id,r.target_type,r.contact_id,r.group_id
      FROM message_delivery_logs d
      JOIN message_campaign_recipients r ON r.id=d.campaign_recipient_id
      WHERE d.schedule_id=? AND (
@@ -90,6 +90,10 @@ async function processSchedule(bot,scheduleId) {
      ORDER BY d.id`,[scheduleId]
   );
   for(const delivery of deliveries) {
+    if(isStopped())return;
+    const [[current]]=await pool.execute(
+      'SELECT c.status FROM message_campaigns c JOIN message_campaign_schedules s ON c.id=s.campaign_id WHERE s.id=?',[scheduleId]);
+    if(!['SCHEDULED','RUNNING'].includes(current?.status))return;
     const attempt=Number(delivery.attempt_count)+1;
     const [claim]=await pool.execute(
       `UPDATE message_delivery_logs SET status='SENDING',attempt_count=?,last_error=NULL
@@ -107,6 +111,15 @@ async function processSchedule(bot,scheduleId) {
         );
         if(!consent) {
           await pool.execute("UPDATE message_delivery_logs SET status='SKIPPED',next_retry_at=NULL,last_error='Marketing consent revoked or contact blocked' WHERE id=? AND status='SENDING'",[delivery.id]);
+          continue;
+        }
+      }
+      if(delivery.target_type==='GROUP'){
+        const [[allowed]]=await pool.execute(
+          'SELECT g.id FROM telegram_groups g JOIN telegram_group_settings s ON g.id=s.group_id WHERE g.id=? AND g.telegram_chat_id=? AND g.is_active=1 AND s.announcements_enabled=1',
+          [delivery.group_id,delivery.telegram_chat_id]);
+        if(!allowed){
+          await pool.execute("UPDATE message_delivery_logs SET status='SKIPPED',next_retry_at=NULL WHERE id=?",[delivery.id]);
           continue;
         }
       }
@@ -165,10 +178,10 @@ export function startCampaignScheduler(bot) {
       await markMissedSchedules();
       await claimDueSchedules();
       const [processing]=await pool.execute(
-        `SELECT id FROM message_campaign_schedules WHERE status='PROCESSING'
-         ORDER BY scheduled_at,id LIMIT 20`
+        `SELECT s.id FROM message_campaign_schedules s JOIN message_campaigns c ON c.id=s.campaign_id
+         WHERE s.status='PROCESSING' AND c.status<>'PAUSED' ORDER BY s.scheduled_at,s.id LIMIT 20`
       );
-      for(const row of processing) await processSchedule(bot,row.id);
+      for(const row of processing){if(stopped)break;await processSchedule(bot,row.id,()=>stopped)}
       await finalizeCampaigns();
     } catch(error) {
       console.error('Campaign scheduler tick failed:',error);
@@ -178,7 +191,7 @@ export function startCampaignScheduler(bot) {
     }
   }
   tick();
-  return ()=>{stopped=true;clearTimeout(timer);};
+  return async ()=>{stopped=true;clearTimeout(timer);while(running)await sleep(50);};
 }
 
 // An interrupted SENDING request has an ambiguous Telegram outcome. Never auto-send it
