@@ -163,7 +163,7 @@ export async function listCampaigns(limit=20) {
     `SELECT c.id,(SELECT COUNT(*) FROM campaign_photos p WHERE p.campaign_id=c.id) AS photo_count,c.name,c.message_text,c.parse_mode,c.status,c.schedule_type,DATE_FORMAT(c.start_date,'%Y-%m-%d') AS start_date,DATE_FORMAT(c.end_date,'%Y-%m-%d') AS end_date,TIME_FORMAT(c.send_time,'%H:%i:%s') AS send_time,c.timezone,
       (SELECT COUNT(*) FROM message_campaign_recipients r WHERE r.campaign_id=c.id) AS recipient_count,
       (SELECT COUNT(*) FROM message_campaign_schedules s WHERE s.campaign_id=c.id) AS schedule_count
-     FROM message_campaigns c ORDER BY c.created_at DESC LIMIT ?`,[safeLimit]
+     FROM message_campaigns c ORDER BY c.created_at DESC,c.id DESC LIMIT ?`,[safeLimit]
   );
   return rows.map(c=>({...c,has_photo:c.photo_count>0}));
 }

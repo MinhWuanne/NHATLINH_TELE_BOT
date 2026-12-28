@@ -141,7 +141,10 @@ try{
     await request('/draft',{...batch,photos:album.concat(photo)},b,400);
     await request('/draft',{...batch,photos:[photo,'bad']},b,400);
     await request('/draft',batch,b);
+    // Both drafts can be created in the same second. The higher ID must sort first.
+    await pool.query('UPDATE message_campaigns SET created_at=CURRENT_TIMESTAMP');
     const [saved]=(await request('/data',{},m)).data.campaigns;
+    assert.ok(saved.id>list[0].id);
     assert.equal(Number(saved.photo_count),10);
     assert.equal((await request('/photo',{id:saved.id,slot:10},m)).data.photo,album[9]);
     await request('/activate',{id:saved.id,private:true},a);
