@@ -1,8 +1,8 @@
 # Nhật Linh Web Admin
 
-**Người tiếp quản bắt đầu tại [Bàn giao dự án](docs/BAN-GIAO.md)** để nắm phạm vi Telegram, luồng Excel và AMIS, các lựa chọn hạ tầng, 10 câu hỏi cần xác nhận và tiêu chí nghiệm thu. Chưa chốt nền tảng triển khai 24/7.
+**Người tiếp quản bắt đầu tại [Bàn giao dự án](docs/BAN-GIAO.md)** để nắm phạm vi Telegram, luồng Excel và AMIS, giới hạn hạ tầng miễn phí và tiêu chí nghiệm thu. Ngân sách 0 đồng, không dùng tên miền riêng. Web Admin là kênh chính, Admin Bot là kênh phụ. MySQL hiện ở localhost. Nút kết nối trực tiếp MISA trên web đang ở mức yêu cầu.
 
-[Triển khai VPS Ubuntu 24.04 để chạy 24/7](docs/VPS.md)
+[Tham khảo khi có máy chủ Ubuntu 24.04](docs/VPS.md)
 
 Xem [hướng dẫn chạy thử và triển khai](HUONG-DAN.md). Chạy `npm run demo` để thử và `npm run web` để quản lý hai bot trên MySQL sau khi hoàn tất migration 007 và 008. Không chạy đồng thời npm start với Web Admin. Phần dưới giữ lại tài liệu của bản bot độc lập.
 
