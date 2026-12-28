@@ -106,6 +106,7 @@ export async function setMemberAccountActive(username, active, adminId) {
     const [rows] = await connection.execute('SELECT id FROM member_accounts WHERE username=? LIMIT 1 FOR UPDATE', [username]);
     if (!rows[0]) throw new Error('Không tìm thấy tài khoản.');
     await connection.execute('UPDATE member_accounts SET is_active=? WHERE id=?', [active ? 1 : 0, rows[0].id]);
+    if (!active) await connection.execute('DELETE FROM support_sessions WHERE account_id=?',[rows[0].id]);
     if (!active) await connection.execute(
       'UPDATE member_account_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE account_id=? AND revoked_at IS NULL', [rows[0].id]
     );
@@ -183,6 +184,7 @@ export async function unbindMemberTelegram(username, adminId) {
     await connection.execute(
       'UPDATE member_account_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE account_id=? AND revoked_at IS NULL', [rows[0].id]
     );
+    await connection.execute('DELETE FROM support_sessions WHERE account_id=?',[rows[0].id]);
     await connection.execute('UPDATE member_accounts SET telegram_user_id=NULL,pending_telegram_user_id=NULL WHERE id=?', [rows[0].id]);
     await connection.execute(
       'INSERT INTO admin_audit_logs(admin_telegram_id,action,entity_type,entity_id,new_data) VALUES(?,?,?,?,?)',
@@ -328,6 +330,7 @@ export async function endMemberSession(telegramId) {
   const [rows] = await pool.execute('SELECT id FROM member_accounts WHERE telegram_user_id=? AND is_active=1 LIMIT 1',[String(telegramId)]);
   if (!rows[0]) return false;
   await pool.execute('UPDATE member_account_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE account_id=? AND telegram_user_id=? AND revoked_at IS NULL',[rows[0].id,String(telegramId)]);
+  await pool.execute('DELETE FROM support_sessions WHERE account_id=? AND chat_id=?',[rows[0].id,String(telegramId)]);
   await pool.execute("INSERT INTO member_account_access_logs(account_id,telegram_user_id,event_type) VALUES(?,?, 'LOGOUT')",[rows[0].id,String(telegramId)]);
   return true;
 }
@@ -342,6 +345,7 @@ export async function resetMemberPassword(username, adminId) {
     const [rows] = await connection.execute('SELECT id,telegram_user_id FROM member_accounts WHERE username=? LIMIT 1 FOR UPDATE',[String(username)]);
     if (!rows[0]) throw new Error('Không tìm thấy tài khoản Member.');
     if (!rows[0].telegram_user_id) throw new Error('Tài khoản chưa liên kết Telegram ID nên không thể gửi mật khẩu mới.');
+    await connection.execute('DELETE FROM support_sessions WHERE account_id=?',[rows[0].id]);
     await connection.execute('UPDATE member_accounts SET password_salt=?,password_hash=? WHERE id=?',[salt,hash,rows[0].id]);
     await connection.execute('UPDATE member_account_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE account_id=? AND revoked_at IS NULL',[rows[0].id]);
     await connection.execute(

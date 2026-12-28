@@ -7,7 +7,7 @@ const hash=value=>createHash('sha256').update(value||'').digest('hex');
 export const roles=['STAFF','MANAGER','OWNER'];
 const routes=[
  ['/data','/photo','/status','/select','/visible','/draft','/edit','/logout'],
- ['/control','/export','/preview','/apply','/contact','/activate','/cancel','/members','/member','/inbox','/reply'],
+ ['/control','/export','/preview','/apply','/contact','/activate','/cancel','/members','/member','/inbox','/reply','/release'],
  ['/delete-member','/switch','/operators','/account','/device','/events']
 ];
 export function permitted(role,path){
@@ -78,6 +78,7 @@ export async function account(pool,actor,d){
       }else if(action!=='pair')deny();
       if(action!=='pair'){
         await c.execute('DELETE FROM web_sessions WHERE operator_id=?',[id]);
+        await c.execute('UPDATE support_sessions SET operator_id=NULL,live_id=NULL,live_until=NULL WHERE operator_id=?',[id]);
         if(action==='reset'||!d.active)await c.execute('DELETE FROM web_devices WHERE operator_id=?',[id]);
       }
     }

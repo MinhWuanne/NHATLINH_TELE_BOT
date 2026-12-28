@@ -22,6 +22,7 @@ try{
   await pool.query(schema.replaceAll('nhatlinh_tele_bot',database));
   await pool.query(await readFile('database/migrations/009_web_access_and_sources.sql','utf8'));
   await pool.query(await readFile('database/migrations/011_campaign_photos.sql','utf8'));
+  await pool.query(await readFile('database/migrations/012_live_support.sql','utf8'));
   const pc=supervisor({demo:true}),cloud=supervisor({demo:true});
   const probe=async()=>'123/456';
   const first=coordinator(pool,pc,'personal',probe);
@@ -122,7 +123,7 @@ try{
     const [[result]]=await pool.query("SELECT COUNT(*) AS total FROM message_delivery_logs WHERE status='SENT'");
     assert.equal(result.total,2);
     console.log('Scheduled photo upload and file_id reuse for two recipients OK');
-  }finally{await workerPool.end()}
+  }catch(e){await workerPool.end();throw e}
   await request('/login',staff,'',400);
   await request('/account',{id:1,action:'change',role:'STAFF',active:true},a,400);
   await request('/account',{id:4,action:'create',role:'OWNER'},m,403);
@@ -135,18 +136,102 @@ try{
   assert.equal(page.rows.length,10);
   assert.equal((await request('/members',{q:'demo0',active:'0'},a)).data.total,1);
   assert.equal((await request('/members',{q:'demo0',active:'1'},a)).data.total,0);
-  const {receive,reply,inbox}=await import('../src/services/support.js');
-  const member=page.rows[0];
-  await receive(pool,member.id,member.telegram_user_id,51,'Hello');
-  await receive(pool,member.id,member.telegram_user_id,51,'Hello');
-  const thread=await inbox(pool,member.id);
-  assert.equal(thread.messages.length,1);
-  const sent=[];
-  const message={id:member.id,last:thread.messages[0].id,body:'Chào bạn'};
-  await reply(pool,async chat=>{sent.push(chat);return {message_id:52}},1,message);
-  assert.deepEqual(sent,[String(member.telegram_user_id)]);
-  await assert.rejects(reply(pool,async()=>{},1,message));
-  await request('/inbox',{},b,403);
+  const {reply,inbox,pruneSupport,release}=await import('../src/services/support.js');
+  const {clientBot}=await import('../src/client/bot.js');
+  const {Telegram}=await import('telegraf');
+  const member=page.rows[0],id=member.id,chat=Number(member.telegram_user_id);
+  await pool.execute('INSERT INTO member_account_sessions(account_id,telegram_user_id) VALUES(?,?)',[id,chat]);
+  await pool.query("INSERT INTO categories(id,name) VALUES(900,'Demo')");
+  await pool.query("INSERT INTO products(id,category_id,sku,name) VALUES(901,900,'TEST-901','Test Item')");
+  const calls=[];
+  clientBot.botInfo={id:444,is_bot:true,username:'test_bot',first_name:'Test'};
+  clientBot.catch(e=>{throw e});
+  const original=Telegram.prototype.callApi;
+  Telegram.prototype.callApi=async function(method,args){
+    calls.push({method,args});
+    return {message_id:10000+calls.length};
+  };
+  const from={id:chat,first_name:'Test',is_bot:false};
+  function updateBot(n,text,button){
+    const message={message_id:n,from,chat:{id:chat,type:'private'},date:1,text,
+      entities:text.startsWith('/')?[{offset:0,length:text.length,type:'bot_command'}]:[]};
+    return clientBot.handleUpdate({update_id:n,...(button?{callback_query:{from,id:String(n),message,data:button}}:{message})});
+  }
+  try{
+    await updateBot(48,'/start');
+    await updateBot(49,'','client:product:901');
+    const active=(await request('/inbox',{id},m)).data;
+    assert.equal(active.selected.sku,'TEST-901');
+    assert.ok(active.selected.recent);
+    assert.equal(active.messages.length,0);
+    assert.equal((await request('/inbox',{id,cursor:active.cursor},m)).data.messages?.length??0,0);
+    await request('/inbox',{},b,403);
+    await request('/release',{id},b,403);
+    await request('/reply',{id},b,403);
+    await request('/reply',{id},m,400); // paused
+    const sent=[];
+    const send=async(chat,body,options)=>{
+      sent.push({chat,body,options});
+      return {message_id:500+sent.length};
+    };
+    const start={id,last:null,liveId:null,body:'Chào bạn'};
+    const attempts=await Promise.allSettled([1,3].map(actor=>reply(workerPool,send,actor,start)));
+    assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1);
+    const first=(await inbox(pool,id)).selected,agent=first.agent,other=agent===1?3:1;
+    assert.ok([1,3].includes(agent));
+    assert.equal(sent.length,1);
+    assert.equal(sent[0].chat,String(chat));
+    assert.ok(sent[0].body.includes('/endchat'));
+    const liveId=first.live_id,button=sent[0].options.reply_markup.inline_keyboard[0][0].callback_data;
+    await assert.rejects(release(pool,other,{id,liveId}));
+    const before=calls.length;
+    await updateBot(50,'Cần tư vấn');
+    await updateBot(51,'Có sẵn không?');
+    await updateBot(51,'Có sẵn không?');
+    assert.equal(calls.length,before);
+    const thread=await inbox(pool,id,active.cursor);
+    assert.equal(thread.messages.length,3);
+    assert.equal(thread.messages.at(-1).body,'Có sẵn không?');
+    assert.equal(thread.selected.agent,agent);
+    const next={id,liveId,last:thread.messages.at(-1).id,body:'Còn hàng'};
+    await assert.rejects(reply(pool,send,other,next));
+    await assert.rejects(reply(pool,send,agent,{...next,last:first.latest}));
+    await reply(pool,send,agent,next);
+    await updateBot(52,'/endchat');
+    assert.equal((await inbox(pool,id)).selected.agent,null);
+    await updateBot(53,'/support');
+    await updateBot(54,'Hỏi thêm');
+    const queued=(await inbox(pool,id)).selected;
+    assert.equal(queued.delivery,'RECEIVED');
+    await reply(pool,send,1,{...start,last:queued.latest});
+    await updateBot(55,'',button);
+    const resumed=(await inbox(pool,id)).selected;
+    assert.equal(resumed.agent,1);
+    const released=await request('/release',{id,liveId:resumed.live_id},a);
+    assert.equal(released.data.notified,false);
+    assert.equal((await inbox(pool,id)).selected.agent,null);
+    await updateBot(56,'/search');
+    assert.match(calls.at(-1).args.text,/TÌM KIẾM/);
+    await reply(pool,send,1,{...start,last:resumed.latest});
+    await pool.execute('UPDATE support_sessions SET live_until=CURRENT_TIMESTAMP-INTERVAL 1 SECOND WHERE account_id=?',[id]);
+    await updateBot(57,'Nội dung sau hết hạn');
+    assert.match(calls.at(-1).args.text,/hết hạn/);
+    const expired=await inbox(pool,id);
+    assert.equal(expired.selected.agent,null);
+    assert.ok(!JSON.stringify(expired).includes('Nội dung sau hết hạn'));
+    await assert.rejects(reply(pool,async()=>{throw Error('timeout')},1,{...start,last:expired.selected.latest}));
+    assert.equal((await inbox(pool,id)).selected.agent,null);
+    await pool.query('INSERT INTO support_messages(account_id,chat_id,body) VALUES ?',[Array.from({length:110},(_,i)=>[id,chat,'tin '+i])]);
+    await pool.execute("INSERT INTO support_messages(account_id,chat_id,body,created_at) VALUES(?,?,'old',CURRENT_TIMESTAMP-INTERVAL 120 DAY)",[id,chat]);
+    await pruneSupport(pool);
+    const [[counts]]=await pool.query('SELECT COUNT(*) AS total FROM support_messages');
+    assert.equal(counts.total,100);
+    assert.equal((await inbox(pool,id)).messages.at(-1).body,'tin 109');
+    await updateBot(58,'/logout');
+    await assert.rejects(reply(pool,send,1,{...start,last:(await inbox(pool,id)).selected.latest}));
+    assert.equal((await pool.query('SELECT account_id FROM support_sessions'))[0].length,0);
+    console.log('Product context, exclusive chat, bot routing, timeout, release, retention and logout OK');
+  }finally{Telegram.prototype.callApi=original;await workerPool.end()}
   await request('/delete-member',member,m,403);
   await request('/delete-member',{...member,username:'wrong'},a,400);
   await request('/delete-member',member,a);

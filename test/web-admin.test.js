@@ -27,3 +27,10 @@ test('Reject invalid source and missing, stale or unverifiable lease',async()=>{
   await assert.rejects(assertLease({execute:async()=>[[]]},'old'));
   await assert.rejects(assertLease({execute:async()=>{throw Error('offline')}},'test'));
 });
+test('Only managers and owners can inspect, claim or release support chats',()=>{
+  for(const route of ['/inbox','/reply','/release']){
+    assert.ok(!permitted('STAFF',route));
+    assert.ok(permitted('MANAGER',route));
+    assert.ok(permitted('OWNER',route));
+  }
+});

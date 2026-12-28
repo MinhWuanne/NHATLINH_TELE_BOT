@@ -34,6 +34,7 @@ async function main() {
       { command: 'start', description: 'Mở giao diện tra cứu sản phẩm' },
       { command: 'help', description: 'Hướng dẫn sử dụng bot' },
       { command: 'support', description: 'Nhắn cho nhân viên Nhật Linh' },
+      { command: 'endchat', description: 'Kết thúc hỗ trợ và tra cứu sản phẩm' },
       { command: 'consent', description: 'Đồng ý nhận tin chiến dịch' },
       { command: 'stop', description: 'Ngừng nhận tin chiến dịch' }
     ]),

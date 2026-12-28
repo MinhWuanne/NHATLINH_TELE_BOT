@@ -1,4 +1,4 @@
-import { receive } from '../services/support.js';
+import { routeCustomer, productViewed } from '../services/support.js';
 import { Telegraf, Markup } from 'telegraf';
 import { env } from '../config/env.js';
 import { pool } from '../db/pool.js';
@@ -23,7 +23,7 @@ clientBot.catch((error, ctx) => {
 const supportPending=new Map();
 const html=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 const homeOptions=()=>({...clientHomeKeyboard(),parse_mode:'HTML'});
-const welcome=name=>'<b>Nhật Linh</b>  ·  Tra cứu sản phẩm\n\nXin chào, '+html(name)+'!\nGõ tên, mã hàng hoặc model để kiểm tra tồn kho.\n\n<i>Ví dụ</i>   <code>1.92T</code>  ·  <code>3.84T</code>';
+const welcome=name=>'<b>Nhật Linh</b>  ·  Tra cứu sản phẩm\n\nXin chào, '+html(name)+'!\nGõ tên, mã hàng hoặc model để kiểm tra tồn kho.\nNhân viên có thể xem sản phẩm gần nhất để hỗ trợ. Gửi /endchat để kết thúc trò chuyện.\n\n<i>Ví dụ</i>   <code>1.92T</code>  ·  <code>3.84T</code>';
 const authFlows = new Map();
 const AUTH_FLOW_TTL_MS = 10 * 60 * 1000;
 function pruneAuthFlows() {
@@ -69,7 +69,34 @@ clientBot.use(async (ctx, next) => {
   const account = await getAuthorizedMember(ctx.from.id);
   if (account) {
     ctx.state.memberAccount = account;
-    return next();
+    if(ctx.chat?.type!=='private'||authFlows.has(ctx.from.id))return next();
+    const callback=ctx.callbackQuery?.data||'';
+    const end=callback.match(/^client:endchat:(\d+)$/);
+    const exit=!!end||/^\/endchat(?:@\w+)?$/i.test(commandText);
+    if(callback==='client:logout'||/^\/logout(?:@\w+)?$/i.test(commandText))return next();
+    const plain=commandText&&!commandText.startsWith('/');
+    const pending=plain&&supportPending.get(ctx.from.id);
+    if(pending){
+      supportPending.delete(ctx.from.id);
+      if(pending.until<Date.now()||pending.accountId!==account.id)return ctx.reply('Đã hết thời gian nhập. Gửi /support để nhắn lại.');
+    }
+    const action=await routeCustomer(pool,account.id,ctx.from.id,{
+      activity:plain?'SEARCH':callback==='client:home'?'HOME':'BROWSE',
+      messageId:ctx.message?.message_id,text:plain?(pending?.topic||'')+commandText:null,
+      request:!!pending,exit,liveId:end?Number(end[1]):undefined
+    });
+    if(action==='BOT')return next();
+    pendingCategorySearch.delete(ctx.from.id);
+    if(action==='RECEIVED')return;
+    if(action==='REQUESTED')return ctx.reply('✓ Đã chuyển tin cho nhân viên. Bạn sẽ nhận phản hồi tại đây.',Markup.inlineKeyboard([[Markup.button.callback('Nhắn thêm','client:support')],homeButton()]));
+    if(action==='LIVE'){
+      const hint='Đang chat với nhân viên. Hãy gửi văn bản hoặc dùng /endchat để tra cứu.';
+      return ctx.callbackQuery?ctx.answerCbQuery(hint):ctx.reply(hint);
+    }
+    if(action==='STALE')return ctx.answerCbQuery('Nút này thuộc phiên cũ. Gửi /endchat để kết thúc phiên hiện tại.');
+    if(ctx.callbackQuery)await ctx.answerCbQuery();
+    const notice=action==='EXPIRED'?'Phiên hỗ trợ đã hết hạn. Tin vừa rồi chưa gửi cho nhân viên. Gửi /support nếu cần hỗ trợ tiếp.':'Đã trở lại chế độ tra cứu.';
+    return ctx.reply(notice+'\n\n'+welcome(account.username),homeOptions());
   }
 
   // Assigned accounts without an active session may authenticate; no other feature is exposed.
@@ -222,6 +249,7 @@ clientBot.start(async ctx => {
   authFlows.delete(ctx.from.id);
   const account = await getAuthorizedMember(ctx.from.id);
   if (account) {
+    await routeCustomer(pool,account.id,ctx.from.id,{exit:true});
     await userId(ctx);
     return ctx.reply(welcome(account.username),homeOptions());
   }
@@ -441,6 +469,7 @@ async function showFavorites(ctx, page = 0) {
 }
 
 async function showProductDetails(ctx, product) {
+  await productViewed(pool,ctx.state.memberAccount.id,ctx.from.id,product.id);
   const uid = await userId(ctx);
   const [[favorite]] = await pool.execute(
     'SELECT 1 FROM user_favorites WHERE bot_user_id = ? AND product_id = ? LIMIT 1',
@@ -542,7 +571,7 @@ async function askSupport(ctx){
   const topic=product?'Sản phẩm #'+product.id+' · '+product.name+'\n':'';
   pendingCategorySearch.delete(ctx.from.id);
   for(const [id,entry] of supportPending)if(entry.until<Date.now())supportPending.delete(id);
-  supportPending.set(ctx.from.id,{topic,until:Date.now()+300000});
+  supportPending.set(ctx.from.id,{accountId:ctx.state.memberAccount.id,topic,until:Date.now()+300000});
   return ctx.reply('💬 Nhật Linh  ·  Hỗ trợ\n\n'+topic+'Tin văn bản tiếp theo trong 5 phút sẽ được gửi cho nhân viên. Sau đó bạn có thể tìm hàng như bình thường. Không gửi mật khẩu hoặc mã xác thực.',Markup.inlineKeyboard([[Markup.button.callback('Hủy và về trang chủ','client:home')]]));
 }
 clientBot.command('support',askSupport);
@@ -562,20 +591,14 @@ clientBot.on('text', async ctx => {
       const ok = await verifyMemberLogin(authFlow.username, value, ctx.from.id);
       if (!ok) return ctx.reply('❌ Thông tin đăng nhập không đúng hoặc Telegram này chưa được Admin cấp quyền. Vui lòng kiểm tra username, mật khẩu và liên hệ Admin nếu cần đặt lại mật khẩu.');
       await establishMemberSession(authFlow.username, ctx.from.id);
+      const member=await getAuthorizedMember(ctx.from.id);
+      if(member)await routeCustomer(pool,member.id,ctx.from.id,{exit:true});
       await userId(ctx);
       return ctx.reply(welcome(authFlow.username),homeOptions());
     }
   }
   const query = ctx.message.text.trim();
   if (!query || query.startsWith('/')) return;
-  const pendingChat=supportPending.get(ctx.from.id);
-  if(pendingChat&&ctx.state.memberAccount&&ctx.chat.type==='private'){
-    supportPending.delete(ctx.from.id);
-    if(pendingChat.until<Date.now())return ctx.reply('Đã hết thời gian nhập. Gửi /support để nhắn lại.');
-    const saved=await receive(pool,ctx.state.memberAccount.id,ctx.from.id,ctx.message.message_id,pendingChat.topic+query);
-    if(!saved)return ctx.reply('Không ghi nhận được tin mới. Vui lòng kiểm tra tài khoản.');
-    return ctx.reply('✓ Đã chuyển tin cho nhân viên. Bạn sẽ nhận phản hồi tại đây.',Markup.inlineKeyboard([[Markup.button.callback('Nhắn thêm','client:support')],homeButton()]));
-  }
   // Comma-separated terms are alternatives (OR); spaces within a term retain existing AND matching.
   const queries = [...new Set(query.split(',').map(term => term.trim()).filter(Boolean))];
   if (!queries.length) return ctx.reply('Vui lòng nhập ít nhất một từ khóa hợp lệ.');
@@ -592,11 +615,8 @@ clientBot.on('text', async ctx => {
       ? await searchProductsAny(queries, env.productsPerPage, 0)
       : await searchProducts(queries[0], env.productsPerPage, 0);
 
-  const uid = await userId(ctx);
-  await pool.execute(
-    'INSERT INTO search_logs(bot_user_id, query_text, result_count) VALUES(?,?,?)',
-    [uid, query.slice(0, 500), result.total]
-  );
+  // Keep product context without retaining free-form customer text.
+  if(Number(result.total)===1&&result.rows[0])await productViewed(pool,ctx.state.memberAccount.id,ctx.from.id,result.rows[0].id);
 
   pruneSessions(searchSessions);
   searchSessions.set(ctx.from.id, {

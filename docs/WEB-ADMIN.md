@@ -2,7 +2,7 @@
 
 ## Cài đặt hoặc nâng cấp
 
-1. Dừng bot và Web Admin phiên bản cũ trên tất cả máy. Sao lưu MySQL. Với DB đã qua 008, chọn đúng database rồi chạy [009_web_access_and_sources.sql](../database/migrations/009_web_access_and_sources.sql) một lần. Sau 009, chạy [010_support.sql](../database/migrations/010_support.sql) để tạo hộp thư. Sau 010, chạy [011_campaign_photos.sql](../database/migrations/011_campaign_photos.sql) trước khi bật lại bot. DB mới dùng [schema.sql](../database/schema.sql). Migration giữ trạng thái bật của bảng bot_control. Nếu cần, tạm dừng bot trước khi nâng cấp.
+1. Dừng bot và Web Admin phiên bản cũ trên tất cả máy. Sao lưu MySQL. Với DB đã qua 008, chọn đúng database rồi chạy [009_web_access_and_sources.sql](../database/migrations/009_web_access_and_sources.sql) một lần. Sau 009, chạy [010_support.sql](../database/migrations/010_support.sql) để tạo hộp thư. Sau 010, chạy [011_campaign_photos.sql](../database/migrations/011_campaign_photos.sql) rồi [012_live_support.sql](../database/migrations/012_live_support.sql) trước khi bật lại bot. Nếu đang ở 011 chỉ cần chạy 012. Đọc mục dọn dữ liệu MySQL bên dưới trước khi khởi động. DB mới dùng [schema.sql](../database/schema.sql). Migration giữ trạng thái bật của bảng bot_control. Nếu cần, tạm dừng bot trước khi nâng cấp.
 2. Dùng Node.js 22, chạy `npm ci --ignore-scripts` và `npm run check`. Kiểm tra các biến trong [.env.example](../.env.example). Giữ thông tin riêng trong .env. Chọn WEB_ADMIN_ID là ID Telegram của người quản trị đầu tiên, thuộc ADMIN_TELEGRAM_IDS. Các tài khoản web khác không cần có quyền Admin Bot.
 3. Từ thư mục dự án, chạy một lần `npm run web:admin -- bootstrap`. Lưu riêng mật khẩu và mã ghép. Chạy `npm run web` hoặc dùng systemd. Mở http://127.0.0.1:4178, nhập ID và mật khẩu, bấm Đăng nhập. Nếu trình duyệt chưa được ghép, nhập tên máy và mã ở bước tiếp theo. Bản thử `npm run demo` chỉ mô phỏng điều phối, không dùng tài khoản thật.
 4. Vào **Hệ thống → Tài khoản Web Admin** để tạo tài khoản riêng cho từng người. Chuyển mật khẩu và mã cho đúng người qua các kênh riêng. Mã dùng một lần, hết hạn sau 15 phút. Trình duyệt đã ghép dùng cookie HttpOnly trong 90 ngày. Mỗi lần đăng nhập tạo phiên 8 giờ. Đăng xuất kết thúc phiên, không xóa ghép.
@@ -20,10 +20,23 @@ Với MySQL 8 dùng caching_sha2_password trên localhost, đặt DB_PUBLIC_KEY_
 4. Lưu nháp, mở Xem chi tiết, kiểm tra nội dung và ảnh rồi chọn người nhận và xác nhận lịch. Lưu nháp không gửi tin. Quyền kích hoạt và quy tắc đồng ý nhận tin giữ nguyên.
 5. Bảng campaign_photos giữ một ảnh nén cho mỗi chiến dịch để xem lại và gửi từ máy khác. Sau lần gửi thành công, bot dùng lại file_id Telegram. Ảnh vẫn còn khi hủy chiến dịch và được xóa khi xóa bản ghi chiến dịch.
 
-## Hộp thư và tài khoản
+## Hộp thư và hỗ trợ trực tiếp
 
-- Khách đã đăng nhập Telegram chọn Nhắn cho Nhật Linh, Hỏi nhân viên tại sản phẩm hoặc /support. Tin văn bản kế tiếp trong 5 phút vào hộp thư. Sau mỗi tin bot trở lại tìm kiếm. Dùng Nhắn thêm để gửi tiếp. Chọn Trang chủ để hủy. Nếu bot khởi động lại, mở lại /support.
-- Quản lý và Super Admin có thể trả lời qua Hộp thư khi bot đang chạy. Mỗi cuộc hiển thị 100 tin gần nhất, cập nhật sau khoảng 5 giây. Kiểm tra tin chưa rõ kết quả trước khi gửi lại. Chưa hỗ trợ tệp hoặc ảnh.
+- Đăng nhập Web Admin với quyền Quản lý hoặc Super Admin, mở Hộp thư. Lọc theo tên, khách vừa tương tác trong 15 phút, tin chờ phản hồi hoặc phiên mình phụ trách. Mốc thời gian là lần tương tác gần nhất với bot, không phải trạng thái online của Telegram. Hộp thư đang mở cập nhật khoảng 5 giây một lần.
+- Khách đăng nhập và mở sản phẩm hoặc tìm ra duy nhất một kết quả sẽ có tên, SKU gần nhất ở đầu hội thoại. Quản lý xem được những phiên trong 24 giờ qua và hội thoại còn lịch sử. Chỉ mở chat khi khách đã đăng nhập và vừa tương tác hoặc đã có hội thoại trong hạn lưu. Bot phải đang chạy để gửi.
+- Chọn khách, soạn lời hỗ trợ và bấm **Gửi và tiếp quản**. Khách nhận thông báo vào chế độ chat cùng tin đầu tiên. Mỗi phiên chỉ có một người phụ trách. Khi khách gửi văn bản tiếp theo, tin đi thẳng vào hộp thư. Các khách khác vẫn tra cứu bình thường. Không yêu cầu mật khẩu hoặc mã xác thực. Không tự gửi lại tin có trạng thái chưa rõ kết quả.
+- Bấm **Trả lại cho bot** để kết thúc. Nếu bot đang tắt, có thể giải phóng phiên dù không báo được cho khách. Khách có thể bấm **Kết thúc và tra cứu**, gõ `/endchat`, `/start` hoặc đăng xuất. Lệnh `/stop` vẫn dùng để ngừng nhận thông báo tiếp thị. Hỗ trợ trực tiếp chỉ nhận văn bản trong chat riêng.
+- Sau 15 phút không có tin từ hai bên, phiên hết hạn. Nếu khách gửi tin văn bản đầu tiên sau khi hết hạn, bot báo tin đó chưa chuyển để khách chủ động gửi lại. Đóng tab quản trị không tự kết thúc phiên. Hãy trả lại cho bot trước khi rời máy.
+- Ngoài phiên trực tiếp, khách vẫn có thể chọn **Nhắn cho Nhật Linh**, **Hỏi nhân viên** hoặc `/support`. Tin văn bản kế tiếp trong 5 phút vào hộp thư. Khách vẫn có thể tra cứu trước khi nhân viên tiếp quản.
+
+### Dữ liệu MySQL
+
+**Sao lưu trước khi chạy bản 012 lần đầu.** Khi khởi động và mỗi giờ sau đó, tiến trình Web Admin hoặc máy chỉ chạy bot dọn các tin hỗ trợ quá 30 ngày và chỉ giữ tối đa 100 tin mới nhất cho mỗi cặp tài khoản và chat, kể cả lịch sử bản cũ. Chỉ dọn bản sao trong MySQL. Không xóa tin trên Telegram. Dữ liệu có thể tạm vượt giới hạn giữa hai lần dọn. Hộp thư chỉ tải tối đa 100 tin trong hạn lưu và bỏ qua nội dung tin khi đồng bộ nếu không thay đổi.
+
+Bảng `support_sessions` giữ một dòng cho mỗi tài khoản, dùng chung khi đổi nguồn chạy. Dòng không còn phiên trực tiếp được dọn sau 24 giờ không hoạt động. Chỉ lưu loại thao tác và mã sản phẩm gần nhất, không sao chép trả lời tra cứu của bot. Bản 012 ngừng ghi từ khóa mới vào `search_logs`. Dữ liệu tìm kiếm cũ không bị xóa. Lịch gửi, ảnh thông báo và nhật ký đăng nhập vẫn độc lập.
+
+## Tài khoản
+
 - Hệ thống hiển thị 10 tài khoản/trang, lọc trạng thái, tìm ID hoặc tên thành viên. Phần tài khoản web còn lọc theo vai trò. Chỉ Super Admin xóa vĩnh viễn tài khoản thành viên Telegram bằng cách nhập đúng tên. Khóa nếu muốn có thể mở lại. Xóa cũng gỡ phiên, lịch sử truy cập, theo dõi, yêu cầu cấp quyền, hội thoại và rút đồng ý nhận tin. Không xóa tài khoản Telegram, dữ liệu kiểm toán hay tin đã gửi trong ứng dụng Telegram.
 - Chọn tất cả chỉ áp dụng cho sản phẩm đang hiển thị và còn hoạt động. Bỏ chọn xóa toàn bộ lựa chọn.
 
@@ -33,6 +46,7 @@ Với MySQL 8 dùng caching_sha2_password trên localhost, đặt DB_PUBLIC_KEY_
 |---|---|---|---|
 | Tra cứu, sửa tên, ẩn/hiện sản phẩm, chọn danh sách, soạn nháp | Có | Có | Có |
 | Xuất Excel, nhập tồn kho, sửa liên hệ, kích hoạt/hủy thông báo | — | Có | Có |
+| Xem phiên khách, tiếp quản trò chuyện và trả lại cho bot | — | Có | Có |
 | Khóa/mở thành viên Telegram, bật/tạm dừng bot | — | Có | Có |
 | Chuyển máy, quản lý tài khoản web, ghép/thu hồi trình duyệt, xem nhật ký hệ thống | — | — | Có |
 

@@ -1,6 +1,6 @@
 import {parsePhoto} from '../src/services/campaign-photo.js';
 import {Telegram} from 'telegraf';
-import {inbox,reply,deleteMember} from '../src/services/support.js';
+import {inbox,reply,deleteMember,release,pruneSupport,HISTORY_DAYS} from '../src/services/support.js';
 import {access,deny,log,network,permitted} from './access.js';
 import {change,coordinator,probeTelegram,report} from './routing.js';
 import {createServer as httpsServer} from 'node:https';
@@ -28,7 +28,8 @@ let contact={contact_name:'Nhật Linh',phone:'0900 000 000'},drafts=[];
 const products=()=>demo?sample:db.products();
 const key=randomBytes(32).toString('hex');
 let demoMembers=Array.from({length:23},(_,i)=>({id:i+1,username:'khach_mau_'+(i+1),is_active:i%4===3?0:1}));
-const demoMessages=[{id:1,body:'Mình cần kiểm tra tồn kho mẫu MCB-32.',delivery:'RECEIVED',created_at:new Date()}];
+const demoChats=new Map([[1,[{id:1,body:'Mình cần kiểm tra tồn kho mẫu MCB-32.',delivery:'RECEIVED',created_at:new Date()}]],[2,[]]]);
+const demoLive=new Map();
 const members=demo?null:await import('../src/services/member-auth.service.js');
 const pool=demo?null:(await import('../src/db/pool.js')).pool;
 const config=demo?null:(await import('../src/config/env.js')).env;
@@ -51,6 +52,15 @@ const demoReport=()=>({...bots.state(),generation:version,selected:demoTarget,
     name,ready:true,status:bots.state().desired&&name===demoTarget?'RUNNING':'STOPPED',seen:new Date().toISOString()
   }))});
 const files={'/':'index.html','/app.js':'app.js','/style.css':'style.css'};
+async function supportTelegram(){
+  const status=await report(pool);
+  if(!status.desired||status.status!=='RUNNING')throw Error('Cần bật bot và đợi kết nối trước khi trả lời.');
+  const telegram=new Telegram(config.clientBotToken);
+  const identity=await telegram.getMe().catch(()=>null);
+  const [[route]]=await pool.query('SELECT bot_pair FROM bot_route WHERE id=1');
+  if(!identity||route.bot_pair.split('/')[0]!==String(identity.id))throw Error('Chưa xác minh được bot khách hàng.');
+  return telegram;
+}
 async function api(path,d,user){
   if(path==='/photo'){
     if(!Number.isSafeInteger(d.id)||d.id<1)throw Error('Mã thông báo không hợp lệ.');
@@ -86,18 +96,34 @@ async function api(path,d,user){
     demoMembers=demoMembers.filter(m=>m.id!==d.id||m.username!==d.username);
     return {};
   }
-  if(path==='/inbox')return demo?{threads:demoMembers.filter(m=>m.id===1),selected:demoMembers.find(m=>m.id===1),messages:demoMessages}:inbox(pool,d.id);
+  if(path==='/inbox'){
+    if(!demo)return inbox(pool,d.id,d.cursor);
+    const threads=demoMembers.filter(m=>demoChats.has(m.id)).map(m=>({
+      ...m,signed_in:m.is_active,recent:true,available:!!m.is_active,seconds_ago:m.id*45,
+      activity:m.id===1?'SUPPORT':'PRODUCT',product:sample[m.id-1].name,sku:sample[m.id-1].sku,
+      agent:demoLive.has(m.id)?user.id:null,live_id:demoLive.get(m.id)??null,
+      delivery:demoChats.get(m.id).at(-1)?.delivery
+    }));
+    const selected=threads.find(t=>t.id===d.id)||threads[0];
+    return {threads,selected,messages:demoChats.get(selected?.id)||[],days:HISTORY_DAYS};
+  }
+  if(path==='/release'){
+    if(demo){demoLive.delete(d.id);return {notified:true}}
+    const chat=await release(pool,user.id,d);
+    try{
+      const telegram=await supportTelegram();
+      await telegram.sendMessage(chat,'Đã kết thúc hỗ trợ trực tiếp. Gõ tên hoặc mã hàng để tra cứu. Gửi /support nếu bạn cần nhắn thêm.');
+      return {notified:true};
+    }catch{return {notified:false}}
+  }
   if(path==='/reply'){
     if(demo){
-      demoMessages.push({id:demoMessages.length+1,body:d.body,operator_id:user.id,delivery:'SENT',created_at:new Date()});
+      const messages=demoChats.get(d.id);
+      messages.push({id:messages.length+1,body:d.body,operator_id:user.id,delivery:'SENT',created_at:new Date()});
+      if(!demoLive.has(d.id))demoLive.set(d.id,messages.length);
       return {};
     }
-    const status=await report(pool);
-    if(!status.desired||status.status!=='RUNNING')throw Error('Cần bật bot và đợi kết nối trước khi trả lời.');
-    const telegram=new Telegram(config.clientBotToken);
-    const identity=await telegram.getMe().catch(()=>null);
-    const [[route]]=await pool.query('SELECT bot_pair FROM bot_route WHERE id=1');
-    if(!identity||route.bot_pair.split('/')[0]!==String(identity.id))throw Error('Chưa xác minh được bot khách hàng.');
+    const telegram=await supportTelegram();
     return reply(pool,telegram.sendMessage.bind(telegram),user.id,d);
   }
   if(path==='/member'){
@@ -199,14 +225,20 @@ async function handle(req,res){
     res.end(JSON.stringify(result));
   }catch(e){
     res.writeHead(e.status||400);
-    res.end(e.code?'Lỗi máy chủ. Kiểm tra kết nối và migration 009.':e.message);
+    res.end(e.code?'Lỗi máy chủ. Kiểm tra kết nối và migration đến 012.':e.message);
   }
 }
 const server=tls?httpsServer({
   cert:await readFile(process.env.WEB_CERT),key:await readFile(process.env.WEB_KEY)
 },handle):createServer(handle);
 let stop;
-if(!demo)await report(pool);
+if(!demo){
+  await report(pool);
+  await pool.query('SELECT live_id FROM support_sessions LIMIT 0');
+  const clean=()=>pruneSupport(pool).catch(e=>console.warn('Chưa dọn được dữ liệu hỗ trợ',e.code));
+  await clean();
+  setInterval(clean,3600000).unref();
+}
 if(!demo&&process.env.BOT_ONLY==='1'){
   stop=runner.start();
   console.log('Bot node only. Web server disabled.');

@@ -32,9 +32,13 @@ Chỉ ghi khi bấm Xác nhận cập nhật. Sản phẩm trong danh sách đư
 - stock là số nguyên tồn thực tế của kho mặc định trước khi trừ lượng đã giữ. Ô trống giữ nguyên, số 0 là hết hàng. Hàng chưa có dữ liệu giữ trạng thái chưa cập nhật. Sản phẩm ngoài bảng không thay đổi. Mỗi lần nhập dùng một giao dịch, có nhật ký. Kiểm tra chênh lệch trước khi xác nhận để tránh ghi đè bằng bảng xuất cũ.
 - Tên vat_name phục vụ admin, không thay tên Telegram. Gán misa_id ổn định, duy nhất theo kho. Kiểm tra kỹ khi ghép lần đầu, giao diện không cho tự đổi mã đã ghép.
 
+## Thử hỗ trợ trực tiếp
+
+Mở Hộp thư trong demo. Chọn khách thứ hai đang xem sản phẩm, nhập lời chào rồi bấm Gửi và tiếp quản. Kiểm tra bộ lọc Tôi phụ trách, sau đó bấm Trả lại cho bot. Demo chỉ mô phỏng thao tác quản trị.
+
 ## Chạy thật với MySQL 8
 
-Đọc [hướng dẫn nâng cấp, tạo tài khoản và chuyển máy](docs/WEB-ADMIN.md) trước khi chạy. Bản nâng cấp từ 008 cần migration 009, 010 và 011. Dùng [hướng dẫn VPS](docs/VPS.md) nếu có máy chạy Linux. Lần cài mới mặc định tắt bot. Kiểm tra các chiến dịch cũ trước khi bật vì lịch còn hiệu lực và lượt xử lý dở có thể tiếp tục. Telegram có thể trả cập nhật còn chờ sau khi khởi động.
+Đọc [hướng dẫn nâng cấp, tạo tài khoản và chuyển máy](docs/WEB-ADMIN.md) trước khi chạy. Bản nâng cấp từ 008 cần migration 009, 010, 011 và 012. Sao lưu trước khi bật bản 012 vì hộp thư tự dọn tin quá 30 ngày và chỉ giữ 100 tin gần nhất mỗi cuộc. Dùng [hướng dẫn VPS](docs/VPS.md) nếu có máy chạy Linux. Lần cài mới mặc định tắt bot. Kiểm tra các chiến dịch cũ trước khi bật vì lịch còn hiệu lực và lượt xử lý dở có thể tiếp tục. Telegram có thể trả cập nhật còn chờ sau khi khởi động.
 
 ## Đường nối AMIS Kế toán
 
