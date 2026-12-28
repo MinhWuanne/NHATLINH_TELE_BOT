@@ -24,10 +24,11 @@ const sample=[
  ['MCB-32','Aptomat 2P 32A',26],['CV-25','Dây điện CV 2.5 mm²',0],
  ['LED-18','Đèn LED tuýp 18W',145],['CB-63','Cầu dao tự động 63A',null],
  ['KM-12','Khởi động từ 12A',12],['AC-10','Ổ cắm âm tường 10A',40],
- ['R-24','Rơ le trung gian 24V',17],['LED-09','Đèn LED âm trần 9W',0]
+ ['R-24','Rơ le trung gian 24V',17],['LED-09','Đèn LED âm trần 9W',0],
+ ['WS-25-DAT','Phần mềm Win Svr Dat 2025 64Bit Eng 1pk',8],['WS-22-STD','Microsoft Windows Server 2022 Standard',0]
 ].map(([sku,name,stock],i)=>({id:i+1,name,sku,stock,active:1,reserved:0,source:'SHEET',stamp:0}));
 let contact={contact_name:'Nhật Linh',phone:'0900 000 000'},drafts=[];
-const products=()=>demo?sample:db.products();
+const products=options=>demo?sample:db.products(options);
 const key=randomBytes(32).toString('hex');
 let demoMembers=Array.from({length:23},(_,i)=>({id:i+1,username:'khach_mau_'+(i+1),is_active:i%4===3?0:1}));
 const demoChats=new Map([[1,[{id:1,body:'Mình cần kiểm tra tồn kho mẫu MCB-32.',delivery:'RECEIVED',created_at:new Date()}]],[2,[]]]);
@@ -53,7 +54,7 @@ const demoReport=()=>({...bots.state(),generation:version,selected:demoTarget,
   active:bots.state().desired?demoTarget:null,sources:['personal','cloud'].map(name=>({
     name,ready:true,status:bots.state().desired&&name===demoTarget?'RUNNING':'STOPPED',seen:new Date().toISOString()
   }))});
-const files={'/':'index.html','/app.js':'app.js','/style.css':'style.css'};
+const files={'/':'index.html','/app.js':'app.js','/search.js':'../src/shared/search.js','/style.css':'style.css'};
 async function supportTelegram(){
   const status=await report(pool);
   if(!status.desired||status.status!=='RUNNING')throw Error('Cần bật bot và đợi kết nối trước khi trả lời.');
@@ -107,7 +108,7 @@ async function api(path,d,user){
   if(path==='/inbox'){
     if(!demo)return inbox(pool,d.id,d.cursor);
     const threads=demoMembers.filter(m=>demoChats.has(m.id)).map(m=>({
-      ...m,lang:m.id===2?'en':'vi',keyword:m.id===2?'winsvr':null,result_count:m.id===2?0:null,
+      ...m,lang:m.id===2?'en':'vi',keyword:m.id===2?'winsvr 2016':null,result_count:m.id===2?0:null,
       missed:m.id===2&&!demoLive.has(m.id)&&!demoChats.get(m.id).length,preview:demoChats.get(m.id).at(-1)?.body,
       signed_in:m.is_active,recent:true,available:!!m.is_active,seconds_ago:m.id*45,
       activity:m.id===1?'SUPPORT':'PRODUCT',product:sample[m.id-1].name,sku:sample[m.id-1].sku,
@@ -117,7 +118,7 @@ async function api(path,d,user){
     const selected=threads.find(t=>t.id===d.id)||threads[0];
     const lookups=selected?.id===2?[
       {query_text:'Hi',result_count:null,created_at:new Date(Date.now()-90000),products:[]},
-      {query_text:'winsvr',result_count:0,created_at:new Date(Date.now()-60000),products:[]}
+      {query_text:'winsvr 2016',result_count:0,created_at:new Date(Date.now()-60000),products:[]}
     ]:[];
     return {threads,selected,lookups,messages:demoChats.get(selected?.id)||[],days:HISTORY_DAYS};
   }
@@ -159,7 +160,7 @@ async function api(path,d,user){
     else await admin.productEdit(d.id,'name',d.name,user.id);
     return {};
   }
-  if(path==='/data') return {user,demo,warehouse:db?.warehouse||'MAIN',products:await products(),
+  if(path==='/data') return {user,demo,warehouse:db?.warehouse||'MAIN',products:await products({search:true}),
     contact:demo?contact:await admin.contactGet(), campaigns:demo?drafts:await campaigns.listCampaigns(100),
     groups:demo?[{id:1,title:'Nhóm thử nghiệm'}]:(await groups.listTelegramGroups()).filter(g=>g.announcements_enabled)};
   if(path==='/select'){
@@ -213,7 +214,7 @@ async function handle(req,res){
   try{
     if(req.headers.host!==host||(!demo&&mode!=='DEVICE'&&!allowed(req.socket.remoteAddress)))deny();
     if(req.method==='GET'&&Object.hasOwn(files,req.url)){
-      res.setHeader('Content-Type',({'/':'text/html','/app.js':'text/javascript','/style.css':'text/css'})[req.url]+'; charset=utf-8');
+      res.setHeader('Content-Type',({'/':'text/html','/app.js':'text/javascript','/search.js':'text/javascript','/style.css':'text/css'})[req.url]+'; charset=utf-8');
       return res.end(await readFile(new URL(files[req.url],import.meta.url)));
     }
     if(req.method!=='POST'||req.headers.origin!==origin||req.headers['x-nl']!=='admin')deny();

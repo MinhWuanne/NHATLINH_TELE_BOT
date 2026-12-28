@@ -261,6 +261,43 @@ try{
     await updateBot(126,'/start');
     assert.match(calls.at(-1).args.text,/Xin chào/);
     console.log('Language preference, complete product names, search context and expiry OK');
+    await pool.query(`INSERT INTO products(id,category_id,sku,name,is_active) VALUES
+      (902,900,'WS-25','Win Svr Dat 2025',1),
+      (903,900,'WS-22','Microsoft Windows Server 2022 Standard',1),
+      (904,900,'WS-19','Windows Server 2019',0)`);
+    for(const term of ['winsvr','win svr','windows server']){
+      await updateBot(150+term.length,term);
+      const response=calls.at(-1).args.text;
+      assert.match(response,/Win Svr Dat 2025/);
+      assert.match(response,/Microsoft Windows Server 2022/);
+      assert.doesNotMatch(response,/Windows Server 2019/);
+      const state=await inbox(pool,id);
+      assert.equal(state.lookups.at(-1).query_text,term);
+      assert.equal(state.lookups.at(-1).result_count,2);
+    }
+    await updateBot(170,'microsfot');
+    assert.match(calls.at(-1).args.text,/≈ Gần đúng/);
+    await updateBot(171,'winsvr 2024');
+    assert.match(calls.at(-1).args.text,/Không tìm thấy sản phẩm/);
+    await updateBot(172,'winsvr2025');
+    assert.match(calls.at(-1).args.text,/Win Svr Dat 2025/);
+    const {searchProductsAnyInCategory}=await import('../src/services/catalog.service.js');
+    const {searchAdminProductsPage}=await import('../src/services/admin.service.js');
+    const {findInventoryProducts}=await import('../src/services/inventory.service.js');
+    const category=await searchProductsAnyInCategory(900,['win srv','windows server'],1,1);
+    assert.equal(category.total,2);
+    assert.equal(category.rows.length,1);
+    const hidden=await searchAdminProductsPage({query:'winsvr',categoryId:900,visibility:'hidden'});
+    assert.deepEqual(hidden.rows.map(p=>p.id),[904]);
+    const page=await searchAdminProductsPage({query:'win svr',visibility:'active'},2,1);
+    assert.equal(page.total,2);
+    assert.equal(page.page,2);
+    assert.equal(page.rows[0].id,category.rows[0].id);
+    assert.equal((await findInventoryProducts('winsvr')).length,2);
+    const webRows=(await request('/data',{},a)).data.products;
+    const {buildProductSearch}=await import('../src/shared/search.js');
+    assert.equal(buildProductSearch(webRows,{admin:true})('win-svr').length,3);
+    console.log('Search aliases, typos, category, visibility, inventory, inbox and Web Admin OK');
     await updateBot(49,'','client:product:901');
     const active=(await request('/inbox',{id},m)).data;
     assert.equal(active.selected.sku,'TEST-901');

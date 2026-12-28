@@ -1,3 +1,4 @@
+import {searchAdminProductsPage} from './admin.service.js';
 import { pool } from '../db/pool.js';
 import { env } from '../config/env.js';
 
@@ -8,23 +9,7 @@ const warehouseCode = env.defaultWarehouseCode;
 export async function findInventoryProducts(query, limit = 10) {
   const q = String(query ?? '').trim();
   if (!q) return [];
-  const numericId = /^#?\d+$/.test(q) ? Number(q.replace('#', '')) : null;
-  const term = `%${q}%`;
-  const [rows] = await pool.execute(
-    `SELECT p.id, p.name, p.sku, b.name AS brand_name
-     FROM products p
-     LEFT JOIN brands b ON b.id = p.brand_id
-     LEFT JOIN product_identifiers pi ON pi.product_id = p.id
-     WHERE p.is_active = 1
-       AND ( (? IS NOT NULL AND p.id = ?) OR p.sku LIKE ? OR p.name LIKE ?
-             OR p.model LIKE ? OR pi.identifier_value LIKE ? )
-     GROUP BY p.id, p.name, p.sku, b.name
-     ORDER BY CASE WHEN (? IS NOT NULL AND p.id = ?) OR p.sku = ? THEN 0 ELSE 1 END,
-              p.name
-     LIMIT ?`,
-    [numericId, numericId, term, term, term, term, numericId, numericId, q, limit]
-  );
-  return rows;
+  return (await searchAdminProductsPage({query:q,visibility:'active'},1,limit)).rows;
 }
 
 async function getWarehouse(connection) {

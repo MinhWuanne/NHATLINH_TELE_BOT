@@ -28,7 +28,7 @@ async function renderScreen(ctx,text,keyboard){
  return ctx.reply(text,keyboard);
 }
 const split=s=>s.split('|').map(x=>x.trim());
-const line=p=>'#'+p.id+' · '+p.name+(p.sku?' · SKU '+p.sku:'');
+const line=p=>(p.approximate?'≈ ':'')+'#'+p.id+' · '+p.name+(p.sku?' · SKU '+p.sku:'');
 function status(p){return !p||!Number(p.is_initialized)?'⚪ Chưa cập nhật tồn kho':Number(p.quantity_on_hand)>0?'🟢 Còn hàng':'🔴 Hết hàng';}
 const sectionInfo = {
   accounts: ['👤 QUẢN LÝ TÀI KHOẢN MEMBER', 'Duyệt yêu cầu, tự tạo thông tin đăng nhập và khóa/mở quyền truy cập.'],
@@ -454,7 +454,7 @@ const PRODUCT_SEARCH_PAGE_SIZE = 5;
 const productButtons = (rows, page=1, total=rows.length, mode='product') => {
  const prefix=mode==='spec'?'admin:product:spec:':'admin:product:open:';
  const buttons=rows.map(p=>{
-  const label=Array.from('#'+p.id+' · '+p.name).slice(0,64).join('');
+  const label=Array.from((p.approximate?'≈ ':'')+'#'+p.id+' · '+p.name).slice(0,64).join('');
   return [Markup.button.callback(label,prefix+p.id)];
  });
  const pages=Math.max(1,Math.ceil(total/PRODUCT_SEARCH_PAGE_SIZE));const nav=[];
@@ -520,7 +520,7 @@ adminBot.action(/^admin:product:spec-(hide|show):(\d+)$/,async ctx=>{await ctx.a
 adminBot.action('admin:flow:cancel',async ctx=>{await ctx.answerCbQuery('Đã hủy');categoryFlows.delete(ctx.from.id);await ctx.reply('Đã hủy thao tác.',adminHomeKeyboard());});
 
 const inventoryProductButtons = rows => Markup.inlineKeyboard([
- ...Array.from({length:Math.ceil(rows.length/2)},(_,i)=>rows.slice(i*2,i*2+2).map(p=>Markup.button.callback('#'+p.id+' · '+p.name.slice(0,24),'admin:inventory:product:'+p.id))),
+ ...Array.from({length:Math.ceil(rows.length/2)},(_,i)=>rows.slice(i*2,i*2+2).map(p=>Markup.button.callback((p.approximate?'≈ ':'')+'#'+p.id+' · '+p.name.slice(0,24),'admin:inventory:product:'+p.id))),
  [Markup.button.callback('⬅️ Tồn kho','admin:inventory')]
 ]);
 async function showInventoryProduct(ctx,id){

@@ -1,3 +1,6 @@
+import {buildProductSearch} from './search.js';
+
+let productQuery='',findProducts;
 const $=s=>document.querySelector(s), page=$('#page'), dialog=$('dialog');
 const key=location.hash.slice(1)||sessionStorage.getItem('key')||'';
 sessionStorage.setItem('key',key);history.replaceState(null,'','/');
@@ -19,6 +22,7 @@ function modal(html){$('#modal').innerHTML=html;dialog.showModal()}
 bind('#close',()=>dialog.close());
 async function load(){
   data=await api('data');
+  findProducts=buildProductSearch(data.products,{admin:true});
   $('nav').hidden=false;$('#control').hidden=false;
   $('[data-tab="5"]').hidden=!manager();$('#logout').hidden=data.demo;$('#toggle').hidden=!manager();
   $('#mode').textContent=roleName[data.user.role]+' · '+data.user.id+' · '+'Kho '+data.warehouse+' · '+(data.demo?'Bản thử':'MySQL');
@@ -37,17 +41,21 @@ const heading=(name,actions='')=>'<div class="row"><h1>'+name+'</h1><div>'+actio
 function catalog(){
   page.innerHTML=heading('Danh mục sản phẩm','<button id="refresh">Làm mới</button> <button class="primary" id="compose"></button>')+
     '<div class="cards">'+labels.map((v,i)=>'<button class="card '+(i===filter?'on':'')+'" data-filter="'+i+'">'+v+'<strong>'+data.products.filter(p=>!i||stockState(p)===i).length+'</strong></button>').join('')+
-    '</div><section class="panel"><div class="buttons"><input type="search" id="search" placeholder="Tìm theo tên, SKU, mã AMIS hoặc tên VAT…"><button id="download">Xuất Excel</button><button id="reset">Bỏ chọn</button></div><div class="scroll"><table><thead><tr><th>Chọn</th><th>Sản phẩm</th><th>Khả dụng</th><th>Trạng thái</th><th>Nguồn nhập gần nhất</th><th>Telegram</th></tr></thead><tbody></tbody></table></div></section>';
+    '</div><section class="panel"><div class="buttons"><input type="search" id="search" placeholder="Tên, SKU, model, #ID, mã AMIS hoặc tên VAT…"><button id="download">Xuất Excel</button><button id="reset">Bỏ chọn</button></div><small role="status" id="matchCount"></small><div class="scroll"><table><thead><tr><th>Chọn</th><th>Sản phẩm</th><th>Khả dụng</th><th>Trạng thái</th><th>Nguồn nhập gần nhất</th><th>Telegram</th></tr></thead><tbody></tbody></table></div></section>';
   const count=()=>{
     $('#reset').textContent=picked.size?'Bỏ chọn':'Chọn tất cả';
     $('#reset').disabled=!picked.size&&!$('tbody input:enabled');
     $('#compose').textContent='Soạn thông báo ('+picked.size+')';};
   function rows(){
-    const q=$('#search').value.toLowerCase().trim();
-    $('tbody').innerHTML=data.products.filter(p=>(!filter||filter===stockState(p))&&[p.sku,p.name,p.misa_id,p.vat_name].join(' ').toLowerCase().includes(q)).map(p=>
-      '<tr><td><input aria-label="Chọn '+esc(p.name)+'" type="checkbox" value="'+p.id+'" '+(picked.has(p.id)?'checked ':'')+(!p.active?'disabled':'')+'></td><td><b>'+esc(p.name)+'</b><br><small>#'+p.id+' · '+esc(p.sku)+(p.vat_name?'<br>VAT · '+esc(p.vat_name):'')+(p.misa_id?'<br>AMIS · '+esc(p.misa_id):'')+'</small></td><td>'+(p.stock==null?'—':p.stock-p.reserved)+'</td><td><span class="pill '+['','ok','out',''][stockState(p)]+'">'+labels[stockState(p)]+'</span></td><td>'+({SHEET:'Bảng tính',MISA:'AMIS'}[p.source]||'Nội bộ')+(p.stamp?'<br><small>'+new Date(Number(p.stamp)).toLocaleString('vi-VN')+'</small>':'')+'</td><td><button data-edit="'+p.id+'">Sửa tên</button> <button data-visible="'+p.id+'">'+(p.active?'Ẩn':'Hiện lại')+'</button></td></tr>').join('')||'<tr><td colspan="6">Không tìm thấy sản phẩm.</td></tr>';
+    productQuery=$('#search').value;
+    const matches=findProducts(productQuery).filter(p=>!filter||filter===stockState(p));
+    const near=matches.filter(p=>p.approximate).length;
+    $('#matchCount').textContent=matches.length+' sản phẩm'+(near?' · '+near+' gần đúng, hãy kiểm tra lại mã hàng':!productQuery?' · Thử “winsvr” hoặc “SSD 1.92T”':'');
+    $('tbody').innerHTML=matches.map(p=>
+      '<tr><td><input aria-label="Chọn '+esc(p.name)+'" type="checkbox" value="'+p.id+'" '+(picked.has(p.id)?'checked ':'')+(!p.active?'disabled':'')+'></td><td><b>'+esc(p.name)+'</b>'+(p.approximate?' <span class="pill out">Gần đúng</span>':'')+'<br><small>#'+p.id+' · '+esc(p.sku)+(p.model?' · '+esc(p.model):'')+(p.vat_name?'<br>VAT · '+esc(p.vat_name):'')+(p.misa_id?'<br>AMIS · '+esc(p.misa_id):'')+'</small></td><td>'+(p.stock==null?'—':p.stock-p.reserved)+'</td><td><span class="pill '+['','ok','out',''][stockState(p)]+'">'+labels[stockState(p)]+'</span></td><td>'+({SHEET:'Bảng tính',MISA:'AMIS'}[p.source]||'Nội bộ')+(p.stamp?'<br><small>'+new Date(Number(p.stamp)).toLocaleString('vi-VN')+'</small>':'')+'</td><td><button data-edit="'+p.id+'">Sửa tên</button> <button data-visible="'+p.id+'">'+(p.active?'Ẩn':'Hiện lại')+'</button></td></tr>').join('')||'<tr><td colspan="6">Không tìm thấy sản phẩm.</td></tr>';
     count();
   }
+  $('#search').value=productQuery;
   rows();$('#search').oninput=rows;
   $('tbody').onchange=e=>{const id=+e.target.value;if(e.target.checked)picked.add(id);else picked.delete(id);count()};
   $('tbody').onclick=run(async e=>{
@@ -274,6 +282,7 @@ const statuses={RUNNING:'Đang chạy',STARTING:'Đang khởi động',STOPPING:
   RETRY:'Đang thử lại',WAITING:'Chờ nhận quyền',OFFLINE:'Chưa sẵn sàng'};
 let state;
 function loginPage(){
+  productQuery='';findProducts=null;
   document.onpaste=null;
   dialog.close();data=null;state=null;picked.clear();tab=0;filter=0;
   $('#hint').textContent='';$('#control').hidden=true;$('nav').hidden=true;

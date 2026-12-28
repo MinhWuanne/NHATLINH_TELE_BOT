@@ -1,3 +1,4 @@
+import {productSearchFields} from '../src/services/product-search-fields.js';
 import {pool} from '../src/db/pool.js';
 import {env} from '../src/config/env.js';
 import {preview} from './bridge.js';
@@ -5,8 +6,12 @@ import {randomUUID} from 'node:crypto';
 export const admin=Number(process.env.WEB_ADMIN_ID);
 
 export const warehouse=env.defaultWarehouseCode;
-export async function products(c=pool,lock=false){
-  const [rows]=await c.execute(`SELECT p.id,p.name,p.sku,p.is_active AS active,
+export async function products({connection=pool,lock=false,search=false}={}){
+  const details=search?`p.model,p.short_description,
+    (SELECT name FROM brands WHERE id=p.brand_id) AS brand_name,
+    (SELECT name FROM categories WHERE id=p.category_id) AS category_name,
+    ${productSearchFields},`:'';
+  const [rows]=await connection.execute(`SELECT p.id,p.name,p.sku,p.is_active AS active,${details}
     IF(i.is_initialized,i.quantity_on_hand,NULL) AS stock,COALESCE(i.quantity_reserved,0) AS reserved,
     w.id AS wid,b.misa_id,b.vat_name,b.source_type AS source,
     COALESCE(TIMESTAMPDIFF(MICROSECOND,'1970-01-01',b.observed_at) DIV 1000,0) AS stamp
@@ -21,7 +26,7 @@ export async function apply(rows,token,source='SHEET',at=null,actor=admin){
   const c=await pool.getConnection();
   try{
     await c.beginTransaction();
-    const all=await products(c,true);
+    const all=await products({connection:c,lock:true});
     const plan=preview(all,rows,source,at);
     if(token!==plan.token) throw Error('Dữ liệu đã thay đổi, hãy xem trước lại.');
     const ref=randomUUID();

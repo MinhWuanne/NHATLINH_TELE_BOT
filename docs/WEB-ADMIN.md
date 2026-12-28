@@ -20,6 +20,16 @@ Với MySQL 8 dùng caching_sha2_password trên localhost, đặt DB_PUBLIC_KEY_
 4. Lưu nháp, mở Xem chi tiết, kiểm tra nội dung và ảnh rồi chọn người nhận và xác nhận lịch. Lưu nháp không gửi tin. Quyền kích hoạt và quy tắc đồng ý nhận tin giữ nguyên.
 5. Bảng campaign_photos giữ mỗi ảnh nén một lần cho cả chiến dịch để có thể gửi từ máy khác. Mười ảnh mới chiếm tối đa khoảng 5 MB dữ liệu ảnh. Sau lần gửi thành công, bot dùng lại file_id Telegram cho từng vị trí. Nhật ký ghi một lượt gửi cho mỗi người nhận, lưu ID tin đầu tiên của album. Ảnh vẫn còn khi hủy chiến dịch và được xóa khi xóa bản ghi chiến dịch.
 
+## Tìm kiếm sản phẩm
+
+Bản 015 dùng chung [bộ tìm kiếm](../src/shared/search.js) cho bot khách, Web Admin và bot quản trị. Từ 014, dừng ứng dụng cũ, chạy `git pull --ff-only origin main`, khởi động lại bằng `npm run web` rồi tải lại trình duyệt. Không cần đổi .env, chạy SQL hoặc nhập lại sản phẩm.
+
+- `winsvr`, `win srv`, `Win Svr` và `Windows Server` tìm cùng một dòng phần mềm. Thêm `2025`, `std` (Standard) hoặc `dat` (Datacenter) để lọc. Cụm Windows Server phải đi cùng nhau trong dữ liệu để tránh lẫn máy Windows thuộc nhóm Máy tính & Máy chủ.
+- `bo nho ddr4`, `RAM DDR4`, `SSD 1.92T` và `SSD 1.92 TB` minh họa cách tìm không dấu, dùng từ viết tắt và thêm khoảng trắng trước đơn vị. Dùng khoảng trắng để kết hợp điều kiện. Dùng dấu phẩy cho tối đa 10 lựa chọn, chẳng hạn `1.92T, 3.84T`.
+- Kết quả chính xác được ưu tiên. Một số lỗi gõ như `microsfot` được đánh dấu **Gần đúng** hoặc **≈**. Cần kiểm tra lại SKU trước khi tư vấn hoặc thao tác tồn kho. Bộ tìm kiếm giữ nguyên chữ số và chỉ đoán lỗi chính tả ở từ có ít nhất bốn chữ cái.
+- Web Admin tìm thêm theo `#ID`, mã AMIS và tên VAT. Từ khóa được giữ khi chuyển bộ lọc tồn kho. Bấm **Chọn tất cả** để chọn các sản phẩm đang hiển thị trong bảng và được phép gửi thông báo.
+- Telegram của khách chỉ trả sản phẩm đang bật. Hộp thư lưu từ khóa khách đã nhập theo giới hạn của bản 014. Tìm kiếm chạy cục bộ, không cần dịch vụ hay bảng dữ liệu mới. Danh sách viết tắt dùng chung nằm trong `aliases` và `canonical`. Khi thêm quy tắc, bổ sung ví dụ vào [bộ kiểm thử](../test/search.test.js).
+
 ## Giao diện khách hàng Việt và Anh
 
 - Gửi `/start`, chọn **English** hoặc **Tiếng Việt**. Có thể đổi bằng `/language`, `/en` và `/vi`. Tiếng Việt là mặc định. Bảng `client_languages` lưu lựa chọn theo Telegram ID để dùng lại sau khi đăng xuất hoặc đổi máy chạy bot.
@@ -28,7 +38,7 @@ Với MySQL 8 dùng caching_sha2_password trên localhost, đặt DB_PUBLIC_KEY_
 
 ## Hộp thư và hỗ trợ trực tiếp
 
-- Trên Web Admin, nhãn **cần giúp** đếm khách đã đăng nhập có lượt tìm mới nhất trong 15 phút qua không ra kết quả, chưa mở sản phẩm khác, chưa được trả lời và chưa có người tiếp quản. Lọc **Không có kết quả**, bấm tên khách rồi đọc các lượt tìm và phản hồi tóm tắt của bot. Ví dụ khách nhập `winsvr`, bạn có thể hỏi “Anh/chị cần Windows Server phiên bản nào?” và bấm **Gửi và tiếp quản**. Nhãn VI hoặc EN cho biết ngôn ngữ khách chọn.
+- Trên Web Admin, nhãn **cần giúp** đếm khách đã đăng nhập có lượt tìm mới nhất trong 15 phút qua không ra kết quả, chưa mở sản phẩm khác, chưa được trả lời và chưa có người tiếp quản. Lọc **Không có kết quả**, bấm tên khách rồi đọc các lượt tìm và phản hồi tóm tắt của bot. Ví dụ khách nhập `winsvr 2016` và không tìm thấy hàng, bạn có thể hỏi “Anh/chị cần Windows Server phiên bản nào?” và bấm **Gửi và tiếp quản**. Nhãn VI hoặc EN cho biết ngôn ngữ khách chọn.
 - Hộp thư hiển thị nội dung tra cứu, số kết quả, danh sách sản phẩm ở trang kết quả đầu tiên và sản phẩm khách mở. Dữ liệu bắt đầu từ lúc cài 014. Phiên bản cũ không lưu đoạn này để khôi phục.
 
 - Đăng nhập Web Admin với quyền Quản lý hoặc Super Admin, mở Hộp thư. Lọc theo tên, khách vừa tương tác trong 15 phút, tin chờ phản hồi hoặc phiên mình phụ trách. Mốc thời gian là lần tương tác gần nhất với bot, không phải trạng thái online của Telegram. Hộp thư đang mở cập nhật khoảng 5 giây một lần.

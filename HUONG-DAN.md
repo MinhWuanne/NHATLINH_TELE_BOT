@@ -34,7 +34,9 @@ Chỉ ghi khi bấm Xác nhận cập nhật. Sản phẩm trong danh sách đư
 
 ## Thử hỗ trợ trực tiếp
 
-Mở Hộp thư trong demo. Chọn bộ lọc Không có kết quả, mở khách thứ hai đã nhập winsvr, dán một ảnh hoặc nhập lời chào rồi bấm Gửi và tiếp quản. Kiểm tra bộ lọc Tôi phụ trách, sau đó bấm Trả lại cho bot. Demo chỉ mô phỏng thao tác quản trị.
+Trong Danh mục sản phẩm của demo, nhập `winsvr`, `win svr` hoặc `Windows Server` để tìm hai sản phẩm. Chọn Còn hàng để chỉ xem bản 2025. Thử `microsfot` để xem nhãn Gần đúng.
+
+Mở Hộp thư trong demo. Chọn bộ lọc Không có kết quả, mở khách thứ hai đã nhập `winsvr 2016`, dán một ảnh hoặc nhập lời chào rồi bấm Gửi và tiếp quản. Kiểm tra bộ lọc Tôi phụ trách, sau đó bấm Trả lại cho bot. Demo chỉ mô phỏng thao tác quản trị.
 
 ## Chạy thật với MySQL 8
 
