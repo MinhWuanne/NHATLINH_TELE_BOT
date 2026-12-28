@@ -3,12 +3,12 @@ import {fileURLToPath} from 'node:url';
 
 export function supervisor({demo=false,entry=new URL('../src/index.js',import.meta.url),retryMs=15000}={}){
   let child,desired=false,status='STOPPED',timer,killTimer;
-  function start(){
+  function start(lease){
     desired=true;
     if(child||timer)return;
     if(demo){status='RUNNING';return}
     status='STARTING';
-    const proc=fork(fileURLToPath(entry),[],{stdio:['ignore','inherit','inherit','ipc']});
+    const proc=fork(fileURLToPath(entry),[],{env:{...process.env,BOT_LEASE:lease||''},stdio:['ignore','inherit','inherit','ipc']});
     child=proc;
     proc.on('message',msg=>{
       if(msg==='ready'&&desired&&child===proc)status='RUNNING';
@@ -18,7 +18,7 @@ export function supervisor({demo=false,entry=new URL('../src/index.js',import.me
       clearTimeout(killTimer);
       child=null;
       status=desired?'RETRY':'STOPPED';
-      if(desired)timer=setTimeout(()=>{timer=null;start()},retryMs);
+      if(desired)timer=setTimeout(()=>{timer=null;start(lease)},retryMs);
     });
   }
   function stop(){

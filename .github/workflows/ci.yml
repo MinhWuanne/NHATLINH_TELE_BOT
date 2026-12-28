@@ -9,6 +9,17 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: nl-ci-${{ github.run_id }}
+          MYSQL_ROOT_HOST: "%"
+        ports:
+          - 3306/tcp
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s --health-timeout=5s --health-retries=20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -20,3 +31,8 @@ jobs:
         run: npm ci --ignore-scripts
       - name: Syntax and unit checks
         run: npm run check
+      - name: Web access and bot handover (isolated MySQL)
+        env:
+          TEST_MYSQL_PASSWORD: nl-ci-${{ github.run_id }}
+          TEST_MYSQL_PORT: ${{ job.services.mysql.ports[3306] }}
+        run: npm run test:web:mysql

@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nhật Linh · Quản trị danh mục</title><link rel="stylesheet" href="style.css">
-<body><header><div class="wrap"><b class="logo">NL</b><strong>Nhật Linh</strong><nav>
+<body><header><div class="wrap"><b class="logo">NL</b><strong>Nhật Linh</strong><nav hidden>
 <button data-tab="0">Sản phẩm</button><button data-tab="1">Nhập tồn kho</button><button data-tab="2">Thông báo</button><button data-tab="3">Liên hệ</button>
-</nav><small id="mode"></small></div></header>
-<main class="wrap"><div id="hint"></div><div class="row" id="control"><span id="health"></span><button id="toggle" disabled>Điều khiển bot</button></div><div id="page">Đang kết nối…</div></main>
+<button data-tab="4">Hệ thống</button></nav><small id="mode"></small><button hidden id="logout">Đăng xuất</button></div></header>
+<main class="wrap"><div id="hint"></div><div class="row" id="control" hidden><span id="health"></span><button id="toggle" disabled>Điều khiển bot</button></div><div id="page">Đang kết nối…</div></main>
 <dialog><div id="modal"></div><button id="close">Đóng</button></dialog>
 <div id="toast" role="status" hidden></div><script src="app.js"></script></body></html>

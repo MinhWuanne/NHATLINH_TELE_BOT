@@ -1,6 +1,6 @@
 # Bàn giao dự án Nhật Linh
 
-**Ngân sách hạ tầng 0 đồng, không dùng tên miền riêng. Web Admin là kênh quản trị chính.** Mã ứng dụng tại [1c570b4](https://github.com/MinhWuanne/NHATLINH_TELE_BOT/commit/1c570b4c6df051ee3119d85636b93613368323b6) đang dùng MySQL tại localhost. Hiện không có máy tính có thể bật 24/7. Đã có hai bot Telegram, chưa xác nhận nơi đang chạy.
+**Ngân sách hạ tầng 0 đồng, không dùng tên miền riêng. Web Admin là kênh quản trị chính.** Dự án đang dùng MySQL tại localhost. Hiện không có máy tính có thể bật 24/7. Đã có hai bot Telegram, chưa xác nhận nơi đang chạy.
 
 ## 1. Phạm vi đã thống nhất
 
@@ -22,9 +22,9 @@ Dùng Node.js 22. Chạy lần lượt `npm ci --ignore-scripts`, `npm run check
 
 | Thành phần | Cách hoạt động và điểm cần giữ |
 |---|---|
-| [Web Admin](../web/server.js) | Một tiến trình Node.js phục vụ cả giao diện và API tại 127.0.0.1:4178. Dùng liên kết riêng và đường hầm SSH cho một admin. Chưa có đăng nhập web nhiều người dùng. |
+| [Web Admin](../web/server.js) | Một tiến trình Node.js phục vụ cả giao diện và API tại 127.0.0.1:4178. Xem [tài khoản, ghép trình duyệt và chuyển máy](WEB-ADMIN.md). |
 | [Điều khiển bot](../web/supervisor.js) | Web khởi chạy [tiến trình con](../src/index.js) gồm Client Bot, Admin Bot và bộ lập lịch. Lưu ý định bật/tắt trong bảng `bot_control`. Khi bot thoát bất thường, thử lại sau 15 giây nếu vẫn được bật. |
-| MySQL | Cài mới dùng [schema.sql](../database/schema.sql). DB cũ cần sao lưu, xác định migration đã chạy và áp dụng các bản còn thiếu theo thứ tự. Bản đã có 006 cần 007 và 008. |
+| MySQL | Cài mới dùng [schema.sql](../database/schema.sql). DB cũ cần sao lưu, xác định migration đã chạy và áp dụng các bản còn thiếu theo thứ tự. Bản đã có 006 cần 007, 008 và 009. |
 | [Gửi thông báo](../src/jobs/message-scheduler.js) | Tin cá nhân cần sự đồng ý, hỗ trợ /consent và /stop. Chỉ gửi tới nhóm đã bật thông báo. Lịch PENDING trễ quá 60 giây bị bỏ qua. Lượt PROCESSING có thể tiếp tục khi bật lại. |
 
 Chạy thật bằng `npm run web` hoặc dịch vụ systemd trong [hướng dẫn VPS](VPS.md). Không chạy thêm `npm start` với cùng cặp token. Lần cài mới mặc định tắt bot. Kiểm tra lịch cũ trước khi bật. Chưa có xác nhận triển khai production hoặc kiểm thử với khách thật.
@@ -54,24 +54,22 @@ Chủ dự án có thể tạo tài khoản Aiven, Vercel và Render trên gói 
 | [Vercel Hobby](https://vercel.com/pricing) | Chỉ dành cho cá nhân, phi thương mại. Loại khỏi phương án vận hành website doanh nghiệp Nhật Linh. |
 | [Render Free](https://render.com/docs/free) | Web service ngủ sau 15 phút không có lưu lượng đến. Long polling gọi ra ngoài và bộ lập lịch trong tiến trình chưa bảo đảm chạy liên tục ở đây. Nếu thử webhook, vẫn cần giải pháp cho tác vụ theo lịch khi không có khách nhắn. |
 
-### Chuyển nơi chạy bot theo hai chiều · yêu cầu chưa triển khai
+### Chuyển nơi chạy bot theo hai chiều
 
 **Hiện tại** có thể chạy tạm trên máy cá nhân trong giờ máy hoạt động. Khi máy tắt, ngủ hoặc mất kết nối, không thể bảo đảm tra cứu hay gửi đúng giờ. Không coi máy này là nguồn chạy 24/7. Đặc biệt, nếu cả web và MySQL cùng ở máy đó thì admin cũng không thể dùng web để bật máy từ xa.
 
 **Khi có hạ tầng chạy liên tục**, máy chủ là nơi chạy chính. Máy cá nhân là phương án dự phòng, chỉ nhận việc khi được chuyển quyền. Có thể chuyển ngược về máy chủ sau khi khôi phục. Đây là chuyển nơi thực thi hai bot và bộ lập lịch, độc lập với việc chọn nguồn tồn kho Excel hay AMIS. [Tài liệu VPS](VPS.md) chỉ áp dụng nếu có máy Linux phù hợp.
 
-Đề xuất cho phiên bản đầu là chuyển thủ công có xác nhận trên Web Admin, chưa tự động chuyển khi mất mạng.
+Phiên bản hiện tại hỗ trợ chuyển thủ công có xác nhận trên Web Admin, chưa tự động chuyển khi mất mạng.
 
 1. Hiển thị nơi đang chạy, lần liên lạc gần nhất, trạng thái từng máy và trạng thái bật/tạm dừng do admin đặt. Tách nút **Chuyển nơi chạy** khỏi **Khởi chạy/Tạm dừng**. Chỉ cho người có quyền vận hành chuyển máy.
 2. Trước khi chuyển, kiểm tra máy đích đang trực tuyến, kết nối được Telegram và cùng nguồn dữ liệu. Khi chuyển sang máy chủ, phải đặt MySQL và thông tin điều phối ở nơi vẫn truy cập được khi máy cá nhân tắt. Không dùng hai bản localhost ghi độc lập. Nếu chính máy chủ chứa DB bị hỏng, máy phụ cũng cần DB được khôi phục mới có thể tiếp quản.
 3. Máy cũ ngừng nhận việc mới, hoàn tất hoặc đánh dấu lượt gửi chưa rõ kết quả. Chỉ cấp quyền chạy cho máy đích sau khi máy cũ nhả quyền hoặc hết hạn quyền chạy độc quyền. Máy mất quyền phải dừng nhận cập nhật và gửi tin. Nếu không xác minh được quyền, giữ trạng thái dừng. Chặn tiến trình cũ tự khởi chạy lại khi có mạng.
 4. Kiểm tra tiến trình đích, ghi người chuyển, thời gian, nguồn, đích và kết quả. Giữ trạng thái tạm dừng qua các lần chuyển, giữ lịch và nhật ký gửi. Không tự gửi lại tin chưa rõ kết quả. Khi chuyển ngược, áp dụng cùng quy trình.
 
-### Truy cập Web Admin · yêu cầu chưa triển khai
+### Truy cập Web Admin
 
-- Mỗi thành viên có tài khoản riêng, có thể thu hồi quyền và xem lịch sử thao tác theo người. Đề xuất tách quyền quản lý sản phẩm, gửi thông báo, điều khiển bot và quản lý tài khoản. Chờ chủ dự án chốt phân công.
-- Ngoài đăng nhập, giới hạn truy cập bằng danh sách mạng được phép hoặc thiết bị đã đăng ký. Chưa chọn cơ chế cụ thể. Áp dụng cho cả giao diện và API. Từ chối truy cập ngoài phạm vi được duyệt. Quy định này dành cho quản trị, không giới hạn mạng của khách Telegram.
-- Bản hiện tại dùng liên kết riêng cho một người và một WEB_ADMIN_ID. Không chia sẻ liên kết này cho cả nhóm. Không công khai cổng quản trị, MySQL hoặc danh sách IP và thiết bị trong repo.
+Xem [hướng dẫn quyền truy cập](WEB-ADMIN.md). Mỗi thành viên có tài khoản riêng. Ba vai trò gồm Nhân viên, Quản lý và Super Admin. Có thể yêu cầu mạng IPv4 được duyệt, ghép trình duyệt hoặc cả hai. Mặc định dùng cả hai qua localhost. Chỉ Super Admin được chuyển nguồn.
 
 ## 5. Các thông tin còn thiếu
 

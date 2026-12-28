@@ -1,3 +1,4 @@
+import {assertLease} from '../web/routing.js';
 import { pool, checkDatabase } from './db/pool.js';
 import { clientBot } from './client/bot.js';
 import { adminBot } from './admin/bot.js';
@@ -7,6 +8,25 @@ let stopCampaignScheduler = () => {};
 
 async function main() {
   await checkDatabase();
+  const guard=()=>assertLease(pool,process.env.BOT_LEASE);
+  await guard();
+  const pollingBots=new Set();
+  for(const bot of [clientBot,adminBot]){
+    const handle=bot.handleUpdate.bind(bot);
+    bot.handleUpdate=async (...args)=>{await guard();return handle(...args)};
+    const call=bot.telegram.callApi.bind(bot.telegram);
+    bot.telegram.callApi=async (method,args,options)=>{
+      await guard();
+      if(method==='getUpdates'&&args.timeout){
+        args={...args,timeout:8};
+        if(!pollingBots.has(bot)){
+          pollingBots.add(bot);
+          if(pollingBots.size===2)process.send?.('ready');
+        }
+      }
+      return call(method,args,options);
+    };
+  }
   console.log('MySQL connection: OK');
   await recoverInterruptedDeliveries();
   await Promise.all([
@@ -32,10 +52,9 @@ async function main() {
     ])
   ]);
   await Promise.all([clientBot.telegram.getMe(), adminBot.telegram.getMe()]);
-  stopCampaignScheduler = startCampaignScheduler(clientBot);
+  stopCampaignScheduler = startCampaignScheduler(clientBot,guard);
   console.log('Campaign scheduler started. Starting bots.');
   const polling=Promise.all([clientBot.launch(),adminBot.launch()]);
-  process.send?.('ready');
   await polling;
 }
 
@@ -60,7 +79,7 @@ process.once('SIGTERM', () => shutdown('SIGTERM'));
 
 main().catch(async (error) => {
   stopCampaignScheduler();
-  console.error('Startup failed:', error);
+  console.error('Bot stopped:',error.code||'check database, Telegram and source lease');
   await pool.end();
   process.exit(1);
 });

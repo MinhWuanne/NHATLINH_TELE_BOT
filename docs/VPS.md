@@ -1,6 +1,6 @@
 # Triển khai Nhật Linh trên VPS Ubuntu 24.04 LTS
 
-Dùng một VPS riêng, tài khoản SSH có sudo, MySQL cục bộ và một người quản trị web. Chỉ cần cho phép SSH từ địa chỉ quản trị. Không mở các cổng 3306 và 4178 ra Internet. Bot dùng long polling, cần truy cập ra Telegram qua HTTPS.
+Dùng một VPS riêng, tài khoản SSH có sudo, MySQL cục bộ và tài khoản web riêng cho từng người. Chỉ cần cho phép SSH từ địa chỉ quản trị. Không mở các cổng 3306 và 4178 ra Internet. Bot dùng long polling, cần truy cập ra Telegram qua HTTPS.
 
 ## 1. Cài phần mềm và lấy mã
 
@@ -40,7 +40,8 @@ Nếu đang dùng dữ liệu cũ, sao lưu và phục hồi bản sao trên VPS
 umask 077
 sudo mysqldump --single-transaction nhatlinh_tele_bot > "$HOME/nhatlinh-$(date +%Y%m%d-%H%M%S).sql" &&
 sudo mysql nhatlinh_tele_bot < database/migrations/007_catalog_bridge.sql &&
-sudo mysql nhatlinh_tele_bot < database/migrations/008_bot_control.sql
+sudo mysql nhatlinh_tele_bot < database/migrations/008_bot_control.sql &&
+sudo mysql nhatlinh_tele_bot < database/migrations/009_web_access_and_sources.sql
 ```
 
 Tạo tài khoản dành riêng cho ứng dụng nếu chưa có. Mở `sudo mysql` và chạy các lệnh sau. Lưu mật khẩu được sinh ra ở dòng CREATE USER để điền vào .env.
@@ -63,6 +64,8 @@ sudoedit /opt/nhatlinh/.env
 
 Chỉ chạy lệnh install trên khi chưa có .env. Điền NODE_ENV=production, hai token riêng CLIENT_BOT_TOKEN và ADMIN_BOT_TOKEN từ BotFather, ADMIN_TELEGRAM_IDS, WEB_ADMIN_ID thuộc danh sách đó, ADMIN_PIN_SALT và ADMIN_PIN_HASH vừa tạo. Đặt DB_HOST=127.0.0.1, DB_NAME=nhatlinh_tele_bot, DB_USER=tech_device_app và DB_PASSWORD theo mật khẩu MySQL, bọc giá trị trong dấu nháy nếu có ký tự #. Kiểm tra DEFAULT_WAREHOUSE_CODE. Không đưa .env, token hoặc liên kết quản trị vào Git.
 
+Trước khi khởi động, chạy `sudo -u nhatlinh /usr/bin/node scripts/web-admin.js bootstrap` một lần để tạo tài khoản đầu tiên. Xem [hướng dẫn ghép trình duyệt, vai trò và BOT_SOURCE](WEB-ADMIN.md). Nếu dùng cùng DB với máy cá nhân, đặt BOT_SOURCE=cloud trên VPS.
+
 ## 4. Khởi chạy dịch vụ
 
 Dừng tiến trình bot cũ trên máy khác trước khi chuyển sang VPS. Mỗi cặp token chỉ chạy một bản. Không chạy npm start song song. Nếu DB chuyển từ máy cũ có enabled=1, bot sẽ khởi chạy ngay khi dịch vụ bật.
@@ -73,10 +76,9 @@ sudo install -m 0644 deploy/nhatlinh.service /etc/systemd/system/nhatlinh.servic
 sudo systemctl daemon-reload
 sudo systemctl enable --now nhatlinh
 sudo systemctl status nhatlinh --no-pager
-sudo cat /run/nhatlinh/admin-link
 ```
 
-Sao chép riêng liên kết đầy đủ gồm cả phần sau #. Nếu tệp chưa xuất hiện, chờ vài giây và kiểm tra nhật ký bằng `sudo journalctl -u nhatlinh -n 50 --no-pager`. Tránh chia sẻ nhật ký chứa thông tin nhạy cảm.
+Khi cần, kiểm tra nhật ký bằng `sudo journalctl -u nhatlinh -n 50 --no-pager`. Tránh chia sẻ nhật ký chứa thông tin nhạy cảm.
 
 ## 5. Mở Web Admin và kiểm tra
 
@@ -86,14 +88,14 @@ Trên máy cá nhân, mở một cửa sổ PowerShell mới, thay user và IP_V
 ssh -o ExitOnForwardFailure=yes -N -L 127.0.0.1:4178:127.0.0.1:4178 user@IP_VPS
 ```
 
-Giữ cửa sổ này mở khi quản trị. Dán liên kết admin-link vào trình duyệt. Rà soát kho, liên hệ và lịch gửi cũ, rồi bấm **Khởi chạy bot**. Thử /start trên cả hai bot và tra cứu một mã đã biết. DB mới chưa có sản phẩm, hãy dùng Admin Bot tạo danh mục và sản phẩm trước khi nhập tồn trên web. Xem [hướng dẫn dữ liệu](../HUONG-DAN.md).
+Giữ cửa sổ này mở khi quản trị. Mở http://127.0.0.1:4178 và đăng nhập bằng tài khoản đã tạo, ghép trình duyệt lần đầu. Rà soát kho, liên hệ và lịch gửi cũ, rồi bấm **Khởi chạy bot**. Thử /start trên cả hai bot và tra cứu một mã đã biết. DB mới chưa có sản phẩm, hãy dùng Admin Bot tạo danh mục và sản phẩm trước khi nhập tồn trên web. Xem [hướng dẫn dữ liệu](../HUONG-DAN.md).
 
-Đóng đường hầm SSH chỉ ngắt quyền truy cập web từ máy cá nhân. Dịch vụ vẫn chạy trên VPS. systemd khởi động lại dịch vụ khi máy khởi động. Bot giữ trạng thái bật hoặc tạm dừng trong MySQL. Khi dịch vụ web khởi động lại, lấy liên kết mới với sudo cat như trên.
+Đóng đường hầm SSH chỉ ngắt quyền truy cập web từ máy cá nhân. Dịch vụ vẫn chạy trên VPS. systemd khởi động lại dịch vụ khi máy khởi động. Bot giữ trạng thái bật hoặc tạm dừng trong MySQL.
 
 ## 6. Bảo trì
 
 - Kiểm tra bằng `sudo systemctl is-enabled nhatlinh` và `sudo systemctl is-active nhatlinh`. Kết quả mong đợi là enabled và active. Xác nhận thêm trạng thái bot trên web.
-- Sau khi sửa .env, chạy `sudo systemctl restart nhatlinh` và lấy liên kết mới. Dừng toàn bộ dịch vụ bằng `sudo systemctl stop nhatlinh` khi cần bảo trì.
+- Sau khi sửa .env, chạy `sudo systemctl restart nhatlinh`. Dừng toàn bộ dịch vụ bằng `sudo systemctl stop nhatlinh` khi cần bảo trì.
 - Sao lưu MySQL định kỳ ra nơi riêng, kiểm tra phục hồi. Trước mỗi lần cập nhật, sao lưu và xem migration mới. Không mở cổng quản trị công khai cho nhiều người dùng.
 
 Tham khảo [Ubuntu MySQL](https://ubuntu.com/server/docs/databases-mysql/), [NodeSource](https://github.com/nodesource/distributions/blob/master/scripts/deb/setup_22.x) và [SSH local forwarding](https://man.openbsd.org/ssh.1#L).

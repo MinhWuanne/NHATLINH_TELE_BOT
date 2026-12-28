@@ -389,3 +389,46 @@ CREATE TABLE IF NOT EXISTS bot_control (
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 INSERT IGNORE INTO bot_control(id,enabled) VALUES(1,0);
+
+-- Apply after 008 with previous workers stopped. Preserves bot_control.enabled.
+CREATE TABLE IF NOT EXISTS web_operators (
+ id BIGINT PRIMARY KEY,
+ role ENUM('OWNER','MANAGER','STAFF') NOT NULL,
+ active BOOLEAN NOT NULL DEFAULT 1,
+ password_hash VARCHAR(180) NOT NULL,
+ pair_hash CHAR(64), pair_until DATETIME,
+ revision INT UNSIGNED NOT NULL DEFAULT 1
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS web_devices (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ operator_id BIGINT NOT NULL,
+ secret_hash CHAR(64) UNIQUE NOT NULL,
+ label VARCHAR(90) NOT NULL,
+ expires DATETIME NOT NULL,
+ FOREIGN KEY(operator_id) REFERENCES web_operators(id)
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS web_sessions (
+ token_hash CHAR(64) PRIMARY KEY,
+ operator_id BIGINT NOT NULL,
+ device_id BIGINT UNSIGNED,
+ expires DATETIME NOT NULL,
+ FOREIGN KEY(operator_id) REFERENCES web_operators(id),
+ FOREIGN KEY(device_id) REFERENCES web_devices(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS web_events (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ actor BIGINT NULL, action VARCHAR(48) NOT NULL, detail VARCHAR(200) NOT NULL,
+ created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS bot_sources (
+ name VARCHAR(48) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+ instance CHAR(36) NOT NULL, status VARCHAR(24) NOT NULL,
+ bot_pair VARCHAR(80) NOT NULL, seen DATETIME(3) NOT NULL
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS bot_route (
+ id TINYINT PRIMARY KEY, selected VARCHAR(48) NOT NULL,
+ bot_pair VARCHAR(80) NOT NULL DEFAULT '',
+ holder CHAR(36), holder_name VARCHAR(48), valid_until DATETIME(3),
+ generation BIGINT UNSIGNED NOT NULL DEFAULT 1
+) ENGINE=InnoDB;
+INSERT IGNORE INTO bot_route(id,selected) VALUES(1,'personal');

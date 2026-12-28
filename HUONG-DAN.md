@@ -34,33 +34,7 @@ Chỉ ghi khi bấm Xác nhận cập nhật. Sản phẩm trong danh sách đư
 
 ## Chạy thật với MySQL 8
 
-Sao lưu trước khi thay đổi. Với DB mới chạy database/schema.sql. Với DB đã có đến migration 006, chọn đúng database và chạy database/migrations/007_catalog_bridge.sql rồi 008_bot_control.sql. Nếu 006 chưa xong, chạy lại 006 đã sửa trước. Không chạy schema tạo mới vào DB đang sử dụng.
-
-Sao chép .env.example thành .env riêng trên máy chủ. Cấu hình token hai bot, DB, kho, ADMIN_TELEGRAM_IDS, WEB_ADMIN_ID là ID của admin vận hành thuộc danh sách trên, ADMIN_PIN_SALT và ADMIN_PIN_HASH từ node scripts/generate-admin-pin.js. Không đưa .env lên GitHub.
-
-Chạy npm ci --ignore-scripts, npm run check, npm run web. Chỉ chạy một tiến trình web với một cặp token. Dừng bản npm start cũ trước vì nó chạy độc lập ngoài điều khiển web. Mở liên kết riêng trên máy. Lần đầu hệ thống mặc định tắt bot. Kiểm tra các chiến dịch cũ trước khi bật vì lịch còn hiệu lực và lượt xử lý dở có thể tiếp tục.
-
-Nút Khởi chạy bot điều khiển cả Client Bot, Admin Bot và bộ lập lịch. Tạm dừng vẫn cho phép quản lý trên web. Tin đang gửi có thể hoàn tất. Lượt PENDING trễ hơn 60 giây sẽ bị bỏ qua, lượt PROCESSING có thể tiếp tục khi bật lại. Telegram có thể trả các cập nhật còn chờ sau khi khởi động. Trạng thái hiển thị theo tiến trình, không xác nhận Telegram đã nhận từng tin. Khi tiến trình bot thoát bất thường, máy chủ thử lại sau 15 giây. Trạng thái bật/tắt được giữ trong MySQL.
-
-## VPS Linux dùng systemd
-
-Dành cho một admin tin cậy qua SSH. Chưa có tài khoản web đa người dùng. Không mở cổng 4178 ra Internet. Chuẩn bị MySQL, Node 22 tại /usr/bin/node và tài khoản hệ thống nhatlinh. Đặt mã tại /opt/nhatlinh với quyền đọc cho tài khoản này. Đặt .env thuộc root:nhatlinh, quyền 0640. Cài thư viện và chạy migration như trên. Từ thư mục dự án trên VPS chạy
-
-```sh
-sudo install -m 0644 deploy/nhatlinh.service /etc/systemd/system/nhatlinh.service
-sudo systemctl daemon-reload
-sudo systemctl enable --now nhatlinh.service
-sudo systemctl status nhatlinh.service
-sudo cat /run/nhatlinh/admin-link
-```
-
-Trên máy admin mở đường hầm và giữ cửa sổ SSH hoạt động
-
-```sh
-ssh -N -L 127.0.0.1:4178:127.0.0.1:4178 user@vps
-```
-
-Mở liên kết lấy từ admin-link trong trình duyệt máy admin. Ai có liên kết và truy cập được cổng đều có quyền điều khiển. Mỗi lần dịch vụ web khởi động lại, liên kết cũ hết hạn. Kiểm tra nhật ký bằng sudo journalctl -u nhatlinh.service -n 50. Sao lưu MySQL theo lịch riêng và kiểm tra phục hồi trước khi vận hành.
+Đọc [hướng dẫn nâng cấp, tạo tài khoản và chuyển máy](docs/WEB-ADMIN.md) trước khi chạy. Bản nâng cấp từ 008 cần migration 009. Dùng [hướng dẫn VPS](docs/VPS.md) nếu có máy chạy Linux. Lần cài mới mặc định tắt bot. Kiểm tra các chiến dịch cũ trước khi bật vì lịch còn hiệu lực và lượt xử lý dở có thể tiếp tục. Telegram có thể trả cập nhật còn chờ sau khi khởi động.
 
 ## Đường nối AMIS Kế toán
 

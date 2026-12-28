@@ -101,6 +101,7 @@ async function processSchedule(bot,scheduleId,isStopped) {
       [attempt,delivery.id]
     );
     if(!claim.affectedRows) continue;
+    let submitted=false;
     try {
       if(delivery.target_type==='PRIVATE') {
         const [[consent]]=await pool.execute(
@@ -125,6 +126,7 @@ async function processSchedule(bot,scheduleId,isStopped) {
       }
       const options={disable_web_page_preview:true};
       if(campaign.parse_mode) options.parse_mode=campaign.parse_mode;
+      submitted=true;
       const sent=await bot.telegram.sendMessage(String(delivery.telegram_chat_id),campaign.message_text,options);
       await pool.execute(
         `UPDATE message_delivery_logs SET status='SENT',telegram_message_id=?,sent_at=UTC_TIMESTAMP(),
@@ -132,7 +134,9 @@ async function processSchedule(bot,scheduleId,isStopped) {
         [sent.message_id,delivery.id]
       );
     } catch(error) {
-      const delay=attempt<MAX_ATTEMPTS ? retryDelay(error,attempt) : null;
+      // Never automatically repeat a request with an unknown Telegram outcome.
+      const delay=attempt<MAX_ATTEMPTS && (!submitted||error?.response?.error_code===429)
+        ? retryDelay(error,attempt) : null;
       await pool.execute(
         `UPDATE message_delivery_logs SET status='FAILED',next_retry_at=?,
           last_error=? WHERE id=? AND status='SENDING'`,
@@ -167,7 +171,7 @@ async function finalizeCampaigns() {
   );
 }
 
-export function startCampaignScheduler(bot) {
+export function startCampaignScheduler(bot,guard=async()=>{}) {
   let stopped=false;
   let running=false;
   let timer;
@@ -175,13 +179,14 @@ export function startCampaignScheduler(bot) {
     if(stopped || running) return;
     running=true;
     try {
+      await guard();
       await markMissedSchedules();
       await claimDueSchedules();
       const [processing]=await pool.execute(
         `SELECT s.id FROM message_campaign_schedules s JOIN message_campaigns c ON c.id=s.campaign_id
          WHERE s.status='PROCESSING' AND c.status<>'PAUSED' ORDER BY s.scheduled_at,s.id LIMIT 20`
       );
-      for(const row of processing){if(stopped)break;await processSchedule(bot,row.id,()=>stopped)}
+      for(const row of processing){if(stopped)break;await guard();await processSchedule(bot,row.id,()=>stopped)}
       await finalizeCampaigns();
     } catch(error) {
       console.error('Campaign scheduler tick failed:',error);

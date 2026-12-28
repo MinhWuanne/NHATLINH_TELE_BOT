@@ -10,7 +10,6 @@ User=nhatlinh
 Group=nhatlinh
 WorkingDirectory=/opt/nhatlinh
 ExecStart=/usr/bin/node web/server.js
-Environment=WEB_LINK_FILE=/run/nhatlinh/admin-link
 RuntimeDirectory=nhatlinh
 RuntimeDirectoryMode=0700
 UMask=0077

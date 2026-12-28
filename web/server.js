@@ -1,7 +1,10 @@
+import {access,deny,log,network,permitted} from './access.js';
+import {change,coordinator,probeTelegram,report} from './routing.js';
+import {createServer as httpsServer} from 'node:https';
 import {supervisor} from './supervisor.js';
 import {createServer} from 'node:http';
 import {randomBytes} from 'node:crypto';
-import {readFile,writeFile} from 'node:fs/promises';
+import {readFile} from 'node:fs/promises';
 import {parse,preview,workbook} from './bridge.js';
 import {buildCampaignOccurrences} from '../src/services/campaign-schedule.js';
 
@@ -20,18 +23,50 @@ const sample=[
 let contact={contact_name:'Nhật Linh',phone:'0900 000 000'},drafts=[];
 const products=()=>demo?sample:db.products();
 const key=randomBytes(32).toString('hex');
-const host='127.0.0.1:4178';
-const origin='http://'+host;
+const members=demo?null:await import('../src/services/member-auth.service.js');
+const pool=demo?null:(await import('../src/db/pool.js')).pool;
+const config=demo?null:(await import('../src/config/env.js')).env;
+const mode=process.env.WEB_ACCESS||'BOTH';
+const auth=demo?null:access(pool,mode);
+const address=demo?'127.0.0.1':process.env.WEB_BIND||'127.0.0.1';
+const tls=address!=='127.0.0.1';
+const port=Number(process.env.WEB_PORT||4178);
+const host=address+':'+port;
+const origin=(tls?'https':'http')+'://'+host;
+if(!demo&&mode==='NETWORK'&&!tls)throw Error('Truy cập qua localhost cần ghép trình duyệt.');
+if(tls&&(!process.env.WEB_CERT||!process.env.WEB_KEY||!process.env.WEB_NETWORKS||address==='0.0.0.0'))
+  throw Error('Cần IP cụ thể, chứng chỉ TLS và WEB_NETWORKS.');
+const allowed=network(demo?'127.0.0.1':process.env.WEB_NETWORKS||'127.0.0.1');
+const runner=demo?null:coordinator(pool,bots,process.env.BOT_SOURCE||'personal',
+  ()=>probeTelegram([config.clientBotToken,config.adminBotToken]));
+let demoTarget='personal',version=1;
+const demoReport=()=>({...bots.state(),generation:version,selected:demoTarget,
+  active:bots.state().desired?demoTarget:null,sources:['personal','cloud'].map(name=>({
+    name,ready:true,status:bots.state().desired&&name===demoTarget?'RUNNING':'STOPPED',seen:new Date().toISOString()
+  }))});
 const files={'/':'index.html','/app.js':'app.js','/style.css':'style.css'};
-async function api(path,d){
-  if(path==='/status')return bots.state();
-  if(path==='/control'){
-    if(typeof d.enabled!=='boolean')throw Error('Trạng thái không hợp lệ.');
-    if(!demo)await db.setEnabled(d.enabled);
-    if(d.enabled)bots.start();else bots.stop();
-    return bots.state();
+async function api(path,d,user){
+  if(path==='/status')return demo?demoReport():report(pool);
+  if(path==='/control'||path==='/switch'){
+    if(!demo)return change(pool,user.id,d,path==='/switch');
+    if(path==='/switch')demoTarget=d.name;
+    else if(d.enabled)bots.start();else bots.stop();
+    version++;
+    return demoReport();
   }
-  if(path==='/data') return {demo,warehouse:db?.warehouse||'MAIN',products:await products(),
+  if(path==='/members')return demo?[]:members.listMemberAccounts();
+  if(path==='/member'){
+    if(typeof d.active!=='boolean')deny();
+    if(!demo)await members.setMemberAccountActive(d.username,d.active,user.id);
+    return {};
+  }
+  if(path==='/edit'){
+    if(!d.name?.trim()||d.name.length>500)throw Error('Tên sản phẩm không hợp lệ.');
+    if(demo)sample.find(p=>p.id===d.id).name=d.name.trim();
+    else await admin.productEdit(d.id,'name',d.name,user.id);
+    return {};
+  }
+  if(path==='/data') return {user,demo,warehouse:db?.warehouse||'MAIN',products:await products(),
     contact:demo?contact:await admin.contactGet(), campaigns:demo?drafts:await campaigns.listCampaigns(100),
     groups:demo?[{id:1,title:'Nhóm thử nghiệm'}]:(await groups.listTelegramGroups()).filter(g=>g.announcements_enabled)};
   if(path==='/select'){
@@ -43,7 +78,7 @@ async function api(path,d){
   if(path==='/preview'||path==='/apply'){
     const rows=await parse(d);
     if(path==='/preview')return preview(await products(),rows);
-    if(!demo)return db.apply(rows,d.token);
+    if(!demo)return db.apply(rows,d.token,'SHEET',null,user.id);
     const plan=preview(sample,rows);
     if(plan.token!==d.token)throw Error('Hãy xem trước lại.');
     for(const x of plan.changes)Object.assign(sample.find(p=>p.id===x.id),x,{stamp:Date.now()});
@@ -52,66 +87,88 @@ async function api(path,d){
   if(path==='/contact'){
     if(!d.contact_name?.trim()||!d.phone?.trim())throw Error('Cần tên và điện thoại.');
     if(demo)contact=d;
-    else await admin.contactSet(d.contact_name,d.phone,d.email,d.note,db.admin);
+    else await admin.contactSet(d.contact_name,d.phone,d.email,d.note,user.id);
   }else if(path==='/visible'){
     if(typeof d.active!=='boolean')throw Error('Thiếu trạng thái');
     if(demo)sample.find(p=>p.id===d.id).active=Number(d.active);
-    else await admin.productVisibility(d.id,d.active,db.admin);
+    else await admin.productVisibility(d.id,d.active,user.id);
   }else if(path==='/draft'){
     const date=d.when.slice(0,10),time=d.when.slice(11,16)+':00';
     const input={name:d.name,messageText:d.message,scheduleType:'FIXED_DATES',startDate:date,endDate:date,sendTime:time,fixedDates:[date]};
     const [occ]=buildCampaignOccurrences({start_date:date,end_date:date,send_time:time,schedule_type:'FIXED_DATES'},[date]);
     if(occ.scheduledAt<=new Date()||!d.name?.trim()||!d.message?.trim()||d.message.length>4096)throw Error('Kiểm tra lại nội dung và chọn giờ trong tương lai.');
     if(demo)drafts.unshift({id:drafts.length+1,name:d.name,status:'DRAFT',start_date:date,send_time:time,message_text:d.message});
-    else await campaigns.createCampaignDraft(input,db.admin);
+    else await campaigns.createCampaignDraft(input,user.id);
   }else if(path==='/activate'){
     if(!d.private&&!d.group)throw Error('Chọn người nhận.');
     const item=(demo?drafts:await campaigns.listCampaigns(100)).find(c=>c.id===d.id);
     if(!item||item.status!=='DRAFT'||Date.parse(item.start_date+'T'+item.send_time+'+07:00')<=Date.now())throw Error('Lịch đã qua hoặc không còn là bản nháp.');
     if(demo)item.status='SCHEDULED';
-    else return campaigns.activateCampaign(item.id,{groupIds:d.group?[Number(d.group)]:[],includeConsentedPrivate:d.private===true},db.admin);
+    else return campaigns.activateCampaign(item.id,{groupIds:d.group?[Number(d.group)]:[],includeConsentedPrivate:d.private===true},user.id);
   }else if(path==='/cancel'){
     if(demo)drafts.find(c=>c.id===d.id).status='CANCELLED';
-    else await campaigns.updateCampaignStatus(d.id,'CANCELLED',db.admin);
+    else await campaigns.updateCampaignStatus(d.id,'CANCELLED',user.id);
   }else throw Error('Thao tác không hợp lệ.');
   return {};
 }
-const server=createServer(async(req,res)=>{
+async function handle(req,res){
   res.setHeader('Cache-Control','no-store');
   res.setHeader('Content-Security-Policy',"default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
   res.setHeader('Referrer-Policy','no-referrer');
   try{
-    if(req.headers.host!==host)throw Error('Sai địa chỉ.');
+    if(req.headers.host!==host||(!demo&&mode!=='DEVICE'&&!allowed(req.socket.remoteAddress)))deny();
     if(req.method==='GET'&&Object.hasOwn(files,req.url)){
       res.setHeader('Content-Type',({'/':'text/html','/app.js':'text/javascript','/style.css':'text/css'})[req.url]+'; charset=utf-8');
       return res.end(await readFile(new URL(files[req.url],import.meta.url)));
     }
-    if(req.method!=='POST'||req.headers.origin!==origin||req.headers.authorization!=='Bearer '+key){
-      res.writeHead(403);return res.end('Mở lại đường dẫn đầy đủ trong cửa sổ chạy Web Admin.');
-    }
+    if(req.method!=='POST'||req.headers.origin!==origin||req.headers['x-nl']!=='admin')deny();
+    if(demo&&req.headers.authorization!=='Bearer '+key)deny(401);
+    const login=!demo&&req.url==='/login';
+    const user=demo?{id:1,role:'OWNER'}:login?null:await auth.authenticate(req);
+    if(!login&&!permitted(user.role,req.url))deny();
     if(req.url==='/export'){
       res.setHeader('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       return res.end(await workbook(await products()));
     }
     const chunks=[];let size=0;
     for await(const chunk of req){
-      size+=chunk.length;if(size>8e6)throw Error('Tệp quá lớn.');
+      size+=chunk.length;if(size>(login?4096:8e6))throw Error('Tệp quá lớn.');
       chunks.push(chunk);
     }
-    const result=await api(req.url,JSON.parse(Buffer.concat(chunks).toString()));
+    const d=JSON.parse(Buffer.concat(chunks).toString());
+    let result;
+    if(login)result=await auth.login(req,res,d);
+    else{
+      if(!demo)result=await auth.manage(req,res,user,d);
+      if(result===undefined){
+        result=await api(req.url,d,user);
+        if(!demo&&['/visible','/edit','/member','/draft','/activate','/cancel','/contact','/apply'].includes(req.url)){
+          await log(pool,user.id,req.url,d.id||d.username||result?.ref||'').catch(()=>console.error('Web audit unavailable'));
+        }
+      }
+    }
     res.setHeader('Content-Type','application/json');
     res.end(JSON.stringify(result));
-  }catch(e){res.writeHead(400);res.end(e.code?'Kiểm tra kết nối, dữ liệu và migration 007. Mã '+e.code:e.message)}
-});
-server.listen(4178,'127.0.0.1',async()=>{
-  if(!demo&&await db.enabled())bots.start();
-  if(process.env.WEB_LINK_FILE&&!demo){
-    await writeFile(process.env.WEB_LINK_FILE,origin+'/#'+key+'\n',{mode:0o600});
-    console.log('Web Admin ready');
-  }else console.log(demo?'Dữ liệu mẫu':'MySQL',origin+'/#'+key);
+  }catch(e){
+    res.writeHead(e.status||400);
+    res.end(e.code?'Lỗi máy chủ. Kiểm tra kết nối và migration 009.':e.message);
+  }
+}
+const server=tls?httpsServer({
+  cert:await readFile(process.env.WEB_CERT),key:await readFile(process.env.WEB_KEY)
+},handle):createServer(handle);
+let stop;
+if(!demo)await report(pool);
+if(!demo&&process.env.BOT_ONLY==='1'){
+  stop=runner.start();
+  console.log('Bot node only. Web server disabled.');
+}else server.listen(port,address,()=>{
+  stop=runner?.start();
+  console.log(demo?'Dữ liệu mẫu '+origin+'/#'+key:'Web Admin '+origin);
 });
 function close(){
-  server.close();
+  stop?.();
+  if(server.listening)server.close();
   bots.stop();
   const wait=setInterval(()=>{
     if(bots.state().status==='STOPPED'){clearInterval(wait);process.exit(0)}

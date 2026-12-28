@@ -1,0 +1,49 @@
+# Web Admin · tài khoản, truy cập và chuyển nguồn
+
+## Cài đặt hoặc nâng cấp
+
+1. Dừng bot và Web Admin phiên bản cũ trên tất cả máy. Sao lưu MySQL. Với DB đã qua 008, chọn đúng database rồi chạy [009_web_access_and_sources.sql](../database/migrations/009_web_access_and_sources.sql) một lần. DB mới dùng [schema.sql](../database/schema.sql). Migration giữ trạng thái bật của bảng bot_control. Nếu cần, tạm dừng bot trước khi nâng cấp.
+2. Dùng Node.js 22, chạy `npm ci --ignore-scripts` và `npm run check`. Kiểm tra các biến trong [.env.example](../.env.example). Giữ thông tin riêng trong .env. Chọn WEB_ADMIN_ID là ID Telegram của người quản trị đầu tiên, thuộc ADMIN_TELEGRAM_IDS. Các tài khoản web khác không cần có quyền Admin Bot.
+3. Từ thư mục dự án, chạy một lần `npm run web:admin -- bootstrap`. Lưu riêng mật khẩu và mã ghép. Chạy `npm run web` hoặc dùng systemd. Mở http://127.0.0.1:4178, nhập ID và mật khẩu, mở **Ghép trình duyệt mới**, nhập tên máy và mã. Bản thử `npm run demo` chỉ mô phỏng điều phối, không dùng tài khoản thật.
+4. Vào **Hệ thống → Tài khoản Web Admin** để tạo tài khoản riêng cho từng người. Chuyển mật khẩu và mã cho đúng người qua các kênh riêng. Mã dùng một lần, hết hạn sau 15 phút. Trình duyệt đã ghép dùng cookie HttpOnly trong 90 ngày. Mỗi lần đăng nhập tạo phiên 8 giờ. Đăng xuất kết thúc phiên, không xóa ghép.
+5. Đổi vai trò hoặc khóa sẽ thu hồi phiên hiện có. Khóa và đặt lại mật khẩu cũng xóa các ghép cũ. Có thể thu hồi từng trình duyệt. Super Admin có thể cấp mã cho chính mình nhưng không tự khóa hoặc tự đổi vai trò. Nếu mất trình duyệt cuối cùng, người vận hành chạy `npm run web:admin -- pair` hoặc `npm run web:admin -- reset` để tạo lại mật khẩu và mã của WEB_ADMIN_ID. Có thể thêm ID khác sau lệnh nếu nằm trong ADMIN_TELEGRAM_IDS.
+
+## Quyền trên Web Admin
+
+| Nghiệp vụ | Nhân viên | Quản lý | Super Admin |
+|---|---|---|---|
+| Tra cứu, sửa tên, ẩn/hiện sản phẩm, chọn danh sách, soạn nháp | Có | Có | Có |
+| Xuất Excel, nhập tồn kho, sửa liên hệ, kích hoạt/hủy thông báo | — | Có | Có |
+| Khóa/mở thành viên Telegram, bật/tạm dừng bot | — | Có | Có |
+| Chuyển máy, quản lý tài khoản web, ghép/thu hồi trình duyệt, xem nhật ký hệ thống | — | — | Có |
+
+API kiểm tra lại quyền ở mỗi yêu cầu. Quản lý thành viên Telegram khác với quản lý quản trị viên web. Tài khoản **Admin Bot Telegram** vẫn dùng danh sách ADMIN_TELEGRAM_IDS và PIN riêng. Chỉ cấp quyền kênh đó cho người thực sự cần quyền quản trị đầy đủ. Khi thu hồi quyền của một nhân sự, kiểm tra cả danh sách này trên mọi máy.
+
+## Giới hạn mạng và trình duyệt
+
+Mặc định dùng cấu hình dưới đây. Không mở công khai cổng quản trị.
+
+```env
+WEB_BIND=127.0.0.1
+WEB_PORT=4178
+WEB_ACCESS=BOTH
+WEB_NETWORKS=127.0.0.1/32
+BOT_SOURCE=personal
+BOT_ONLY=0
+```
+
+- BOTH yêu cầu cả IPv4 trong danh sách và trình duyệt đã ghép. DEVICE yêu cầu ghép trình duyệt và bỏ lọc IP. NETWORK yêu cầu IP thuộc danh sách, không ghép trình duyệt. Cả ba đều yêu cầu đăng nhập. Chế độ NETWORK bị chặn trên localhost vì người qua SSH cùng xuất hiện từ loopback.
+- Dùng chung qua SSH như [hướng dẫn VPS](VPS.md) với BOTH và tài khoản riêng. Tùy chọn khác là chạy trực tiếp trên mạng riêng với WEB_BIND là IPv4 cụ thể của máy, WEB_NETWORKS là danh sách IPv4 hoặc CIDR cách nhau bằng dấu phẩy, WEB_CERT và WEB_KEY là đường dẫn chứng chỉ và khóa TLS. Chứng chỉ cần hợp lệ cho IP và được trình duyệt tin cậy. Mở https://IP:4178 từ mạng được phép. Thay đổi .env cần khởi động lại dịch vụ.
+- Hệ thống dùng IP kết nối trực tiếp, không tin X-Forwarded-For. Không đặt proxy chung trước chế độ NETWORK. Thiết bị ở đây là hồ sơ trình duyệt có cookie được cấp, không phải định danh phần cứng. Đổi trình duyệt hoặc xóa cookie cần ghép lại. Trang đăng nhập và tệp tĩnh có thể tải trước khi ghép, dữ liệu và thao tác quản trị yêu cầu phiên hợp lệ.
+
+## Chuyển máy thủ công hai chiều
+
+- Chạy một bản Web Admin trên mỗi máy, cùng phiên bản, cùng hai token và **cùng một MySQL** qua mạng riêng hoặc đường hầm bảo mật. Mỗi máy phải có BOT_SOURCE khác nhau, ví dụ personal và cloud. Tên chỉ gồm chữ thường ASCII, số, gạch dưới và gạch ngang, bắt đầu bằng chữ cái. Tránh chạy hai bản với cùng tên. Máy chỉ làm nguồn dự phòng có thể đặt BOT_ONLY=1 để không mở thêm Web Admin.
+- Nguồn mặc định là personal. Trên trang **Hệ thống**, kiểm tra máy đích sẵn sàng rồi bấm **Chuyển sang máy này** và xác nhận. Khi chỉ có cloud, chọn máy này trước khi bật. Kiểm tra lại cả nguồn đã chọn, nguồn giữ quyền và trạng thái. Khi chuyển ngược, làm tương tự. Nút chuyển giữ nguyên trạng thái bật/tạm dừng. Hệ thống không tự chọn máy khác khi mất mạng.
+- Mỗi tiến trình báo trạng thái khoảng 3 giây/lần và kiểm tra hai bot qua getMe khoảng 30 giây/lần. Từ chối máy có báo trạng thái cũ quá 12 giây hoặc sai cặp bot đã ghi nhận. Nếu đổi cặp bot, dừng tất cả dịch vụ và xác minh lại cấu hình điều phối với người quản trị DB trước khi vận hành.
+- Quyền chạy được ghi dưới khóa giao dịch MySQL, hết hạn sau 45 giây. Máy cũ dừng tiến trình con trước khi nhả quyền. Khi mất liên lạc, máy mới có thể phải đợi hết hạn. Thử gửi đang diễn ra có thể đã tới Telegram. Các yêu cầu có kết quả không xác định không được tự gửi lại, cần kiểm tra nhật ký. Không có bảo đảm tuyệt đối mỗi tin đến đúng một lần.
+- Muốn tắt máy cá nhân mà hệ thống tiếp tục hoạt động, cần chuyển cả nơi lưu DB và Web Admin sang hạ tầng hoạt động liên tục trước. Nếu máy chứa DB dừng, không nguồn nào xác minh được quyền. Không mở MySQL ra Internet hoặc chạy hai bản dữ liệu độc lập.
+
+## Kiểm thử
+
+`npm run check` chạy kiểm tra cú pháp và unit test. Chỉ chạy `npm run test:web:mysql` với MySQL thử nghiệm trên 127.0.0.1, đặt TEST_MYSQL_PORT và TEST_MYSQL_PASSWORD của root. Test tạo và dọn một database riêng, mô phỏng Telegram. Kiểm tra thực địa bằng nhóm thử trước khi bật chiến dịch thật.

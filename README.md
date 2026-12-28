@@ -2,11 +2,11 @@
 
 **Người tiếp quản bắt đầu tại [Bàn giao dự án](docs/BAN-GIAO.md)** để nắm phạm vi Telegram, luồng Excel và AMIS, giới hạn hạ tầng miễn phí và tiêu chí nghiệm thu. Ngân sách 0 đồng, không dùng tên miền riêng. Web Admin là kênh chính, Admin Bot là kênh phụ. MySQL hiện ở localhost. Chưa có máy chạy 24/7.
 
-**Quy mô dự kiến** gồm khoảng 400 sản phẩm, 100 người dùng Telegram và 3–7 quản trị viên. [Yêu cầu chuyển nơi chạy và giới hạn truy cập](docs/BAN-GIAO.md#4-hạ-tầng-theo-ngân-sách-0-đồng) đang ở bước thiết kế. Khi có máy chủ 24/7, máy cá nhân sẽ là phương án dự phòng. Web hiện chỉ hỗ trợ một admin tin cậy. Nút kết nối trực tiếp MISA trên web đang ở mức yêu cầu.
+[Hướng dẫn tạo Super Admin, giới hạn mạng, ghép trình duyệt và chuyển nguồn chạy](docs/WEB-ADMIN.md). Dự án dự kiến khoảng 400 sản phẩm, 100 người dùng Telegram và 3–7 quản trị viên. Khi có máy chủ 24/7, máy cá nhân có thể làm nguồn dự phòng. Nút kết nối trực tiếp MISA trên web đang ở mức yêu cầu.
 
 [Tham khảo khi có máy chủ Ubuntu 24.04](docs/VPS.md)
 
-Xem [hướng dẫn chạy thử và triển khai](HUONG-DAN.md). Chạy `npm run demo` để thử và `npm run web` để quản lý hai bot trên MySQL sau khi hoàn tất migration 007 và 008. Không chạy đồng thời npm start với Web Admin. Phần dưới giữ lại tài liệu của bản bot độc lập.
+Xem [hướng dẫn chạy thử và triển khai](HUONG-DAN.md). Chạy `npm run demo` để thử và `npm run web` để quản lý hai bot trên MySQL sau khi hoàn tất migration đến 009 và tạo tài khoản bằng `npm run web:admin -- bootstrap`. Không chạy đồng thời npm start với Web Admin. Lệnh npm start cũng chạy Web Admin.
 
 # NhatLinh Telegram Product Catalogue
 
@@ -30,9 +30,10 @@ Phạm vi hiện tại không bao gồm giá bán, giỏ hàng, đơn hàng ho�
 4. Chạy:
 
 ```powershell
-npm install
+npm ci --ignore-scripts
 npm run check
-npm start
+npm run web:admin -- bootstrap
+npm run web
 ```
 
 ## Import danh mục Excel
