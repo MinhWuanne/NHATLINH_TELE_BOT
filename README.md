@@ -1,5 +1,7 @@
 # Nhật Linh Web Admin
 
+**Người tiếp quản bắt đầu tại [Bàn giao dự án](docs/BAN-GIAO.md)** để nắm phạm vi Telegram, luồng Excel và AMIS, các lựa chọn hạ tầng, 10 câu hỏi cần xác nhận và tiêu chí nghiệm thu. Chưa chốt nền tảng triển khai 24/7.
+
 [Triển khai VPS Ubuntu 24.04 để chạy 24/7](docs/VPS.md)
 
 Xem [hướng dẫn chạy thử và triển khai](HUONG-DAN.md). Chạy `npm run demo` để thử và `npm run web` để quản lý hai bot trên MySQL sau khi hoàn tất migration 007 và 008. Không chạy đồng thời npm start với Web Admin. Phần dưới giữ lại tài liệu của bản bot độc lập.
@@ -9,7 +11,7 @@ Xem [hướng dẫn chạy thử và triển khai](HUONG-DAN.md). Chạy `npm ru
 Hai Telegram bot dùng chung một MySQL database:
 
 - **Client Bot**: duyệt danh mục, tìm sản phẩm, xem thông số và trạng thái tồn kho.
-- **Admin Bot**: giới hạn theo Telegram ID; hiện có menu quản trị nền để tiếp tục triển khai.
+- **Admin Bot**: giới hạn theo Telegram ID; quản lý sản phẩm, danh mục, thành viên, tồn kho và thông báo.
 
 Phạm vi hiện tại không bao gồm giá bán, giỏ hàng, đơn hàng hoặc thanh toán.
 
@@ -52,16 +54,17 @@ Không dùng tài khoản MySQL root không mật khẩu trong môi trường th
 - [x] Database schema và kết nối MySQL
 - [x] Client Bot: menu, duyệt danh mục, phân trang, tìm kiếm, chi tiết sản phẩm
 - [x] Hiển thị ba trạng thái tồn kho
-- [x] Admin Bot: xác thực Telegram ID và menu khung
+- [x] Admin Bot: xác thực Telegram ID và quản trị
 - [x] Script import dữ liệu danh mục đã chuẩn hóa
-- [ ] Admin CRUD sản phẩm/danh mục
-- [ ] Admin điều chỉnh tồn kho và lịch sử giao dịch
-- [ ] Bộ lọc nâng cao, favorites và recent searches
+- [x] Admin thêm, sửa, ẩn và hiện sản phẩm/danh mục
+- [x] Admin điều chỉnh tồn kho và lịch sử giao dịch
+- [x] Danh sách theo dõi sản phẩm
+- [ ] Lịch sử tìm kiếm gần đây trên giao diện khách
 
 
 ## Các nghiệp vụ Admin/Member mới
 - Admin: quản lý danh mục; thêm/sửa/ẩn/hiện sản phẩm; sửa thông số; ẩn/hiện toàn bộ thông số chi tiết; quản lý người liên hệ; quản lý tồn kho; xem nhật ký.
 - Member: duyệt danh mục, tìm độc lập hoặc trong danh mục (bao gồm danh mục con), xem chi tiết, xin thông tin liên hệ và quản lý danh sách theo dõi.
 - Excel: gửi file .xlsx trong Admin Bot với caption /import. Hiện tại quy trình nhập tạo sản phẩm mới, không cập nhật đè sản phẩm cũ. Cột tối thiểu: category_id, name; cột tùy chọn: sku, model, brand, short_description, stock. Ô stock trống = chưa cập nhật; số 0 = tồn kho đã xác nhận bằng 0.
-- Migration cho database cũ: chạy lần lượt `database/migrations/002_admin_member_features.sql` và `database/migrations/003_member_account_authorization.sql`. Database tạo mới dùng `database/schema.sql`.
+- Migration cho database cũ cần kiểm tra phiên bản hiện tại và áp dụng các migration còn thiếu theo thứ tự. Xem [hướng dẫn nâng cấp](docs/VPS.md).
 - Hướng dẫn thao tác: `docs/USER_GUIDE.md`.
