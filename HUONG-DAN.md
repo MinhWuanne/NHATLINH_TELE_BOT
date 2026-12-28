@@ -34,7 +34,7 @@ Chỉ ghi khi bấm Xác nhận cập nhật. Sản phẩm trong danh sách đư
 
 ## Chạy thật với MySQL 8
 
-Đọc [hướng dẫn nâng cấp, tạo tài khoản và chuyển máy](docs/WEB-ADMIN.md) trước khi chạy. Bản nâng cấp từ 008 cần migration 009. Dùng [hướng dẫn VPS](docs/VPS.md) nếu có máy chạy Linux. Lần cài mới mặc định tắt bot. Kiểm tra các chiến dịch cũ trước khi bật vì lịch còn hiệu lực và lượt xử lý dở có thể tiếp tục. Telegram có thể trả cập nhật còn chờ sau khi khởi động.
+Đọc [hướng dẫn nâng cấp, tạo tài khoản và chuyển máy](docs/WEB-ADMIN.md) trước khi chạy. Bản nâng cấp từ 008 cần migration 009 và 010. Dùng [hướng dẫn VPS](docs/VPS.md) nếu có máy chạy Linux. Lần cài mới mặc định tắt bot. Kiểm tra các chiến dịch cũ trước khi bật vì lịch còn hiệu lực và lượt xử lý dở có thể tiếp tục. Telegram có thể trả cập nhật còn chờ sau khi khởi động.
 
 ## Đường nối AMIS Kế toán
 

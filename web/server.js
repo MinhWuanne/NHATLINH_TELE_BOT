@@ -1,3 +1,5 @@
+import {Telegram} from 'telegraf';
+import {inbox,reply,deleteMember} from '../src/services/support.js';
 import {access,deny,log,network,permitted} from './access.js';
 import {change,coordinator,probeTelegram,report} from './routing.js';
 import {createServer as httpsServer} from 'node:https';
@@ -23,6 +25,8 @@ const sample=[
 let contact={contact_name:'Nhật Linh',phone:'0900 000 000'},drafts=[];
 const products=()=>demo?sample:db.products();
 const key=randomBytes(32).toString('hex');
+let demoMembers=Array.from({length:23},(_,i)=>({id:i+1,username:'khach_mau_'+(i+1),is_active:i%4===3?0:1}));
+const demoMessages=[{id:1,body:'Mình cần kiểm tra tồn kho mẫu MCB-32.',delivery:'RECEIVED',created_at:new Date()}];
 const members=demo?null:await import('../src/services/member-auth.service.js');
 const pool=demo?null:(await import('../src/db/pool.js')).pool;
 const config=demo?null:(await import('../src/config/env.js')).env;
@@ -54,10 +58,44 @@ async function api(path,d,user){
     version++;
     return demoReport();
   }
-  if(path==='/members')return demo?[]:members.listMemberAccounts();
+  if(path==='/members'){
+    const q=String(d.q||'').trim().slice(0,100).toLowerCase();
+    const active=['0','1'].includes(d.active)?Number(d.active):null;
+    const page=Math.max(1,Math.min(Number.isSafeInteger(d.page)?d.page:1,1000000));
+    if(demo){
+      const found=demoMembers.filter(m=>(active===null||m.is_active===active)&&m.username.includes(q));
+      return {rows:found.slice((page-1)*10,page*10),total:found.length,page};
+    }
+    const where=" FROM member_accounts WHERE (? IS NULL OR is_active=?) AND (INSTR(LOWER(username),?) OR INSTR(COALESCE(telegram_user_id,''),?) OR INSTR(LOWER(COALESCE(allowed_telegram_username,'')),?))";
+    const args=[active,active,q,q,q];
+    const [[{total}]]=await pool.execute('SELECT COUNT(*) total'+where,args);
+    const current=Math.min(page,Math.ceil(total/10)||1);
+    const [rows]=await pool.execute('SELECT id,username,telegram_user_id,is_active'+where+' ORDER BY id DESC LIMIT 10 OFFSET '+((current-1)*10),args);
+    return {rows,total,page:current};
+  }
+  if(path==='/delete-member'){
+    if(!demo)return deleteMember(pool,user.id,d);
+    demoMembers=demoMembers.filter(m=>m.id!==d.id||m.username!==d.username);
+    return {};
+  }
+  if(path==='/inbox')return demo?{threads:demoMembers.filter(m=>m.id===1),selected:demoMembers.find(m=>m.id===1),messages:demoMessages}:inbox(pool,d.id);
+  if(path==='/reply'){
+    if(demo){
+      demoMessages.push({id:demoMessages.length+1,body:d.body,operator_id:user.id,delivery:'SENT',created_at:new Date()});
+      return {};
+    }
+    const status=await report(pool);
+    if(!status.desired||status.status!=='RUNNING')throw Error('Cần bật bot và đợi kết nối trước khi trả lời.');
+    const telegram=new Telegram(config.clientBotToken);
+    const identity=await telegram.getMe().catch(()=>null);
+    const [[route]]=await pool.query('SELECT bot_pair FROM bot_route WHERE id=1');
+    if(!identity||route.bot_pair.split('/')[0]!==String(identity.id))throw Error('Chưa xác minh được bot khách hàng.');
+    return reply(pool,telegram.sendMessage.bind(telegram),user.id,d);
+  }
   if(path==='/member'){
     if(typeof d.active!=='boolean')deny();
-    if(!demo)await members.setMemberAccountActive(d.username,d.active,user.id);
+    if(demo)demoMembers.find(m=>m.username===d.username).is_active=Number(d.active);
+    else await members.setMemberAccountActive(d.username,d.active,user.id);
     return {};
   }
   if(path==='/edit'){

@@ -1,3 +1,4 @@
+import { receive } from '../services/support.js';
 import { Telegraf, Markup } from 'telegraf';
 import { env } from '../config/env.js';
 import { pool } from '../db/pool.js';
@@ -19,6 +20,10 @@ clientBot.catch((error, ctx) => {
     console.error('Client bot error reply failed:', replyError);
   });
 });
+const supportPending=new Map();
+const html=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const homeOptions=()=>({...clientHomeKeyboard(),parse_mode:'HTML'});
+const welcome=name=>'<b>Nhật Linh</b>  ·  Tra cứu sản phẩm\n\nXin chào, '+html(name)+'!\nGõ tên, mã hàng hoặc model để kiểm tra tồn kho.\n\n<i>Ví dụ</i>   <code>1.92T</code>  ·  <code>3.84T</code>';
 const authFlows = new Map();
 const AUTH_FLOW_TTL_MS = 10 * 60 * 1000;
 function pruneAuthFlows() {
@@ -35,6 +40,7 @@ clientBot.use(async (ctx, next) => {
     return;
   }
   pruneAuthFlows();
+  if(ctx.callbackQuery||ctx.message?.text?.startsWith('/'))supportPending.delete(ctx.from?.id);
   if (!ctx.from) return next();
 
   // Public entry points: /start and explicit marketing consent controls.
@@ -110,7 +116,7 @@ async function userId(ctx) {
 
 function productButton(product) {
   // Keep the product name readable on narrow Telegram clients; SKU is shown in product details.
-  const label = Array.from('#' + product.id + ' · ' + product.name).slice(0, 64).join('');
+  const label = Array.from((!product.is_initialized?'⚪':Number(product.quantity_available)>0?'🟢':'🔴')+' '+product.name+(product.sku?' · '+product.sku:'')).slice(0, 64).join('');
   return Markup.button.callback(label, 'client:product:' + product.id);
 }
 
@@ -123,7 +129,7 @@ function chunk(items, size) {
 }
 
 function homeButton() {
-  return [Markup.button.callback('⬅️ TRANG CHỦ', 'client:home')];
+  return [Markup.button.callback('⌂  Trang chủ', 'client:home')];
 }
 
 async function renderScreen(ctx, message, keyboard) {
@@ -140,10 +146,10 @@ async function showSearchResults(ctx, result, query, categoryId, page = 0, edit 
   const pages = Math.max(1, Math.ceil(result.total / env.productsPerPage));
   if (!result.total) {
     const back = categoryId
-      ? [[Markup.button.callback('⬅️ QUAY LẠI DANH MỤC', 'client:cat:' + categoryId + ':0')], homeButton()]
+      ? [[Markup.button.callback('‹ Danh mục', 'client:cat:' + categoryId + ':0')], homeButton()]
       : [[Markup.button.callback('📂 QUAY LẠI NHÓM HÀNG', 'client:categories')], homeButton()];
     return renderScreen(ctx,
-      '🔎 KHÔNG TÌM THẤY SẢN PHẨM PHÙ HỢP\nTừ khóa: ' + query +
+      'Chưa có kết quả phù hợp\nTừ khóa: ' + query +
       '\nBạn có thể thử từ khóa khác hoặc quay lại danh mục.',
       Markup.inlineKeyboard(back)
     );
@@ -151,14 +157,14 @@ async function showSearchResults(ctx, result, query, categoryId, page = 0, edit 
 
   const buttons = result.rows.map(product => [productButton(product)]);
   const nav = [];
-  if (page > 0) nav.push(Markup.button.callback('◀️ TRƯỚC', 'client:searchpage:' + (page - 1)));
+  if (page > 0) nav.push(Markup.button.callback('‹ Trước', 'client:searchpage:' + (page - 1)));
   nav.push(Markup.button.callback('Trang ' + (page + 1) + '/' + pages, 'client:noop'));
-  if (page + 1 < pages) nav.push(Markup.button.callback('SAU ▶️', 'client:searchpage:' + (page + 1)));
+  if (page + 1 < pages) nav.push(Markup.button.callback('Sau ›', 'client:searchpage:' + (page + 1)));
   if (nav.length) buttons.push(nav);
-  if (categoryId) buttons.push([Markup.button.callback('🔎 TÌM LẠI TRONG DANH MỤC', 'client:catsearch:' + categoryId)]);
+  if (categoryId) buttons.push([Markup.button.callback('🔎 Tìm lại trong danh mục', 'client:catsearch:' + categoryId)]);
   buttons.push(homeButton());
 
-  const message = '🔍 KẾT QUẢ TÌM KIẾM\nTừ khóa: ' + query +
+  const message = '🔎  Kết quả tra cứu\nTừ khóa: ' + query +
     '\nTổng: ' + result.total + ' sản phẩm | Trang ' + (page + 1) + '/' + pages;
   const keyboard = Markup.inlineKeyboard(buttons);
   if (edit) {
@@ -217,7 +223,7 @@ clientBot.start(async ctx => {
   const account = await getAuthorizedMember(ctx.from.id);
   if (account) {
     await userId(ctx);
-    return ctx.reply('⚡ NHATLINH | PRODUCT CATALOG\n━━━━━━━━━━━━━━━━━━\nChào mừng '+account.username+' quay lại. Chọn chức năng bên dưới.', clientHomeKeyboard());
+    return ctx.reply(welcome(account.username),homeOptions());
   }
   const request = await registerMemberAccessRequest(ctx.from);
   if (request.status === 'approved') {
@@ -268,13 +274,8 @@ clientBot.action('client:login', async ctx => {
 
 clientBot.action('client:home', async ctx => {
   await ctx.answerCbQuery();
-  const message = '⚡ **NHATLINH | MENU**\n━━━━━━━━━━━━━━━━━━\nChọn chức năng bạn muốn sử dụng.';
-  try {
-    await ctx.editMessageText(message, { parse_mode: 'Markdown', ...clientHomeKeyboard() });
-  } catch (error) {
-    if (String(error.description || error.message).includes('message is not modified')) return;
-    await ctx.reply(message, { parse_mode: 'Markdown', ...clientHomeKeyboard() });
-  }
+  pendingCategorySearch.delete(ctx.from.id);
+  return renderScreen(ctx,welcome(ctx.state.memberAccount.username),homeOptions());
 });
 
 
@@ -292,7 +293,7 @@ clientBot.action('client:profile', async ctx => {
     'Trạng thái: '+(Number(account.is_active)?'Đang hoạt động':'Đã khóa')+'\n'+
     'Ngày cấp tài khoản: '+date(account.created_at)+'\n\n'+
     'Tên đăng nhập và Telegram ID được Admin quản lý. Nếu cần thay đổi liên kết, vui lòng liên hệ Admin.',
-    Markup.inlineKeyboard([homeButton()])
+    Markup.inlineKeyboard([[Markup.button.callback('Lịch sử', 'client:access-log'),Markup.button.callback('Đăng xuất','client:logout')],homeButton()])
   );
 });
 
@@ -333,7 +334,7 @@ clientBot.action('client:categories', async ctx => {
     Markup.button.callback('📁 ' + item.name, 'client:cat:' + item.id + ':0')
   ), 2);
   rows.push(homeButton());
-  await renderScreen(ctx, '📂 NHÓM HÀNG SẢN PHẨM', Markup.inlineKeyboard(rows));
+  await renderScreen(ctx, '▦  Danh mục  ·  Chọn nhóm hàng', Markup.inlineKeyboard(rows));
 });
 
 clientBot.action(/^client:cat:(\d+):(\d+)$/, async ctx => {
@@ -346,13 +347,13 @@ clientBot.action(/^client:cat:(\d+):(\d+)$/, async ctx => {
     const rows = chunk(children.map(item =>
       Markup.button.callback('📁 ' + item.name, 'client:cat:' + item.id + ':0')
     ), 3);
-    rows.push([Markup.button.callback('🔎 TÌM TRONG NHÓM NÀY', 'client:catsearch:' + id)]);
+    rows.push([Markup.button.callback('🔎 Tìm trong nhóm này', 'client:catsearch:' + id)]);
     rows.push(homeButton());
     const keyboard = Markup.inlineKeyboard(rows);
-    try { return await ctx.editMessageText('📂 DANH MỤC CON', keyboard); }
+    try { return await ctx.editMessageText('▦  Danh mục  /  Chọn nhóm con', keyboard); }
     catch (e) {
       if (String(e.description || e.message).includes('message is not modified')) return;
-      return ctx.reply('📂 DANH MỤC CON', keyboard);
+      return ctx.reply('▦  Danh mục  /  Chọn nhóm con', keyboard);
     }
   }
 
@@ -361,21 +362,21 @@ clientBot.action(/^client:cat:(\d+):(\d+)$/, async ctx => {
   const products = await getProductsByCategory(id, env.productsPerPage, page * env.productsPerPage);
   if (!total || !products.length) {
     return renderScreen(ctx, 'Danh mục này chưa có sản phẩm.', Markup.inlineKeyboard([
-      [Markup.button.callback('⬅️ QUAY LẠI DANH MỤC', 'client:categories')],
+      [Markup.button.callback('‹ Danh mục', 'client:categories')],
       homeButton()
     ]));
   }
 
   const rows = products.map(product => [productButton(product)]);
   const nav = [];
-  if (page > 0) nav.push(Markup.button.callback('◀️ TRƯỚC', 'client:cat:' + id + ':' + (page - 1)));
+  if (page > 0) nav.push(Markup.button.callback('‹ Trước', 'client:cat:' + id + ':' + (page - 1)));
   nav.push(Markup.button.callback('Trang ' + (page + 1) + '/' + pages, 'client:noop'));
-  if (page + 1 < pages) nav.push(Markup.button.callback('SAU ▶️', 'client:cat:' + id + ':' + (page + 1)));
+  if (page + 1 < pages) nav.push(Markup.button.callback('Sau ›', 'client:cat:' + id + ':' + (page + 1)));
   rows.push(nav);
-  rows.push([Markup.button.callback('🔎 TÌM TRONG DANH MỤC', 'client:catsearch:' + id)]);
+  rows.push([Markup.button.callback('🔎 Tìm trong danh mục', 'client:catsearch:' + id)]);
   rows.push(homeButton());
 
-  const message = '📦 SẢN PHẨM TRONG DANH MỤC\nTổng: ' + total + ' sản phẩm | Trang ' + (page + 1) + '/' + pages;
+  const message = '▦  Danh mục  ·  ' + total + ' sản phẩm\n\n🟢 Còn hàng    🔴 Hết hàng    ⚪ Chưa cập nhật\nChọn một sản phẩm để xem chi tiết.';
   const keyboard = Markup.inlineKeyboard(rows);
   try { return await ctx.editMessageText(message, keyboard); }
   catch (e) {
@@ -446,7 +447,7 @@ async function showProductDetails(ctx, product) {
     [uid, product.id]
   );
   const lines = [
-    '📦 ' + product.name,
+    product.name,
     product.sku ? 'Mã: ' + product.sku : null,
     product.model ? 'Model: ' + product.model : null,
     product.brand_name ? 'Thương hiệu: ' + product.brand_name : null,
@@ -461,14 +462,16 @@ async function showProductDetails(ctx, product) {
   }
   if (product.short_description) lines.push('', product.short_description);
   const favoriteButton = favorite
-    ? Markup.button.callback('❌ BỎ THEO DÕI', 'client:favorite:remove:' + product.id)
-    : Markup.button.callback('⭐ THEO DÕI SẢN PHẨM', 'client:favorite:add:' + product.id);
-  return renderScreen(ctx, lines.filter(line => line !== null).join('\n'), Markup.inlineKeyboard([
-    [favoriteButton],
-    [Markup.button.callback('💬 XIN THÔNG TIN LIÊN HỆ', 'client:contact:' + product.id)],
-    [Markup.button.callback('⭐ DANH SÁCH ĐANG THEO DÕI', 'client:favorites')],
+    ? Markup.button.callback('★ Bỏ lưu', 'client:favorite:remove:' + product.id)
+    : Markup.button.callback('☆ Lưu sản phẩm', 'client:favorite:add:' + product.id);
+  const title='<b>'+html(lines.shift())+'</b>';
+  const full=lines.filter(line=>line!==null).join('\n');
+  const details=full.length>3400?full.slice(0,3350)+'…\nNhắn nhân viên để xem thêm thông số.':full;
+  return renderScreen(ctx,title+'\n\n'+html(details).replace('THÔNG SỐ KỸ THUẬT','<b>Thông số kỹ thuật</b>'), {parse_mode:'HTML',...Markup.inlineKeyboard([
+    [favoriteButton, Markup.button.callback('💬 Hỏi nhân viên','client:support:'+product.id)],
+    [Markup.button.callback('☎ Thông tin liên hệ', 'client:contact:' + product.id)],
     homeButton()
-  ]));
+  ])});
 }
 
 clientBot.action(/^client:product:(\d+)$/, async ctx => {
@@ -486,11 +489,11 @@ clientBot.action(/^client:contact:(\d+)$/, async ctx => {
   if (!contact) return ctx.reply('Chưa có thông tin người liên hệ.');
   const phone = String(contact.phone || '').replace(/[^+\d]/g, '');
   const buttons = [];
-  if (phone) buttons.push([{ text: '📋 SAO CHÉP SỐ ĐIỆN THOẠI', copy_text: { text: phone } }]);
-  if (contact.email) buttons.push([{ text: '📋 SAO CHÉP EMAIL', copy_text: { text: contact.email } }]);
-  buttons.push([Markup.button.callback('⬅️ QUAY LẠI SẢN PHẨM', 'client:product:' + product.id)], homeButton());
+  if (phone) buttons.push([{ text: 'Sao chép số điện thoại', copy_text: { text: phone } }]);
+  if (contact.email) buttons.push([{ text: 'Sao chép email', copy_text: { text: contact.email } }]);
+  buttons.push([Markup.button.callback('‹ Chi tiết sản phẩm', 'client:product:' + product.id)], homeButton());
   await renderScreen(ctx,
-    '💬 THÔNG TIN LIÊN HỆ XIN GIÁ\nSản phẩm: ' + product.name +
+    '☎ Nhật Linh  ·  Liên hệ\nSản phẩm: ' + product.name +
     '\nNgười liên hệ: ' + contact.contact_name +
     '\nĐiện thoại: ' + contact.phone +
     (contact.email ? '\nEmail: ' + contact.email : '') +
@@ -532,6 +535,18 @@ clientBot.action('client:help', async ctx => {
   await renderScreen(ctx, 'Duyệt danh mục hoặc tìm kiếm; mở chi tiết để xem thông số, tồn kho, thông tin liên hệ và theo dõi sản phẩm.', Markup.inlineKeyboard([homeButton()]));
 });
 
+async function askSupport(ctx){
+  if(ctx.callbackQuery)await ctx.answerCbQuery();
+  if(!ctx.state.memberAccount||ctx.chat?.type!=='private')return;
+  const product=ctx.match?.[1]?await getProductDetails(Number(ctx.match[1])):null;
+  const topic=product?'Sản phẩm #'+product.id+' · '+product.name+'\n':'';
+  pendingCategorySearch.delete(ctx.from.id);
+  for(const [id,entry] of supportPending)if(entry.until<Date.now())supportPending.delete(id);
+  supportPending.set(ctx.from.id,{topic,until:Date.now()+300000});
+  return ctx.reply('💬 Nhật Linh  ·  Hỗ trợ\n\n'+topic+'Tin văn bản tiếp theo trong 5 phút sẽ được gửi cho nhân viên. Sau đó bạn có thể tìm hàng như bình thường. Không gửi mật khẩu hoặc mã xác thực.',Markup.inlineKeyboard([[Markup.button.callback('Hủy và về trang chủ','client:home')]]));
+}
+clientBot.command('support',askSupport);
+clientBot.action(/^client:support(?::(\d+))?$/,askSupport);
 clientBot.on('text', async ctx => {
   const authFlow = authFlows.get(ctx.from.id);
   if (authFlow) {
@@ -548,11 +563,19 @@ clientBot.on('text', async ctx => {
       if (!ok) return ctx.reply('❌ Thông tin đăng nhập không đúng hoặc Telegram này chưa được Admin cấp quyền. Vui lòng kiểm tra username, mật khẩu và liên hệ Admin nếu cần đặt lại mật khẩu.');
       await establishMemberSession(authFlow.username, ctx.from.id);
       await userId(ctx);
-      return ctx.reply('✅ Đăng nhập thành công. Bạn sẽ không cần đăng nhập lại trừ khi Admin khóa hoặc thay đổi quyền.', { parse_mode: 'Markdown', ...clientHomeKeyboard() });
+      return ctx.reply(welcome(authFlow.username),homeOptions());
     }
   }
   const query = ctx.message.text.trim();
   if (!query || query.startsWith('/')) return;
+  const pendingChat=supportPending.get(ctx.from.id);
+  if(pendingChat&&ctx.state.memberAccount&&ctx.chat.type==='private'){
+    supportPending.delete(ctx.from.id);
+    if(pendingChat.until<Date.now())return ctx.reply('Đã hết thời gian nhập. Gửi /support để nhắn lại.');
+    const saved=await receive(pool,ctx.state.memberAccount.id,ctx.from.id,ctx.message.message_id,pendingChat.topic+query);
+    if(!saved)return ctx.reply('Không ghi nhận được tin mới. Vui lòng kiểm tra tài khoản.');
+    return ctx.reply('✓ Đã chuyển tin cho nhân viên. Bạn sẽ nhận phản hồi tại đây.',Markup.inlineKeyboard([[Markup.button.callback('Nhắn thêm','client:support')],homeButton()]));
+  }
   // Comma-separated terms are alternatives (OR); spaces within a term retain existing AND matching.
   const queries = [...new Set(query.split(',').map(term => term.trim()).filter(Boolean))];
   if (!queries.length) return ctx.reply('Vui lòng nhập ít nhất một từ khóa hợp lệ.');

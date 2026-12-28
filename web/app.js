@@ -20,14 +20,14 @@ bind('#close',()=>dialog.close());
 async function load(){
   data=await api('data');
   $('nav').hidden=false;$('#control').hidden=false;
-  $('#logout').hidden=data.demo;$('#toggle').hidden=!manager();
+  $('[data-tab="5"]').hidden=!manager();$('#logout').hidden=data.demo;$('#toggle').hidden=!manager();
   $('#mode').textContent=roleName[data.user.role]+' · '+data.user.id+' · '+'Kho '+data.warehouse+' · '+(data.demo?'Bản thử':'MySQL');
   $('#hint').textContent=data.demo?'Dữ liệu mẫu · Mọi thay đổi chỉ giữ trong phiên máy chủ. Không gửi tin thật.':'';
   draw();
 }
 function draw(){
   document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('on',i===tab));
-  [catalog,upload,notify,contacts,systemPage][tab]();
+  [catalog,upload,notify,contacts,systemPage,inboxPage][tab]();
 }
 document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>{if(data){tab=i;draw()}});
 const stockState=p=>p.stock==null?3:p.stock>p.reserved?1:2;
@@ -37,7 +37,10 @@ function catalog(){
   page.innerHTML=heading('Danh mục sản phẩm','<button id="refresh">Làm mới</button> <button class="primary" id="compose"></button>')+
     '<div class="cards">'+labels.map((v,i)=>'<button class="card '+(i===filter?'on':'')+'" data-filter="'+i+'">'+v+'<strong>'+data.products.filter(p=>!i||stockState(p)===i).length+'</strong></button>').join('')+
     '</div><section class="panel"><div class="buttons"><input type="search" id="search" placeholder="Tìm theo tên, SKU, mã AMIS hoặc tên VAT…"><button id="download">Xuất Excel</button><button id="reset">Bỏ chọn</button></div><div class="scroll"><table><thead><tr><th>Chọn</th><th>Sản phẩm</th><th>Khả dụng</th><th>Trạng thái</th><th>Nguồn nhập gần nhất</th><th>Telegram</th></tr></thead><tbody></tbody></table></div></section>';
-  const count=()=>$('#compose').textContent='Soạn thông báo ('+picked.size+')';
+  const count=()=>{
+    $('#reset').textContent=picked.size?'Bỏ chọn':'Chọn tất cả';
+    $('#reset').disabled=!picked.size&&!$('tbody input:enabled');
+    $('#compose').textContent='Soạn thông báo ('+picked.size+')';};
   function rows(){
     const q=$('#search').value.toLowerCase().trim();
     $('tbody').innerHTML=data.products.filter(p=>(!filter||filter===stockState(p))&&[p.sku,p.name,p.misa_id,p.vat_name].join(' ').toLowerCase().includes(q)).map(p=>
@@ -58,7 +61,11 @@ function catalog(){
     await api('visible',{id:p.id,active:!p.active});picked.delete(p.id);await load();
   });
   document.querySelectorAll('.card').forEach((b,i)=>b.onclick=()=>{filter=i;catalog()});
-  bind('#refresh',load);bind('#reset',()=>{picked.clear();rows()});
+  bind('#refresh',load);bind('#reset',()=>{
+    if(picked.size)picked.clear();
+    else document.querySelectorAll('tbody input:enabled').forEach(el=>picked.add(Number(el.value)));
+    rows();
+  });
   $('#download').hidden=!manager();bind('#download',download);bind('#compose',()=>{if(!picked.size)return note('Chọn ít nhất một sản phẩm trước.');tab=2;draw()});
 }
 async function download(){
@@ -133,12 +140,21 @@ function loginPage(){
   page.innerHTML='<section class="panel login"><h1>Đăng nhập</h1><p>Dùng tài khoản quản trị web của bạn.</p>'+
     '<form id="login"><label>ID Telegram<input name="id" inputmode="numeric" autocomplete="username" required></label>'+
     '<label>Mật khẩu<input type="password" name="password" autocomplete="current-password" required></label>'+
-    '<details><summary>Ghép trình duyệt mới</summary><p>Mã do Super Admin cấp, dùng một lần trong 15 phút.</p>'+
+    '<fieldset hidden disabled id="pairStep"><legend>Ghép trình duyệt mới</legend><p>Đã xác minh mật khẩu. Nhập mã một lần do Super Admin cấp trong 15 phút.</p>'+
     '<label>Tên thiết bị<input name="label" maxlength="90" placeholder="Máy văn phòng"></label>'+
-    '<label>Mã ghép<input name="pair" type="password" autocomplete="off"></label></details>'+
+    '<label>Mã ghép<input name="pair" type="password" required autocomplete="off"></label></fieldset>'+
     '<button class="primary">Đăng nhập</button></form></section>';
   $('#login').onsubmit=run(async e=>{
-    e.preventDefault();await api('login',Object.fromEntries(new FormData(e.target)));
+    e.preventDefault();
+    const result=await api('login',Object.fromEntries(new FormData(e.target)));
+    if(result.needsPair){
+      $('#pairStep').hidden=false;$('#pairStep').disabled=false;
+      $('#login [name=id]').parentElement.hidden=true;
+      $('#login [name=password]').parentElement.hidden=true;
+      $('#login button').textContent='Ghép và đăng nhập';
+      const back=document.createElement('button');back.type='button';back.textContent='Quay lại';back.onclick=loginPage;
+      e.target.append(back);$('#pairStep [name=pair]').focus();return;
+    }
     await load();await health();
   });
 }
@@ -153,18 +169,10 @@ function systemPage(){
   bind('#reload',systemPage);
   run(async()=>{
     await health();
-    if(!manager()||data.demo)return;
-    const members=await api('members');
+    if(!manager())return;
     if(!$('#people'))return;
-    $('#people').innerHTML='<section class="panel"><h2>Thành viên Telegram</h2><div class="scroll"><table>'+
-      members.map((m,i)=>'<tr><td>'+esc(m.username)+'</td><td>'+esc(m.telegram_user_id)+'</td><td><button data-member="'+i+'">'+(m.is_active?'Khóa':'Mở khóa')+'</button></td></tr>').join('')+
-      '</table></div><small>Hiển thị tối đa 100 tài khoản gần nhất.</small></section>';
-    $('#people').onclick=run(async e=>{
-      const m=members[e.target.dataset.member];
-      if(!m||!confirm('Đổi trạng thái thành viên '+m.username+'?'))return;
-      await api('member',{username:m.username,active:!m.is_active});systemPage();
-    });
-    if(!owner())return;
+    memberList();
+    if(!owner()||data.demo)return;
     const [list,events]=await Promise.all([api('operators'),api('events')]);
     if(!$('#accounts'))return;
     $('#accounts').innerHTML='<section class="panel"><h2>Tài khoản Web Admin</h2><p>Chính sách truy cập · '+esc(list.mode)+'</p>'+
@@ -175,6 +183,7 @@ function systemPage(){
       (u.active?' <button data-action="pair">Cấp mã ghép</button>':'')+'</td></tr>').join('')+
       '</table></div></section><section class="panel"><h2>Trình duyệt đã ghép</h2><div class="scroll"><table>'+
       list.devices.map(d=>'<tr><td>'+d.operator_id+'</td><td>'+esc(d.label)+'</td><td>Hết hạn '+new Date(d.expires).toLocaleDateString('vi-VN')+'</td><td><button data-device="'+d.id+'">Thu hồi</button></td></tr>').join('')+'</table></div></section>';
+    operatorList(list);
     $('#accounts').onclick=run(async e=>{
       const {device,action}=e.target.dataset;
       if(device&&confirm('Thu hồi trình duyệt và phiên đăng nhập liên quan?')){
@@ -224,3 +233,113 @@ bind('#toggle',async()=>{
 function poll(){health().catch(()=>{$('#health').textContent='Không kết nối được máy chủ';$('#toggle').disabled=true})}
 load().then(poll).catch(e=>{if(!$('#login'))page.textContent=e.message});
 setInterval(poll,5000);
+let inboxVersion=0;
+function inboxPage(){
+  const version=++inboxVersion;
+  let selected,last,busy=false;
+  page.innerHTML=heading('Hộp thư Telegram','<button id="sync">Làm mới</button>')+
+    '<div class="inbox"><aside class="panel" id="threads"></aside><section class="panel"><h2 id="person">Chọn cuộc trò chuyện</h2><div id="feed"></div>'+
+    '<form id="answer" hidden><textarea required maxlength="3500" rows="3" placeholder="Nhập tin nhắn cho khách…"></textarea><button class="primary">Gửi qua Telegram</button></form></section></div>';
+  async function refresh(id=selected?.id){
+    if(busy||version!==inboxVersion||!$('#threads'))return;
+    busy=true;
+    try{
+      const r=await api('inbox',{id});
+      if(version!==inboxVersion||!$('#threads'))return;
+      $('#threads').innerHTML=r.threads.map(t=>'<button class="thread '+(t.id===r.selected?.id?'on':'')+'" data-thread="'+t.id+'">'+esc(t.username)+'</button>').join('')||'Chưa có tin nhắn hỗ trợ.';
+      if(selected?.id!==r.selected?.id)$('#answer textarea').value='';
+      selected=r.selected;
+      $('#answer').hidden=!selected?.is_active;
+      $('#person').textContent=selected?selected.username+(selected.is_active?'':' · Đã khóa'):'Chọn cuộc trò chuyện';
+      const feed=$('#feed'),atBottom=feed.scrollHeight-feed.scrollTop-feed.clientHeight<45;
+      const messages=selected?r.messages:[];
+      if(last!==messages.at(-1)?.id||!selected){
+        feed.innerHTML=messages.map(m=>'<div class="bubble '+(m.operator_id?'outgoing':'')+'">'+esc(m.body)+'<br><small>'+
+          (m.operator_id?'NV '+esc(m.operator_id)+' · ':'')+new Date(m.created_at).toLocaleString('vi-VN')+
+          ({SENDING:' · Đang xác minh',UNKNOWN:' · Chưa rõ kết quả',SENT:' · Đã gửi'}[m.delivery]||'')+'</small></div>').join('');
+        if(atBottom||id!==undefined&&id!==selected?.id)feed.scrollTop=feed.scrollHeight;
+      }
+      last=messages.at(-1)?.id;
+    }finally{busy=false}
+  }
+  $('#threads').onclick=run(async e=>{
+    const id=Number(e.target.dataset.thread);
+    if(!id||id===selected?.id||busy)return;
+    if($('#answer textarea').value&&!confirm('Bỏ nội dung đang soạn?'))return;
+    await refresh(id);$('#feed').scrollTop=$('#feed').scrollHeight;
+  });
+  $('#answer').onsubmit=run(async e=>{
+    e.preventDefault();
+    const input=$('#answer textarea'),button=$('#answer button');
+    if(busy||button.disabled||!selected||!input.value.trim())return;
+    button.disabled=true;input.disabled=true;
+    try{
+      await api('reply',{id:selected.id,body:input.value,last});
+      input.value='';
+    }finally{
+      button.disabled=false;input.disabled=false;await refresh();input.focus();
+    }
+  });
+  bind('#sync',()=>refresh());
+  run(()=>refresh())();
+  const timer=setInterval(()=>{
+    if(!$('#threads')||version!==inboxVersion){clearInterval(timer);return}
+    if(!$('#answer button').disabled)refresh().catch(()=>clearInterval(timer));
+  },5000);
+}
+function listControls(host,admins,fetchRows,paint){
+  const bar=document.createElement('div');
+  bar.className='buttons';
+  bar.innerHTML='<input type="search" placeholder="'+(admins?'Tìm ID quản trị':'Tìm tên đăng nhập, ID hoặc tên Telegram')+'"><select class="inline"><option value="">Mọi trạng thái</option><option value="1">Hoạt động</option><option value="0">Đã khóa</option></select>'+
+    (admins?'<select class="inline"><option value="">Mọi vai trò</option>'+roleOptions('')+'</select>':'')+
+    '<button aria-label="Trang trước">‹ Trước</button><small></small><button aria-label="Trang sau">Sau ›</button>';
+  host.before(bar);
+  const [prev,next]=bar.querySelectorAll('button'),[active,role]=bar.querySelectorAll('select');
+  const input=bar.querySelector('input');
+  let page=1,serial=0,delay;
+  async function read(n=1){
+    const ticket=++serial;
+    const result=await fetchRows({page:n,active:active.value,role:role?.value,q:input.value.trim()});
+    if(ticket!==serial||!bar.isConnected)return;
+    page=result.page;
+    const pages=Math.ceil(result.total/10)||1;
+    prev.disabled=page<=1;next.disabled=page>=pages;
+    bar.querySelector('small').textContent='Trang '+page+' / '+pages+' · '+result.total+' tài khoản';
+    paint(result.rows);
+  }
+  input.oninput=()=>{clearTimeout(delay);delay=setTimeout(run(()=>read()),220)};
+  bar.onchange=run(()=>read());prev.onclick=run(()=>read(page-1));next.onclick=run(()=>read(page+1));
+  run(()=>read())();
+  return ()=>read(page);
+}
+function operatorList(list){
+  const host=$('#accounts .scroll');
+  const rows=[...host.querySelectorAll('tr[data-id]')];
+  listControls(host,true,async({page,active,role,q})=>{
+    const found=list.users.filter(u=>(!active||String(u.active)===active)&&(!role||u.role===role)&&String(u.id).includes(q));
+    return {rows:found.slice((page-1)*10,page*10),page,total:found.length};
+  },found=>rows.forEach(r=>r.hidden=!found.some(u=>u.id===Number(r.dataset.id))));
+}
+function memberList(){
+  const box=$('#people');
+  box.innerHTML='<section class="panel"><h2>Thành viên Telegram</h2><div class="scroll"></div></section>';
+  const host=box.querySelector('.scroll');
+  let members=[];
+  const refresh=listControls(host,false,d=>api('members',d),rows=>{
+    members=rows;
+    host.innerHTML='<table><tr><th>Tài khoản</th><th>ID Telegram</th><th>Trạng thái</th><th>Thao tác</th></tr>'+
+      rows.map((m,i)=>'<tr><td>'+esc(m.username)+'</td><td>'+esc(m.telegram_user_id||'—')+'</td><td>'+(m.is_active?'Hoạt động':'Đã khóa')+'</td><td><button data-member="'+i+'">'+(m.is_active?'Khóa':'Mở khóa')+'</button> '+(owner()?'<button class="danger" data-delete="'+i+'">Xóa</button>':'')+'</td></tr>').join('')+'</table>'+(rows.length?'':'<p>Không có tài khoản phù hợp.</p>');
+  });
+  host.onclick=run(async e=>{
+    const target=members[e.target.dataset.delete];
+    if(target){
+      const username=prompt('Xóa vĩnh viễn tài khoản, phiên, lịch sử truy cập, danh sách theo dõi và chat. Gõ '+target.username+' để xác nhận.');
+      if(username===null)return;
+      if(username!==target.username)throw Error('Tên xác nhận không khớp.');
+      await api('delete-member',{id:target.id,username});await refresh();note('Đã xóa thành viên.');return;
+    }
+    const m=members[e.target.dataset.member];
+    if(!m||!confirm('Đổi trạng thái của '+m.username+'?'))return;
+    await api('member',{username:m.username,active:!m.is_active});await refresh();
+  });
+}

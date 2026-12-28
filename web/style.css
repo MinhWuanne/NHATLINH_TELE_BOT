@@ -49,3 +49,17 @@ td .buttons{margin:0}
 #page .source{border-left:4px solid var(--accent)}
 #health{font-weight:600}
 @media(max-width:600px){.login{margin-top:18px}header .wrap{gap:6px}}
+#logout{background:#fff;color:#103137;border-color:#a8cfbf}
+#logout:hover{background:#dff6eb;color:#064b40}
+.danger{color:#a32929;border-color:#eababa}
+.inbox{display:grid;grid-template-columns:minmax(180px,28%) 1fr;gap:18px}
+.inbox button.thread{display:block;text-align:left;width:100%;margin:5px 0;overflow-wrap:anywhere}
+.thread.on{background:#dff6eb}
+#feed{max-height:46vh;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:12px;background:#f5f8f8}
+.bubble{border:1px solid #dfe7e6;border-radius:14px;padding:10px 14px;max-width:85%;align-self:start;white-space:pre-wrap;overflow-wrap:anywhere;background:white}
+.bubble.outgoing{align-self:end;background:#d9f5ec}
+@media(max-width:740px){.inbox{grid-template-columns:1fr}.inbox aside{max-height:160px;overflow:auto}}
+#pairStep{border:0;padding:0;margin:0}
+#pairStep legend{font-size:18px;font-weight:600}
+#login button+button{margin-left:8px}
+#people input[type=search],#accounts input[type=search]{max-width:310px;margin:0}

@@ -7,8 +7,8 @@ const hash=value=>createHash('sha256').update(value||'').digest('hex');
 export const roles=['STAFF','MANAGER','OWNER'];
 const routes=[
  ['/data','/status','/select','/visible','/draft','/edit','/logout'],
- ['/control','/export','/preview','/apply','/contact','/activate','/cancel','/members','/member'],
- ['/switch','/operators','/account','/device','/events']
+ ['/control','/export','/preview','/apply','/contact','/activate','/cancel','/members','/member','/inbox','/reply'],
+ ['/delete-member','/switch','/operators','/account','/device','/events']
 ];
 export function permitted(role,path){
   return routes.some((list,i)=>roles.indexOf(role)>=i&&list.includes(path));
@@ -109,10 +109,10 @@ export function access(pool,mode){
     const [[user]]=await pool.execute('SELECT * FROM web_operators WHERE id=?',[id]);
     const [salt,expected]=(user?.password_hash||'invalid:'+('0'.repeat(128))).split(':');
     const actual=await derive(String(d.password||'').slice(0,128),salt,64);
-    if(!user?.active||!timingSafeEqual(actual,Buffer.from(expected,'hex')))deny();
+    if(!user?.active||!timingSafeEqual(actual,Buffer.from(expected,'hex')))throw Error('Kiểm tra ID và mật khẩu Web Admin. Không dùng PIN Telegram.');
     const token=secret(),device=secret();
     const cookies=[setCookie(req,'nl_session',token,28800)];
-    await transaction(pool,async c=>{
+    const challenge=await transaction(pool,async c=>{
       const [[current]]=await c.execute('SELECT id FROM web_operators WHERE id=? AND revision=? AND active=1 FOR UPDATE',[id,user.revision]);
       if(!current)deny();
       let deviceId=null;
@@ -120,6 +120,7 @@ export function access(pool,mode){
         const [[known]]=await c.execute('SELECT id FROM web_devices WHERE operator_id=? AND secret_hash=? AND expires>UTC_TIMESTAMP() FOR UPDATE',[id,hash(cookie(req,'nl_device'))]);
         if(known)deviceId=known.id;
         else{
+          if(!d.pair)return {needsPair:true};
           const [used]=await c.execute('UPDATE web_operators SET pair_hash=NULL WHERE id=? AND pair_hash=? AND pair_until>UTC_TIMESTAMP()',[id,hash(String(d.pair||''))]);
           if(!used.affectedRows)throw Error('Cần mã ghép trình duyệt mới từ Super Admin.');
           const [result]=await c.execute('INSERT INTO web_devices(operator_id,label,secret_hash,expires) VALUES(?,?,?,UTC_TIMESTAMP()+INTERVAL 90 DAY)',[id,String(d.label||'Trình duyệt').slice(0,90),hash(device)]);
@@ -131,6 +132,7 @@ export function access(pool,mode){
       await c.execute('INSERT INTO web_sessions(token_hash,operator_id,device_id,expires) VALUES(?,?,?,UTC_TIMESTAMP()+INTERVAL 8 HOUR)',[hash(token),id,deviceId]);
       await log(c,id,'login',deviceId||'network');
     });
+    if(challenge)return challenge;
     attempts.delete(ip);
     res.setHeader('Set-Cookie',cookies);
     return {};

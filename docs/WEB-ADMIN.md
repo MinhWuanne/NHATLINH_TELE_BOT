@@ -2,15 +2,22 @@
 
 ## Cài đặt hoặc nâng cấp
 
-1. Dừng bot và Web Admin phiên bản cũ trên tất cả máy. Sao lưu MySQL. Với DB đã qua 008, chọn đúng database rồi chạy [009_web_access_and_sources.sql](../database/migrations/009_web_access_and_sources.sql) một lần. DB mới dùng [schema.sql](../database/schema.sql). Migration giữ trạng thái bật của bảng bot_control. Nếu cần, tạm dừng bot trước khi nâng cấp.
+1. Dừng bot và Web Admin phiên bản cũ trên tất cả máy. Sao lưu MySQL. Với DB đã qua 008, chọn đúng database rồi chạy [009_web_access_and_sources.sql](../database/migrations/009_web_access_and_sources.sql) một lần. Sau 009, chạy [010_support.sql](../database/migrations/010_support.sql) để tạo hộp thư. DB mới dùng [schema.sql](../database/schema.sql). Migration giữ trạng thái bật của bảng bot_control. Nếu cần, tạm dừng bot trước khi nâng cấp.
 2. Dùng Node.js 22, chạy `npm ci --ignore-scripts` và `npm run check`. Kiểm tra các biến trong [.env.example](../.env.example). Giữ thông tin riêng trong .env. Chọn WEB_ADMIN_ID là ID Telegram của người quản trị đầu tiên, thuộc ADMIN_TELEGRAM_IDS. Các tài khoản web khác không cần có quyền Admin Bot.
-3. Từ thư mục dự án, chạy một lần `npm run web:admin -- bootstrap`. Lưu riêng mật khẩu và mã ghép. Chạy `npm run web` hoặc dùng systemd. Mở http://127.0.0.1:4178, nhập ID và mật khẩu, mở **Ghép trình duyệt mới**, nhập tên máy và mã. Bản thử `npm run demo` chỉ mô phỏng điều phối, không dùng tài khoản thật.
+3. Từ thư mục dự án, chạy một lần `npm run web:admin -- bootstrap`. Lưu riêng mật khẩu và mã ghép. Chạy `npm run web` hoặc dùng systemd. Mở http://127.0.0.1:4178, nhập ID và mật khẩu, bấm Đăng nhập. Nếu trình duyệt chưa được ghép, nhập tên máy và mã ở bước tiếp theo. Bản thử `npm run demo` chỉ mô phỏng điều phối, không dùng tài khoản thật.
 4. Vào **Hệ thống → Tài khoản Web Admin** để tạo tài khoản riêng cho từng người. Chuyển mật khẩu và mã cho đúng người qua các kênh riêng. Mã dùng một lần, hết hạn sau 15 phút. Trình duyệt đã ghép dùng cookie HttpOnly trong 90 ngày. Mỗi lần đăng nhập tạo phiên 8 giờ. Đăng xuất kết thúc phiên, không xóa ghép.
 5. Đổi vai trò hoặc khóa sẽ thu hồi phiên hiện có. Khóa và đặt lại mật khẩu cũng xóa các ghép cũ. Có thể thu hồi từng trình duyệt. Super Admin có thể cấp mã cho chính mình nhưng không tự khóa hoặc tự đổi vai trò. Nếu mất trình duyệt cuối cùng, người vận hành chạy `npm run web:admin -- pair` hoặc `npm run web:admin -- reset` để tạo lại mật khẩu và mã của WEB_ADMIN_ID. Có thể thêm ID khác sau lệnh nếu nằm trong ADMIN_TELEGRAM_IDS.
 
 ## Kết nối MySQL
 
 Với MySQL 8 dùng caching_sha2_password trên localhost, đặt DB_PUBLIC_KEY_FILE đến bản sao public_key.pem lấy trực tiếp từ thư mục dữ liệu của đúng máy chủ MySQL. Chỉ sao chép khóa công khai, không dùng private_key.pem. Trên Ubuntu với đường dẫn mặc định có thể chạy `sudo install -m 0644 /var/lib/mysql/public_key.pem /etc/nhatlinh-mysql-public.pem` và đặt `DB_PUBLIC_KEY_FILE=/etc/nhatlinh-mysql-public.pem`. Cập nhật bản sao nếu máy chủ đổi khóa. Khóa này không mã hóa toàn bộ kết nối. Khi dùng DB từ xa, đặt DB_CA_FILE đến chứng chỉ CA tin cậy cho TLS và dùng DB_HOST khớp chứng chỉ máy chủ.
+
+## Hộp thư và tài khoản
+
+- Khách đã đăng nhập Telegram chọn Nhắn cho Nhật Linh, Hỏi nhân viên tại sản phẩm hoặc /support. Tin văn bản kế tiếp trong 5 phút vào hộp thư. Sau mỗi tin bot trở lại tìm kiếm. Dùng Nhắn thêm để gửi tiếp. Chọn Trang chủ để hủy. Nếu bot khởi động lại, mở lại /support.
+- Quản lý và Super Admin có thể trả lời qua Hộp thư khi bot đang chạy. Mỗi cuộc hiển thị 100 tin gần nhất, cập nhật sau khoảng 5 giây. Kiểm tra tin chưa rõ kết quả trước khi gửi lại. Chưa hỗ trợ tệp hoặc ảnh.
+- Hệ thống hiển thị 10 tài khoản/trang, lọc trạng thái, tìm ID hoặc tên thành viên. Phần tài khoản web còn lọc theo vai trò. Chỉ Super Admin xóa vĩnh viễn tài khoản thành viên Telegram bằng cách nhập đúng tên. Khóa nếu muốn có thể mở lại. Xóa cũng gỡ phiên, lịch sử truy cập, theo dõi, yêu cầu cấp quyền, hội thoại và rút đồng ý nhận tin. Không xóa tài khoản Telegram, dữ liệu kiểm toán hay tin đã gửi trong ứng dụng Telegram.
+- Chọn tất cả chỉ áp dụng cho sản phẩm đang hiển thị và còn hoạt động. Bỏ chọn xóa toàn bộ lựa chọn.
 
 ## Quyền trên Web Admin
 
