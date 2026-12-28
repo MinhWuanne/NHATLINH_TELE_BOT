@@ -1,13 +1,14 @@
 # Bàn giao dự án Nhật Linh
 
-Mốc mã nguồn đã kiểm tra là [1c570b4](https://github.com/MinhWuanne/NHATLINH_TELE_BOT/commit/1c570b4c6df051ee3119d85636b93613368323b6). **Chưa chốt nhà cung cấp, ngân sách hoặc máy chủ chạy thật.** Việc đầu tiên của người tiếp quản là chạy demo, xác nhận dữ liệu hiện có và chọn nơi chạy bot. Chưa cần đổi kiến trúc để thử nghiệm.
+**Ngân sách hạ tầng 0 đồng, không dùng tên miền riêng. Web Admin là kênh quản trị chính.** Mã ứng dụng tại [1c570b4](https://github.com/MinhWuanne/NHATLINH_TELE_BOT/commit/1c570b4c6df051ee3119d85636b93613368323b6) chưa được xác nhận triển khai 24/7. Database hiện ở localhost. Đã có hai bot Telegram, chưa xác nhận nơi đang chạy.
 
 ## 1. Phạm vi đã thống nhất
 
 - Khách dùng Telegram để tìm sản phẩm, xem thông số, kiểm tra tồn, theo dõi sản phẩm, nhận thông báo giới thiệu hàng và lấy thông tin liên hệ.
 - Không công khai giá. Không thêm yêu cầu báo giá, giỏ hàng, đơn hàng, thanh toán hoặc quy trình bán hàng vào bot. Giao dịch diễn ra qua người liên hệ.
+- Web Admin là nơi thao tác chính. Telegram Admin Bot chỉ là kênh phụ. Ưu tiên chuyển các thao tác còn phụ thuộc Admin Bot như tạo sản phẩm, quản lý danh mục và thành viên lên web. Giữ cả hai bot hiện có.
 - Admin dùng website để quản lý danh sách, nhập tồn, cập nhật liên hệ, chọn mặt hàng muốn chào, xem trước và lên lịch thông báo. Admin cần bật hoặc tạm dừng bot mà vẫn truy cập được website.
-- Mục tiêu vận hành là chạy 24/7 khi admin bật bot, kể cả khi máy cá nhân đã tắt. Ưu tiên tiết kiệm chi phí, chưa có quyết định bắt buộc dùng gói miễn phí.
+- Mục tiêu vận hành là chạy 24/7 khi admin bật bot, kể cả khi máy cá nhân đã tắt. Chỉ xem xét gói miễn phí. Không tự kích hoạt gói trả phí hoặc dựa vào ưu đãi dùng thử có thời hạn để vận hành lâu dài.
 
 ## 2. Bắt đầu với bản hiện có
 
@@ -30,32 +31,35 @@ Chạy thật bằng `npm run web` hoặc dịch vụ systemd trong [hướng d�
 
 **Khi có MISA AMIS Kế toán.** Giữ tên tra cứu Telegram riêng với `vat_name` dùng nội bộ. Ghép `misa_id` theo kho và sản phẩm. [Bộ nhập hiện tại](../web/misa.js) nhận JSON đã chuẩn hóa và cần xác nhận trước khi ghi. Sau lần nhập AMIS đầu tiên cho mặt hàng, chặn sửa tồn tay và ghi đè từ bảng tính. Xem [mẫu JSON và quy trình](../HUONG-DAN.md). Chưa kết nối API trực tiếp. Trước khi tự động hóa cần xác nhận quyền đọc, mã định danh, trường tên xuất VAT, kho, đơn vị tính, thời điểm chốt và số tồn đã trừ giữ hàng hay chưa. Thống nhất cách cảnh báo dữ liệu cũ khi mất kết nối.
 
-## 4. Phương án triển khai đang cân nhắc
+### Yêu cầu mới cho Web Admin · chưa triển khai
 
-| Phương án | Điều kiện và việc cần làm |
+1. Thêm **Tích hợp → MISA AMIS Kế toán → Kết nối MISA** khi cần triển khai. Admin nhập cấu hình trực tiếp trên web. Xác định trường bắt buộc theo tài liệu và quyền API thực tế của đơn vị.
+2. Cho phép thử kết nối chỉ đọc, chọn kho và ghép mã vật tư. Hiển thị lỗi dễ hiểu, trạng thái kết nối và thời điểm đồng bộ thành công gần nhất. Xử lý thông tin xác thực phía máy chủ, che giá trị khi hiển thị và không đưa bí mật vào Git, log hay bộ nhớ lâu dài của trình duyệt.
+3. Xem trước chênh lệch tên VAT và số tồn trước khi xác nhận. Dùng lại quy tắc kiểm tra của [bộ nhập](../web/bridge.js). Không gửi tin tự động khi đồng bộ. Khi lỗi, giữ dữ liệu gần nhất và cảnh báo admin. Cho phép ngắt kết nối mà không xóa dữ liệu.
+4. Khi chưa cấu hình MISA, mọi chức năng tra cứu, nhập Excel, dán Google Sheets và soạn thông báo vẫn phải hoạt động. Không bắt buộc admin dùng CLI để kết nối MISA khi tính năng web hoàn tất.
+
+## 4. Hạ tầng theo ngân sách 0 đồng
+
+Chủ dự án có thể tạo tài khoản Aiven, Vercel và Render trên gói miễn phí. Đây là các lựa chọn đã xem xét, chưa có tài nguyên cloud nào được xác nhận đã tạo cho dự án. Không yêu cầu tên miền Tenten hay hosting riêng.
+
+| Dịch vụ | Kết quả kiểm tra và tác động |
 |---|---|
-| VPS Ubuntu + systemd | Gần nhất với mã hiện tại. Giữ long polling, web và bot cùng máy. Dùng MySQL cục bộ hoặc kiểm tra cấu hình kết nối MySQL từ xa. Có sẵn [tệp dịch vụ](../deploy/nhatlinh.service). |
-| Vercel + Render + Aiven | Phương án thử nghiệm, chưa triển khai. Cần tách giao diện và API, bổ sung xác thực web, điều chỉnh địa chỉ lắng nghe, cổng và quyền truy cập. Nếu tách worker, thay cách điều khiển tiến trình con bằng cơ chế nhận trạng thái bật/tắt từ DB. |
-| 123HOST và Tenten | Xác minh gói hosting có cho chạy Node.js nền, tự khởi động lại và kết nối ra ngoài hay không. Xác minh điều kiện tên miền, DNS và phí gia hạn. Tên miền riêng chưa cần cho bản VPS qua SSH. |
+| [Aiven](https://aiven.io/free-mysql-database-retired) | Đã ngừng tạo mới MySQL Free. PostgreSQL Free là hệ khác. Không thể chỉ đổi chuỗi kết nối vì ứng dụng dùng mysql2, schema và truy vấn MySQL. Chưa quyết định chuyển hệ quản trị dữ liệu. |
+| [Vercel Hobby](https://vercel.com/pricing) | Chỉ dành cho cá nhân, phi thương mại. Loại khỏi phương án vận hành website doanh nghiệp Nhật Linh. |
+| [Render Free](https://render.com/docs/free) | Web service ngủ sau 15 phút không có lưu lượng đến. Long polling gọi ra ngoài và bộ lập lịch trong tiến trình chưa bảo đảm chạy liên tục ở đây. Nếu thử webhook, vẫn cần giải pháp cho tác vụ theo lịch khi không có khách nhắn. |
 
-[Render Free](https://render.com/docs/free) có thể ngủ sau 15 phút không nhận lưu lượng đến. [Vercel Functions](https://vercel.com/docs/functions/limitations) giới hạn thời gian chạy. Nếu dùng webhook thay long polling, vẫn cần cơ chế chạy lịch độc lập khi không có khách nhắn. Kiểm tra giới hạn, chi phí, điều kiện sử dụng và khả năng chạy liên tục của từng gói trước khi chọn. Không đưa cổng quản trị hiện tại hoặc MySQL ra Internet công khai.
+**Đề xuất cần xác nhận trước tiên** là dùng máy sẵn có có thể bật liên tục với MySQL hiện tại, Web Admin, hai bot và scheduler. Cách này tránh phí thuê mới, vẫn phụ thuộc nguồn điện, Internet và chi phí vận hành máy. Nếu máy tắt hoặc ngủ, bot và lịch cũng dừng. Giữ trang quản trị ở localhost hoặc qua kênh riêng. Không mở trực tiếp cổng web hoặc MySQL ra Internet. [Tài liệu VPS](VPS.md) chỉ là tham khảo cho máy Linux phù hợp.
 
-## 5. Những thông tin cần hỏi chủ dự án
+Nếu không có máy chạy liên tục, cần đánh giá lại khả năng đáp ứng lịch gửi và thời gian hoạt động trước khi cam kết 24/7. Không tự chuyển database, tách frontend hoặc đổi sang webhook chỉ vì có tài khoản miễn phí.
 
-| # | Cần xác nhận |
-|---|---|
-| 1 | Ngân sách mỗi tháng, có cần thử miễn phí trước hay không? |
-| 2 | Aiven còn dịch vụ nào hoạt động? Có phải MySQL, phiên bản nào, yêu cầu TLS/CA và giới hạn kết nối ra sao? |
-| 3 | Render đang có dịch vụ gì, gói nào, đã kết nối đúng repo GitHub chưa? |
-| 4 | Vercel đã kết nối repo chưa, có dự án cần giữ lại không? |
-| 5 | Đã có tên miền, quyền quản lý DNS hoặc gói 123HOST nào? |
-| 6 | Database chính đang ở máy cá nhân hay cloud? Đã có dữ liệu thật, bản sao lưu và migration nào? |
-| 7 | Đã tạo đủ hai bot chưa, đang chạy ở đâu, dùng polling hay webhook? |
-| 8 | Nguồn sản phẩm hiện tại là Excel, Google Sheets hay MySQL? Kho nào làm chuẩn? |
-| 9 | Có bao nhiêu sản phẩm và tần suất cập nhật tồn dự kiến? |
-| 10 | Số khách, nhóm, người nhận mỗi chiến dịch và số admin dự kiến? |
+## 5. Các thông tin còn thiếu
 
-Chỉ ghi câu trả lời không nhạy cảm vào repo công khai. Giữ mật khẩu, token, liên kết quản trị, chuỗi kết nối, file khách hàng và bản sao DB ngoài Git. Dùng biến môi trường hoặc kho bí mật của nền tảng.
+- Máy đang chạy MySQL có thể bật 24/7 không? Hệ điều hành nào? Admin cần truy cập từ máy đó hay từ xa?
+- MySQL đang ở phiên bản và migration nào? Có bản sao lưu khôi phục được chưa? Hai bot hiện chạy ở đâu?
+- Bao nhiêu sản phẩm, khách hàng, nhóm và người nhận mỗi đợt? Tần suất cập nhật tồn và gửi tin thế nào?
+- Kho nào làm chuẩn? Có bao nhiêu người quản trị? Khi tích hợp AMIS, đơn vị có quyền đọc dữ liệu nào?
+
+Chỉ ghi câu trả lời không nhạy cảm vào repo công khai. Giữ mật khẩu, token, liên kết quản trị, chuỗi kết nối, file khách hàng và bản sao DB ngoài Git.
 
 ## 6. Tiêu chí nghiệm thu trước khi vận hành
 
