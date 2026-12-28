@@ -67,9 +67,8 @@ async function processSchedule(bot,scheduleId,isStopped) {
     [scheduleId,scheduleId]
   );
   const [[campaign]]=await pool.execute(
-    `SELECT c.id,c.message_text,c.parse_mode,c.status,s.status AS schedule_status,p.jpeg,p.telegram_file_id
+    `SELECT c.id,c.message_text,c.parse_mode,c.status,s.status AS schedule_status
      FROM message_campaign_schedules s JOIN message_campaigns c ON c.id=s.campaign_id
-     LEFT JOIN campaign_photos p ON p.campaign_id=c.id
      WHERE s.id=?`,[scheduleId]
   );
   if(!campaign || campaign.schedule_status!=='PROCESSING' || campaign.status==='CANCELLED') {
@@ -82,6 +81,8 @@ async function processSchedule(bot,scheduleId,isStopped) {
     return;
   }
 
+  [campaign.photos]=await pool.execute(
+    'SELECT slot,jpeg,telegram_file_id FROM campaign_photos WHERE campaign_id=? ORDER BY slot',[campaign.id]);
   const [deliveries]=await pool.execute(
     `SELECT d.id,d.attempt_count,r.telegram_chat_id,r.target_type,r.contact_id,r.group_id
      FROM message_delivery_logs d
@@ -127,16 +128,18 @@ async function processSchedule(bot,scheduleId,isStopped) {
         }
       }
       submitted=true;
-      const sent=await sendCampaign(bot.telegram,String(delivery.telegram_chat_id),campaign);
+      const response=await sendCampaign(bot.telegram,String(delivery.telegram_chat_id),campaign);
+      const sent=Array.isArray(response)?response:[response];
       await pool.execute(
         `UPDATE message_delivery_logs SET status='SENT',telegram_message_id=?,sent_at=UTC_TIMESTAMP(),
           next_retry_at=NULL,last_error=NULL WHERE id=? AND status='SENDING'`,
-        [sent.message_id,delivery.id]
+        [sent[0].message_id,delivery.id]
       );
-      const fileId=sent.photo?.at(-1)?.file_id;
-      if(campaign.jpeg&&fileId&&!campaign.telegram_file_id){
-        campaign.telegram_file_id=fileId;
-        await pool.execute('UPDATE campaign_photos SET telegram_file_id=? WHERE campaign_id=?',[fileId,campaign.id])
+      for(const [index,photo] of campaign.photos.entries()){
+        const fileId=sent[index]?.photo?.at(-1)?.file_id;
+        if(!fileId||photo.telegram_file_id)continue;
+        photo.telegram_file_id=fileId;
+        await pool.execute('UPDATE campaign_photos SET telegram_file_id=? WHERE campaign_id=? AND slot=?',[fileId,campaign.id,photo.slot])
           .catch(()=>console.warn('Không lưu được mã ảnh cho chiến dịch',campaign.id));
       }
     } catch(error) {
@@ -150,7 +153,8 @@ async function processSchedule(bot,scheduleId,isStopped) {
          String(error?.description || error?.message || 'Telegram send failed').slice(0,4000),delivery.id]
       );
     }
-    await sleep(40);
+    // Allow time for each individual message inside a media group.
+    await sleep(40*Math.max(1,campaign.photos.length));
   }
 
   const [[remaining]]=await pool.execute(

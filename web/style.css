@@ -86,3 +86,18 @@ td .buttons{margin:0}
 #chatHint{font-size:14px}
 #syncState{margin-right:10px}
 @media(max-width:740px){.inbox aside.panel{max-height:none;margin:0}.inbox #threads{max-height:168px}}
+.photoTray{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:9px;margin-bottom:16px}
+.tile{position:relative;max-width:128px}
+.tile img{display:block;width:100%;aspect-ratio:1;object-fit:cover;border-radius:9px}
+.tile span{position:absolute;top:4px;left:4px;background:#103137e0;border-radius:6px;padding:1px 7px;color:white;font-size:12px}
+.tile div{display:flex;justify-content:center;gap:2px;margin-top:4px}
+.tile button{padding:0 6px;min-width:26px;font-size:18px}
+.album{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.album img,.album #photoPreview{display:block;width:100%;height:100%;max-height:220px;object-fit:contain;background:#f4f8f8;border-radius:8px;margin:0}
+.album img:only-child,.album #photoPreview:only-child{grid-column:1/-1;max-height:420px}
+#answer .photoDrop{padding:10px 12px;margin:10px 0}
+#answer .photoTray{display:block;width:76px;margin:0}
+#answer .photoDrop button{padding:6px 9px}
+#chatCount.danger{color:#ad3214}
+.openPhoto{display:block;padding:8px 16px;color:#006d61;background:#f2fcf8;margin:0 0 4px}
+.chatFull{display:block;width:100%;max-height:72vh;object-fit:contain;margin-bottom:14px}

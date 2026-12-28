@@ -1,3 +1,5 @@
+import {choosePhoto,prepareReply,saveReference} from './support-photo.js';
+
 // Keep one snapshot, never a transcript of bot activity. All live transitions
 // serialize on the same member row, including when two web nodes are running.
 export const LIVE_MINUTES=15;
@@ -42,23 +44,24 @@ export async function productViewed(pool,id,chat,product){
 
 // The caller has already checked private chat, login and password entry.
 // A single transaction decides between support and normal catalogue routing.
-export function routeCustomer(pool,id,chatId,{activity='BROWSE',messageId,text,request=false,exit=false,liveId}={}){
+export function routeCustomer(pool,id,chatId,{activity='BROWSE',messageId,text,photoId,request=false,exit=false,liveId}={}){
   return withMember(pool,id,async(c,chat,state)=>{
     if(String(chat)!==String(chatId))throw Error('Liên kết Telegram đã thay đổi.');
     if(liveId!==undefined&&state?.live_id!==liveId)return 'STALE';
     if(state?.live_id&&(exit||!state.live)){
       await c.execute(`UPDATE support_sessions SET ${clearLive} WHERE account_id=?`,[id]);
-      if(!exit&&text)return 'EXPIRED';
+      if(!exit&&(text||photoId))return 'EXPIRED';
     }
     if(exit){
       await snapshot(c,id,chat,'HOME');
       return 'CLOSED';
     }
     if(state?.live||request){
-      if(!text)return 'LIVE';
+      if(!text&&!photoId)return 'LIVE';
       await snapshot(c,id,chat,'SUPPORT');
-      await c.execute(`INSERT INTO support_messages(account_id,chat_id,telegram_message_id,body)
-        VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE id=support_messages.id`,[id,chat,messageId,text]);
+      const [incoming]=await c.execute(`INSERT INTO support_messages(account_id,chat_id,telegram_message_id,body)
+        VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE id=support_messages.id`,[id,chat,messageId,text||'']);
+      if(photoId&&incoming.insertId)await saveReference(c,incoming.insertId,photoId);
       if(state?.live)await c.execute(`UPDATE support_sessions SET live_until=CURRENT_TIMESTAMP+INTERVAL ${LIVE_MINUTES} MINUTE WHERE account_id=?`,[id]);
       return state?.live?'RECEIVED':'REQUESTED';
     }
@@ -94,15 +97,16 @@ export async function inbox(pool,id,known){
   // Unchanged polls skip message bodies. Refresh periodically for retention and late delivery updates.
   const cursor=[selected.id,selected.latest,selected.delivery,Math.floor(Date.now()/60000)].join('/');
   if(known===cursor)return {threads,selected,cursor,days:HISTORY_DAYS};
-  const [messages]=await pool.execute(`SELECT m.id,m.body,m.delivery,m.operator_id,m.created_at
+  const [messages]=await pool.execute(`SELECT m.id,m.body,m.delivery,m.operator_id,m.created_at,
+    EXISTS(SELECT 1 FROM support_photos p WHERE p.message_id=m.id) AS has_photo
     FROM support_messages m JOIN member_accounts a ON a.id=m.account_id AND a.telegram_user_id=m.chat_id
     WHERE a.id=? AND m.created_at>=CURRENT_TIMESTAMP-INTERVAL ${HISTORY_DAYS} DAY ORDER BY m.id DESC LIMIT 100`,[selected.id]);
   return {threads,selected,cursor,messages:messages.reverse(),days:HISTORY_DAYS};
 }
 
-export async function reply(pool,send,actor,{id,body,last,liveId}){
-  const text=String(body||'').trim();
-  if(!text||text.length>3500)throw Error('Nhập từ 1 đến 3.500 ký tự.');
+export async function reply(pool,send,actor,input,sendPhoto){
+  const {id,last,liveId}=input;
+  const {text,caption,bytes}=prepareReply(input);
   const {chat,row,session}=await withMember(pool,id,async(c,chat,state)=>{
     const [[operator]]=await c.execute("SELECT id FROM web_operators WHERE id=? AND active=1 AND role IN ('MANAGER','OWNER') LOCK IN SHARE MODE",[actor]);
     if(!operator)throw Error('Bạn không có quyền hỗ trợ.');
@@ -123,10 +127,21 @@ export async function reply(pool,send,actor,{id,body,last,liveId}){
   // Do not hold a DB connection over Telegram I/O or retry an ambiguous send.
   try{
     const intro=liveId?'':'\nBạn đang chat trực tiếp. Nhắn tiếp tại đây, không gửi mật khẩu. Gửi /endchat để tra cứu lại. Phiên tự kết thúc sau '+LIVE_MINUTES+' phút không có tin nhắn.\n';
-    const sent=await send(String(chat),'💬 Nhật Linh · Hỗ trợ\n'+intro+'\n'+text,{
+    const options={
       reply_markup:{inline_keyboard:[[{text:'Kết thúc và tra cứu',callback_data:'client:endchat:'+session}]]}
-    });
-    await pool.execute("UPDATE support_messages SET delivery='SENT',telegram_message_id=? WHERE id=?",[sent.message_id,row]);
+    };
+    const sent=bytes
+      ?await sendPhoto(String(chat),{source:bytes,filename:'nhat-linh.jpg'},{...options,caption})
+      :await send(String(chat),'💬 Nhật Linh · Hỗ trợ\n'+intro+'\n'+text,options);
+    const c=await pool.getConnection();
+    try{
+      await c.beginTransaction();
+      const fileId=bytes&&choosePhoto(sent.photo);
+      if(bytes&&!fileId)throw Error('Thiếu mã ảnh Telegram.');
+      if(fileId)await saveReference(c,row,fileId);
+      await c.execute("UPDATE support_messages SET delivery='SENT',telegram_message_id=? WHERE id=?",[sent.message_id,row]);
+      await c.commit();
+    }catch(error){await c.rollback();throw error}finally{c.release()}
   }catch{
     if(!liveId)await pool.execute(`UPDATE support_sessions SET ${clearLive} WHERE account_id=? AND live_id=?`,[id,session]);
     await pool.execute("UPDATE support_messages SET delivery='UNKNOWN' WHERE id=?",[row]);

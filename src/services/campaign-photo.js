@@ -6,6 +6,10 @@ export function parsePhoto(value,caption){
   if(typeof caption!=='string'||!caption.trim()||Array.from(caption).length>1024){
     throw Error('Ảnh cần chú thích từ 1 đến 1.024 ký tự.');
   }
+  return decodePhoto(value);
+}
+
+export function decodePhoto(value){
   if(typeof value!=='string'||value.length>4*Math.ceil(MAX_BYTES/3)||!/^[A-Za-z0-9+/]+={0,2}$/.test(value)){
     throw Error('Ảnh không hợp lệ hoặc vượt 1 MB sau khi nén.');
   }
@@ -27,20 +31,35 @@ export function parsePhoto(value,caption){
   return bytes;
 }
 
+export function parseAlbum({photo,photos,message}){
+  const album=photos===undefined?(photo==null?[]:[photo]):photos;
+  if(!Array.isArray(album)||album.length>10||album.some(item=>typeof item!=='string'))
+    throw Error('Mỗi thông báo được đính kèm tối đa 10 ảnh.');
+  return album.map(item=>{
+    const bytes=parsePhoto(item,message);
+    if(album.length>1&&bytes.length>512*1024)throw Error('Mỗi ảnh trong album cần nén dưới 512 KB.');
+    return bytes;
+  });
+}
+
 export async function sendCampaign(telegram,chat,campaign){
   const options=campaign.parse_mode?{parse_mode:campaign.parse_mode}:{};
-  if(!campaign.jpeg){
-    return telegram.sendMessage(chat,campaign.message_text,{...options,disable_web_page_preview:true});
+  const photos=campaign.photos??(campaign.jpeg?[campaign]:[]);
+  if(!photos.length)return telegram.sendMessage(chat,campaign.message_text,{...options,disable_web_page_preview:true});
+  const caption={...options,caption:campaign.message_text};
+  function send(){
+    const media=photos.map((photo,i)=>photo.telegram_file_id||{source:photo.jpeg,filename:'nhat-linh-'+(i+1)+'.jpg'});
+    if(media.length===1)return telegram.sendPhoto(chat,media[0],caption);
+    return telegram.sendMediaGroup(chat,media.map((item,i)=>({
+      type:'photo',media:item,...(i===0?caption:{})
+    })));
   }
-  const upload={source:campaign.jpeg,filename:'nhat-linh.jpg'};
-  const send=photo=>telegram.sendPhoto(chat,photo,{...options,caption:campaign.message_text});
-  if(campaign.telegram_file_id){
-    try{return await send(campaign.telegram_file_id)}
-    catch(error){
-      // Retry only after Telegram explicitly rejected the cached identifier.
-      if(error.response?.error_code!==400||!/wrong (remote )?file identifier|file reference expired|file_reference_expired/i.test(error.response.description||''))throw error;
-      campaign.telegram_file_id=null;
-    }
+  try{return await send()}
+  catch(error){
+    // Never retry an ambiguous outcome for the whole album.
+    if(!photos.some(p=>p.telegram_file_id)||error.response?.error_code!==400||
+      !/wrong (remote )?file identifier|file reference expired|file_reference_expired/i.test(error.response.description||''))throw error;
+    for(const photo of photos)photo.telegram_file_id=null;
+    return send();
   }
-  return send(upload);
 }

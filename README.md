@@ -6,7 +6,9 @@
 
 [Tham khảo khi có máy chủ Ubuntu 24.04](docs/VPS.md)
 
-Xem [hướng dẫn chạy thử và triển khai](HUONG-DAN.md). Chạy `npm run demo` để thử và `npm run web` để quản lý hai bot trên MySQL sau khi hoàn tất migration đến 012 và tạo tài khoản bằng `npm run web:admin -- bootstrap`. Không chạy đồng thời npm start với Web Admin. Lệnh npm start cũng chạy Web Admin.
+Xem [hướng dẫn chạy thử và triển khai](HUONG-DAN.md). Chạy `npm run demo` để thử và `npm run web` để quản lý hai bot trên MySQL sau khi hoàn tất migration đến 013 và tạo tài khoản bằng `npm run web:admin -- bootstrap`. Không chạy đồng thời npm start với Web Admin. Lệnh npm start cũng chạy Web Admin.
+
+**Bản 013** thêm ảnh hai chiều trong Hộp thư và album thông báo tối đa 10 ảnh. Từ 012, sao lưu MySQL rồi chạy [013_support_photos.sql](database/migrations/013_support_photos.sql) trước khi khởi động. [Hướng dẫn thao tác](docs/WEB-ADMIN.md#ảnh-trong-thông-báo-telegram).
 
 **Bản 012** thêm [hỗ trợ trực tiếp trong Hộp thư](docs/WEB-ADMIN.md#hộp-thư-và-hỗ-trợ-trực-tiếp). Sao lưu MySQL trước khi cập nhật. Khi khởi động, hệ thống tự dọn lịch sử hỗ trợ quá 30 ngày hoặc vượt 100 tin mỗi cuộc trò chuyện.
 

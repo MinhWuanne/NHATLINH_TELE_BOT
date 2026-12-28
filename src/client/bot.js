@@ -1,3 +1,4 @@
+import {choosePhoto} from '../services/support-photo.js';
 import { routeCustomer, productViewed } from '../services/support.js';
 import { Telegraf, Markup } from 'telegraf';
 import { env } from '../config/env.js';
@@ -75,22 +76,28 @@ clientBot.use(async (ctx, next) => {
     const exit=!!end||/^\/endchat(?:@\w+)?$/i.test(commandText);
     if(callback==='client:logout'||/^\/logout(?:@\w+)?$/i.test(commandText))return next();
     const plain=commandText&&!commandText.startsWith('/');
-    const pending=plain&&supportPending.get(ctx.from.id);
+    const photoId=choosePhoto(ctx.message?.photo);
+    if(ctx.message?.photo&&!photoId)return ctx.reply('Ảnh quá lớn. Hãy gửi ảnh nhỏ hơn ở chế độ Ảnh.');
+    const pending=(plain||photoId)&&supportPending.get(ctx.from.id);
     if(pending){
       supportPending.delete(ctx.from.id);
       if(pending.until<Date.now()||pending.accountId!==account.id)return ctx.reply('Đã hết thời gian nhập. Gửi /support để nhắn lại.');
     }
     const action=await routeCustomer(pool,account.id,ctx.from.id,{
       activity:plain?'SEARCH':callback==='client:home'?'HOME':'BROWSE',
-      messageId:ctx.message?.message_id,text:plain?(pending?.topic||'')+commandText:null,
+      messageId:ctx.message?.message_id,photoId,
+      text:plain||photoId?(pending?.topic||'')+(photoId?ctx.message.caption||'':commandText):null,
       request:!!pending,exit,liveId:end?Number(end[1]):undefined
     });
-    if(action==='BOT')return next();
+    if(action==='BOT'){
+      if(photoId)return ctx.reply('Ảnh chưa gửi cho nhân viên. Gõ /support rồi gửi lại ảnh để yêu cầu hỗ trợ.');
+      return next();
+    }
     pendingCategorySearch.delete(ctx.from.id);
     if(action==='RECEIVED')return;
     if(action==='REQUESTED')return ctx.reply('✓ Đã chuyển tin cho nhân viên. Bạn sẽ nhận phản hồi tại đây.',Markup.inlineKeyboard([[Markup.button.callback('Nhắn thêm','client:support')],homeButton()]));
     if(action==='LIVE'){
-      const hint='Đang chat với nhân viên. Hãy gửi văn bản hoặc dùng /endchat để tra cứu.';
+      const hint='Đang chat với nhân viên. Hãy gửi văn bản, ảnh ở chế độ Ảnh hoặc dùng /endchat để tra cứu.';
       return ctx.callbackQuery?ctx.answerCbQuery(hint):ctx.reply(hint);
     }
     if(action==='STALE')return ctx.answerCbQuery('Nút này thuộc phiên cũ. Gửi /endchat để kết thúc phiên hiện tại.');
@@ -572,7 +579,7 @@ async function askSupport(ctx){
   pendingCategorySearch.delete(ctx.from.id);
   for(const [id,entry] of supportPending)if(entry.until<Date.now())supportPending.delete(id);
   supportPending.set(ctx.from.id,{accountId:ctx.state.memberAccount.id,topic,until:Date.now()+300000});
-  return ctx.reply('💬 Nhật Linh  ·  Hỗ trợ\n\n'+topic+'Tin văn bản tiếp theo trong 5 phút sẽ được gửi cho nhân viên. Sau đó bạn có thể tìm hàng như bình thường. Không gửi mật khẩu hoặc mã xác thực.',Markup.inlineKeyboard([[Markup.button.callback('Hủy và về trang chủ','client:home')]]));
+  return ctx.reply('💬 Nhật Linh  ·  Hỗ trợ\n\n'+topic+'Tin văn bản hoặc ảnh tiếp theo trong 5 phút sẽ được gửi cho nhân viên. Sau đó bạn có thể tìm hàng như bình thường. Không gửi mật khẩu hoặc mã xác thực.',Markup.inlineKeyboard([[Markup.button.callback('Hủy và về trang chủ','client:home')]]));
 }
 clientBot.command('support',askSupport);
 clientBot.action(/^client:support(?::(\d+))?$/,askSupport);

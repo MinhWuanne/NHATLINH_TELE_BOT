@@ -2,7 +2,7 @@
 
 ## Cài đặt hoặc nâng cấp
 
-1. Dừng bot và Web Admin phiên bản cũ trên tất cả máy. Sao lưu MySQL. Với DB đã qua 008, chọn đúng database rồi chạy [009_web_access_and_sources.sql](../database/migrations/009_web_access_and_sources.sql) một lần. Sau 009, chạy [010_support.sql](../database/migrations/010_support.sql) để tạo hộp thư. Sau 010, chạy [011_campaign_photos.sql](../database/migrations/011_campaign_photos.sql) rồi [012_live_support.sql](../database/migrations/012_live_support.sql) trước khi bật lại bot. Nếu đang ở 011 chỉ cần chạy 012. Đọc mục dọn dữ liệu MySQL bên dưới trước khi khởi động. DB mới dùng [schema.sql](../database/schema.sql). Migration giữ trạng thái bật của bảng bot_control. Nếu cần, tạm dừng bot trước khi nâng cấp.
+1. Dừng bot và Web Admin phiên bản cũ trên tất cả máy. Sao lưu MySQL. Với DB đã qua 008, chọn đúng database rồi chạy [009_web_access_and_sources.sql](../database/migrations/009_web_access_and_sources.sql) một lần. Sau 009, chạy [010_support.sql](../database/migrations/010_support.sql) để tạo hộp thư. Sau 010, chạy [011_campaign_photos.sql](../database/migrations/011_campaign_photos.sql) rồi [012_live_support.sql](../database/migrations/012_live_support.sql) và [013_support_photos.sql](../database/migrations/013_support_photos.sql) trước khi bật lại bot. Nếu đang ở 012 chỉ cần chạy 013 với tài khoản MySQL có quyền tạo bảng và ALTER. Migration này giữ ảnh cũ ở vị trí đầu tiên. Đọc mục dọn dữ liệu MySQL bên dưới trước khi khởi động. DB mới dùng [schema.sql](../database/schema.sql). Migration giữ trạng thái bật của bảng bot_control. Nếu cần, tạm dừng bot trước khi nâng cấp.
 2. Dùng Node.js 22, chạy `npm ci --ignore-scripts` và `npm run check`. Kiểm tra các biến trong [.env.example](../.env.example). Giữ thông tin riêng trong .env. Chọn WEB_ADMIN_ID là ID Telegram của người quản trị đầu tiên, thuộc ADMIN_TELEGRAM_IDS. Các tài khoản web khác không cần có quyền Admin Bot.
 3. Từ thư mục dự án, chạy một lần `npm run web:admin -- bootstrap`. Lưu riêng mật khẩu và mã ghép. Chạy `npm run web` hoặc dùng systemd. Mở http://127.0.0.1:4178, nhập ID và mật khẩu, bấm Đăng nhập. Nếu trình duyệt chưa được ghép, nhập tên máy và mã ở bước tiếp theo. Bản thử `npm run demo` chỉ mô phỏng điều phối, không dùng tài khoản thật.
 4. Vào **Hệ thống → Tài khoản Web Admin** để tạo tài khoản riêng cho từng người. Chuyển mật khẩu và mã cho đúng người qua các kênh riêng. Mã dùng một lần, hết hạn sau 15 phút. Trình duyệt đã ghép dùng cookie HttpOnly trong 90 ngày. Mỗi lần đăng nhập tạo phiên 8 giờ. Đăng xuất kết thúc phiên, không xóa ghép.
@@ -14,20 +14,26 @@ Với MySQL 8 dùng caching_sha2_password trên localhost, đặt DB_PUBLIC_KEY_
 
 ## Ảnh trong thông báo Telegram
 
-1. Trong Thông báo, chọn một ảnh JPG, PNG hoặc WebP từ máy, kéo thả hoặc dán bằng Ctrl+V. Ảnh nguồn tối đa 10 MB. Hãy kiểm tra ảnh không chứa giá bán hoặc thông tin nội bộ.
-2. Web nén ảnh thành JPEG tối đa 1 MB, cạnh dài tối đa 1.600 px, nền trong suốt chuyển sang trắng. Ảnh động được chuyển thành ảnh tĩnh. Dùng Đổi ảnh hoặc Gỡ ảnh trước khi lưu.
+1. Trong Thông báo, chọn tối đa 10 ảnh JPG, PNG hoặc WebP từ máy, kéo thả hoặc dán bằng Ctrl+V nhiều lần. Ảnh nguồn tối đa 10 MB mỗi tệp. Kiểm tra số ảnh đã nhận. Dùng ‹ và › để đổi thứ tự, × để gỡ từng ảnh. Hãy kiểm tra ảnh không chứa giá bán hoặc thông tin nội bộ.
+2. Web nén mỗi ảnh thông báo thành JPEG tối đa 512 KB, cạnh dài tối đa 1.600 px, nền trong suốt chuyển sang trắng. Ảnh động được chuyển thành ảnh tĩnh. Một ảnh được gửi riêng, từ 2 đến 10 ảnh được gửi trong một album theo thứ tự đã chọn. Chú thích chung nằm ở ảnh đầu tiên.
 3. Chú thích ảnh từ 1 đến 1.024 ký tự. Nếu vượt giới hạn, rút gọn hoặc gỡ ảnh để dùng tin văn bản tối đa 4.096 ký tự. Không tự tách tin.
 4. Lưu nháp, mở Xem chi tiết, kiểm tra nội dung và ảnh rồi chọn người nhận và xác nhận lịch. Lưu nháp không gửi tin. Quyền kích hoạt và quy tắc đồng ý nhận tin giữ nguyên.
-5. Bảng campaign_photos giữ một ảnh nén cho mỗi chiến dịch để xem lại và gửi từ máy khác. Sau lần gửi thành công, bot dùng lại file_id Telegram. Ảnh vẫn còn khi hủy chiến dịch và được xóa khi xóa bản ghi chiến dịch.
+5. Bảng campaign_photos giữ mỗi ảnh nén một lần cho cả chiến dịch để có thể gửi từ máy khác. Mười ảnh mới chiếm tối đa khoảng 5 MB dữ liệu ảnh. Sau lần gửi thành công, bot dùng lại file_id Telegram cho từng vị trí. Nhật ký ghi một lượt gửi cho mỗi người nhận, lưu ID tin đầu tiên của album. Ảnh vẫn còn khi hủy chiến dịch và được xóa khi xóa bản ghi chiến dịch.
 
 ## Hộp thư và hỗ trợ trực tiếp
 
 - Đăng nhập Web Admin với quyền Quản lý hoặc Super Admin, mở Hộp thư. Lọc theo tên, khách vừa tương tác trong 15 phút, tin chờ phản hồi hoặc phiên mình phụ trách. Mốc thời gian là lần tương tác gần nhất với bot, không phải trạng thái online của Telegram. Hộp thư đang mở cập nhật khoảng 5 giây một lần.
 - Khách đăng nhập và mở sản phẩm hoặc tìm ra duy nhất một kết quả sẽ có tên, SKU gần nhất ở đầu hội thoại. Quản lý xem được những phiên trong 24 giờ qua và hội thoại còn lịch sử. Chỉ mở chat khi khách đã đăng nhập và vừa tương tác hoặc đã có hội thoại trong hạn lưu. Bot phải đang chạy để gửi.
-- Chọn khách, soạn lời hỗ trợ và bấm **Gửi và tiếp quản**. Khách nhận thông báo vào chế độ chat cùng tin đầu tiên. Mỗi phiên chỉ có một người phụ trách. Khi khách gửi văn bản tiếp theo, tin đi thẳng vào hộp thư. Các khách khác vẫn tra cứu bình thường. Không yêu cầu mật khẩu hoặc mã xác thực. Không tự gửi lại tin có trạng thái chưa rõ kết quả.
-- Bấm **Trả lại cho bot** để kết thúc. Nếu bot đang tắt, có thể giải phóng phiên dù không báo được cho khách. Khách có thể bấm **Kết thúc và tra cứu**, gõ `/endchat`, `/start` hoặc đăng xuất. Lệnh `/stop` vẫn dùng để ngừng nhận thông báo tiếp thị. Hỗ trợ trực tiếp chỉ nhận văn bản trong chat riêng.
+- Chọn khách, soạn lời hỗ trợ và bấm **Gửi và tiếp quản**. Khách nhận thông báo vào chế độ chat cùng tin đầu tiên. Mỗi phiên chỉ có một người phụ trách. Khi khách gửi văn bản hoặc ảnh tiếp theo, tin đi thẳng vào hộp thư. Các khách khác vẫn tra cứu bình thường. Không yêu cầu mật khẩu hoặc mã xác thực. Không tự gửi lại tin có trạng thái chưa rõ kết quả.
+- Bấm **Trả lại cho bot** để kết thúc. Nếu bot đang tắt, có thể giải phóng phiên dù không báo được cho khách. Khách có thể bấm **Kết thúc và tra cứu**, gõ `/endchat`, `/start` hoặc đăng xuất. Lệnh `/stop` vẫn dùng để ngừng nhận thông báo tiếp thị. Hỗ trợ trực tiếp chỉ hoạt động trong chat riêng.
 - Sau 15 phút không có tin từ hai bên, phiên hết hạn. Nếu khách gửi tin văn bản đầu tiên sau khi hết hạn, bot báo tin đó chưa chuyển để khách chủ động gửi lại. Đóng tab quản trị không tự kết thúc phiên. Hãy trả lại cho bot trước khi rời máy.
-- Ngoài phiên trực tiếp, khách vẫn có thể chọn **Nhắn cho Nhật Linh**, **Hỏi nhân viên** hoặc `/support`. Tin văn bản kế tiếp trong 5 phút vào hộp thư. Khách vẫn có thể tra cứu trước khi nhân viên tiếp quản.
+- Ngoài phiên trực tiếp, khách vẫn có thể chọn **Nhắn cho Nhật Linh**, **Hỏi nhân viên** hoặc `/support`. Tin văn bản hoặc ảnh kế tiếp trong 5 phút vào hộp thư. Khách vẫn có thể tra cứu trước khi nhân viên tiếp quản.
+
+### Ảnh trong hội thoại
+
+- Admin chọn một ảnh, kéo thả vào ô ảnh hoặc dán bằng Ctrl+V trong Hộp thư. Ảnh nguồn JPG, PNG hoặc WebP tối đa 10 MB, nén thành JPEG tối đa 1 MB. Có thể gửi ảnh không kèm chữ. Chú thích ảnh đầu tiên khi tiếp quản tối đa 900 ký tự để chừa chỗ cho lời hướng dẫn, những ảnh sau tối đa 1.024 ký tự.
+- Khách gửi ảnh bằng chế độ **Ảnh** của Telegram khi đang chat hoặc sau `/support`. Tệp gửi dạng tài liệu không được lưu. Chọn **Xem ảnh** trong hội thoại để tải ảnh khi cần.
+- Bảng `support_photos` chỉ lưu mã ảnh Telegram liên kết với tin nhắn. Máy chủ chọn một kích thước ảnh tối đa 5 MB, tải khi quản trị viên có quyền yêu cầu và không gửi liên kết chứa token đến trình duyệt. Việc xem lại ảnh phụ thuộc vào Telegram và bot đã nhận hoặc gửi ảnh. Khi tin nhắn bị dọn, mã ảnh cũng bị xóa khỏi MySQL.
 
 ### Dữ liệu MySQL
 

@@ -447,9 +447,11 @@ CREATE TABLE IF NOT EXISTS support_messages (
  FOREIGN KEY(account_id) REFERENCES member_accounts(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Optional attachment, one compressed JPEG per campaign regardless of recipient count.
+-- Each campaign keeps its compressed pictures once, in display order.
 CREATE TABLE IF NOT EXISTS campaign_photos (
-  campaign_id BIGINT UNSIGNED PRIMARY KEY,
+  campaign_id BIGINT UNSIGNED NOT NULL,
+  slot TINYINT UNSIGNED NOT NULL DEFAULT 1,
+  PRIMARY KEY(campaign_id,slot),
   jpeg MEDIUMBLOB NOT NULL,
   telegram_file_id VARCHAR(512) NULL,
   CONSTRAINT fk_campaign_photo FOREIGN KEY (campaign_id)
@@ -471,3 +473,10 @@ CREATE TABLE IF NOT EXISTS support_sessions (
   FOREIGN KEY(account_id) REFERENCES member_accounts(id) ON DELETE CASCADE,
   FOREIGN KEY(product_id) REFERENCES products(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Keep Telegram references only. Message retention also removes the reference.
+CREATE TABLE IF NOT EXISTS support_photos (
+  message_id BIGINT UNSIGNED PRIMARY KEY,
+  telegram_file_id VARCHAR(512) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  FOREIGN KEY(message_id) REFERENCES support_messages(id) ON DELETE CASCADE
+) ENGINE=InnoDB;

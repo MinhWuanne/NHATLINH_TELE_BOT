@@ -21,7 +21,20 @@ try{
   const schema=await readFile('database/schema.sql','utf8');
   await pool.query(schema.replaceAll('nhatlinh_tele_bot',database));
   await pool.query(await readFile('database/migrations/009_web_access_and_sources.sql','utf8'));
+  // Recreate the 011 table in this empty test DB to exercise the upgrade as well as fresh installs.
+  await pool.query('DROP TABLE campaign_photos');
   await pool.query(await readFile('database/migrations/011_campaign_photos.sql','utf8'));
+  await pool.query(`INSERT INTO message_campaigns(name,message_text,schedule_type,start_date,end_date,send_time,created_by_telegram_id)
+    VALUES('Legacy','original','FIXED_DATES','2099-01-01','2099-01-01','12:00:00',1)`);
+  await pool.query("INSERT INTO campaign_photos(campaign_id,jpeg,telegram_file_id) VALUES(1,'original','legacy-id')");
+  const upgrade=await readFile('database/migrations/013_support_photos.sql','utf8');
+  await pool.query(upgrade);
+  await pool.query(upgrade);
+  const [[previous]]=await pool.query('SELECT * FROM campaign_photos WHERE campaign_id=1');
+  assert.equal(previous.slot,1);
+  assert.equal(previous.jpeg.toString(),'original');
+  assert.equal(previous.telegram_file_id,'legacy-id');
+  await pool.query('DELETE FROM message_campaigns WHERE id=1');
   await pool.query(await readFile('database/migrations/012_live_support.sql','utf8'));
   const pc=supervisor({demo:true}),cloud=supervisor({demo:true});
   const probe=async()=>'123/456';
@@ -123,6 +136,34 @@ try{
     const [[result]]=await pool.query("SELECT COUNT(*) AS total FROM message_delivery_logs WHERE status='SENT'");
     assert.equal(result.total,2);
     console.log('Scheduled photo upload and file_id reuse for two recipients OK');
+    const album=Array.from({length:10},(_,i)=>jpeg.encode({width:32,height:32,data:Buffer.alloc(4096,i*20)}).data.toString('base64'));
+    const batch={...draft,photo:undefined,photos:album};
+    await request('/draft',{...batch,photos:album.concat(photo)},b,400);
+    await request('/draft',{...batch,photos:[photo,'bad']},b,400);
+    await request('/draft',batch,b);
+    const [saved]=(await request('/data',{},m)).data.campaigns;
+    assert.equal(Number(saved.photo_count),10);
+    assert.equal((await request('/photo',{id:saved.id,slot:10},m)).data.photo,album[9]);
+    await request('/activate',{id:saved.id,private:true},a);
+    await pool.execute('UPDATE message_campaign_schedules SET scheduled_at=UTC_TIMESTAMP() WHERE campaign_id=?',[saved.id]);
+    const albums=[];
+    const finish=startCampaignScheduler({telegram:{
+      async sendMediaGroup(chat,media){
+        albums.push(media);
+        return media.map((_,i)=>({message_id:100*albums.length+i,photo:[{file_id:'slot-'+i}]}));
+      }
+    }});
+    try{
+      for(let i=0;i<100&&albums.length<2;i++)await new Promise(r=>setTimeout(r,50));
+    }finally{await finish()}
+    assert.equal(albums.length,2);
+    assert.deepEqual(albums[0].map(p=>p.media.source.toString('base64')),album);
+    assert.deepEqual(albums[1].map(p=>p.media),album.map((_,i)=>'slot-'+i));
+    assert.equal(albums[1][0].caption,draft.message);
+    assert.equal(albums[0].filter(p=>p.caption).length,1);
+    const [refs]=await pool.execute('SELECT telegram_file_id FROM campaign_photos WHERE campaign_id=? ORDER BY slot',[saved.id]);
+    assert.deepEqual(refs.map(p=>p.telegram_file_id),albums[1].map(p=>p.media));
+    console.log('Ordered album of ten, caption and reuse for two recipients OK');
   }catch(e){await workerPool.end();throw e}
   await request('/login',staff,'',400);
   await request('/account',{id:1,action:'change',role:'STAFF',active:true},a,400);
@@ -152,9 +193,13 @@ try{
     return {message_id:10000+calls.length};
   };
   const from={id:chat,first_name:'Test',is_bot:false};
-  function updateBot(n,text,button){
+  function updateBot(n,text,button,picture=false){
     const message={message_id:n,from,chat:{id:chat,type:'private'},date:1,text,
       entities:text.startsWith('/')?[{offset:0,length:text.length,type:'bot_command'}]:[]};
+    if(picture){
+      delete message.text;message.caption=text;
+      message.photo=[{width:50,height:50,file_id:'tiny'},{width:800,height:600,file_id:'from-customer'}];
+    }
     return clientBot.handleUpdate({update_id:n,...(button?{callback_query:{from,id:String(n),message,data:button}}:{message})});
   }
   try{
@@ -197,6 +242,37 @@ try{
     await assert.rejects(reply(pool,send,other,next));
     await assert.rejects(reply(pool,send,agent,{...next,last:first.latest}));
     await reply(pool,send,agent,next);
+    const sendPicture=async(target,file,opts)=>{
+      assert.equal(target,String(chat));
+      assert.equal(file.source.toString('base64'),photo);
+      assert.equal(opts.caption,'');
+      return {message_id:700,photo:[{file_id:'from-admin',width:80,height:80}]};
+    };
+    await reply(pool,send,agent,{id,liveId,last:(await inbox(pool,id)).selected.latest,photo},sendPicture);
+    await updateBot(70,'Ảnh khách',null,true);
+    await updateBot(70,'Ảnh khách',null,true);
+    const chatLog=(await request('/inbox',{id},m)).data;
+    const imageMessages=chatLog.messages.filter(x=>x.has_photo);
+    assert.equal(imageMessages.length,2);
+    assert.equal(imageMessages[1].body,'Ảnh khách');
+    assert.ok(!JSON.stringify(chatLog).includes('from-admin'));
+    const [media]=await pool.query('SELECT telegram_file_id FROM support_photos ORDER BY message_id');
+    assert.deepEqual(media.map(p=>p.telegram_file_id),['from-admin','from-customer']);
+    const photoRequest={id,messageId:imageMessages[1].id};
+    await request('/chat-photo',photoRequest,'',401);
+    await request('/chat-photo',photoRequest,b,403);
+    await request('/chat-photo',{...photoRequest,id:id+1},a,400);
+    const {readChatPhoto}=await import('../src/services/support-photo.js');
+    const oldFetch=globalThis.fetch;
+    try{
+      globalThis.fetch=async()=>new Response(Buffer.from(photo,'base64'));
+      const transport={getFileLink:async key=>{
+        assert.equal(key,'from-customer');
+        return new URL('https://api.telegram.org/file/botfake/photos/test.jpg');
+      }};
+      assert.equal((await readChatPhoto(pool,transport,photoRequest,30)).toString('base64'),photo);
+    }finally{globalThis.fetch=oldFetch}
+    console.log('Chat photo in both directions, access checks, download and deduplication OK');
     await updateBot(52,'/endchat');
     assert.equal((await inbox(pool,id)).selected.agent,null);
     await updateBot(53,'/support');
@@ -226,7 +302,13 @@ try{
     await pruneSupport(pool);
     const [[counts]]=await pool.query('SELECT COUNT(*) AS total FROM support_messages');
     assert.equal(counts.total,100);
+    assert.equal((await pool.query('SELECT message_id FROM support_photos'))[0].length,0);
     assert.equal((await inbox(pool,id)).messages.at(-1).body,'tin 109');
+    await updateBot(71,'/support');
+    await updateBot(72,'',null,true);
+    const requested=(await inbox(pool,id)).messages.at(-1);
+    assert.ok(requested.has_photo);
+    assert.equal(requested.body,'');
     await updateBot(58,'/logout');
     await assert.rejects(reply(pool,send,1,{...start,last:(await inbox(pool,id)).selected.latest}));
     assert.equal((await pool.query('SELECT account_id FROM support_sessions'))[0].length,0);
@@ -236,6 +318,7 @@ try{
   await request('/delete-member',{...member,username:'wrong'},a,400);
   await request('/delete-member',member,a);
   assert.equal((await inbox(pool)).threads.length,0);
+  assert.equal((await pool.query('SELECT * FROM support_photos'))[0].length,0);
   assert.equal((await request('/members',{},a)).data.total,110);
   console.log('Two-step login, filters, pagination, chat and confirmed delete OK');
   await request('/switch',{},m,403);

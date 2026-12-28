@@ -14,7 +14,7 @@ MCB-32
 LED-18
 ```
 
-2. Có thể dán ảnh bằng Ctrl+V, kéo thả hoặc chọn ảnh từ máy. Kiểm tra tên hàng và liên hệ. Không đưa giá hoặc dữ liệu nội bộ vào nội dung tự soạn. Chọn giờ Việt Nam trong tương lai, lưu nháp, mở Xem chi tiết, chọn người nhận và xác nhận lên lịch. Tin nhắn cá nhân chỉ tới khách đã đồng ý. Lựa chọn nhóm là riêng biệt. Khách dùng /stop để ngừng tin cá nhân.
+2. Dán ảnh nhiều lần bằng Ctrl+V, kéo thả hoặc chọn tối đa 10 ảnh từ máy. Dùng ‹ và › để sắp xếp album trước khi lưu. Kiểm tra tên hàng và liên hệ. Không đưa giá hoặc dữ liệu nội bộ vào nội dung tự soạn. Chọn giờ Việt Nam trong tương lai, lưu nháp, mở Xem chi tiết, chọn người nhận và xác nhận lên lịch. Tin nhắn cá nhân chỉ tới khách đã đồng ý. Lựa chọn nhóm là riêng biệt. Khách dùng /stop để ngừng tin cá nhân.
 3. Để cập nhật tồn, tải bảng Excel hiện tại, chỉnh stock rồi tải lên và xem trước. Thử dán bảng sau vào màn hình nhập.
 
 ```tsv
@@ -34,11 +34,11 @@ Chỉ ghi khi bấm Xác nhận cập nhật. Sản phẩm trong danh sách đư
 
 ## Thử hỗ trợ trực tiếp
 
-Mở Hộp thư trong demo. Chọn khách thứ hai đang xem sản phẩm, nhập lời chào rồi bấm Gửi và tiếp quản. Kiểm tra bộ lọc Tôi phụ trách, sau đó bấm Trả lại cho bot. Demo chỉ mô phỏng thao tác quản trị.
+Mở Hộp thư trong demo. Chọn khách thứ hai đang xem sản phẩm, dán một ảnh hoặc nhập lời chào rồi bấm Gửi và tiếp quản. Kiểm tra bộ lọc Tôi phụ trách, sau đó bấm Trả lại cho bot. Demo chỉ mô phỏng thao tác quản trị.
 
 ## Chạy thật với MySQL 8
 
-Đọc [hướng dẫn nâng cấp, tạo tài khoản và chuyển máy](docs/WEB-ADMIN.md) trước khi chạy. Bản nâng cấp từ 008 cần migration 009, 010, 011 và 012. Sao lưu trước khi bật bản 012 vì hộp thư tự dọn tin quá 30 ngày và chỉ giữ 100 tin gần nhất mỗi cuộc. Dùng [hướng dẫn VPS](docs/VPS.md) nếu có máy chạy Linux. Lần cài mới mặc định tắt bot. Kiểm tra các chiến dịch cũ trước khi bật vì lịch còn hiệu lực và lượt xử lý dở có thể tiếp tục. Telegram có thể trả cập nhật còn chờ sau khi khởi động.
+Đọc [hướng dẫn nâng cấp, tạo tài khoản và chuyển máy](docs/WEB-ADMIN.md) trước khi chạy. Bản nâng cấp từ 008 cần migration 009, 010, 011, 012 và 013. Nếu đang ở bản 012, sao lưu MySQL và chỉ chạy database/migrations/013_support_photos.sql. Sao lưu trước khi bật bản 012 vì hộp thư tự dọn tin quá 30 ngày và chỉ giữ 100 tin gần nhất mỗi cuộc. Dùng [hướng dẫn VPS](docs/VPS.md) nếu có máy chạy Linux. Lần cài mới mặc định tắt bot. Kiểm tra các chiến dịch cũ trước khi bật vì lịch còn hiệu lực và lượt xử lý dở có thể tiếp tục. Telegram có thể trả cập nhật còn chờ sau khi khởi động.
 
 ## Đường nối AMIS Kế toán
 

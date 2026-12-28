@@ -30,8 +30,8 @@ export async function createCampaignDraft(input, adminTelegramId) {
       [String(input.name).trim(),input.messageText,input.parseMode || null,input.scheduleType,
        input.startDate,input.endDate,input.sendTime,campaign.timezone,campaign.interval_days,adminTelegramId]
     );
-    if(input.photo){
-      await connection.execute('INSERT INTO campaign_photos(campaign_id,jpeg) VALUES(?,?)',[result.insertId,input.photo]);
+    for(const [i,photo] of (input.photos||[]).entries()){
+      await connection.execute('INSERT INTO campaign_photos(campaign_id,slot,jpeg) VALUES(?,?,?)',[result.insertId,i+1,photo]);
     }
     if (fixedDates.length) {
       for (const date of fixedDates) {
@@ -160,12 +160,12 @@ export async function updateCampaignStatus(campaignId,status,adminTelegramId) {
 export async function listCampaigns(limit=20) {
   const safeLimit=Math.max(1,Math.min(100,Number(limit)||20));
   const [rows]=await pool.query(
-    `SELECT c.id,EXISTS(SELECT 1 FROM campaign_photos p WHERE p.campaign_id=c.id) AS has_photo,c.name,c.message_text,c.parse_mode,c.status,c.schedule_type,DATE_FORMAT(c.start_date,'%Y-%m-%d') AS start_date,DATE_FORMAT(c.end_date,'%Y-%m-%d') AS end_date,TIME_FORMAT(c.send_time,'%H:%i:%s') AS send_time,c.timezone,
+    `SELECT c.id,(SELECT COUNT(*) FROM campaign_photos p WHERE p.campaign_id=c.id) AS photo_count,c.name,c.message_text,c.parse_mode,c.status,c.schedule_type,DATE_FORMAT(c.start_date,'%Y-%m-%d') AS start_date,DATE_FORMAT(c.end_date,'%Y-%m-%d') AS end_date,TIME_FORMAT(c.send_time,'%H:%i:%s') AS send_time,c.timezone,
       (SELECT COUNT(*) FROM message_campaign_recipients r WHERE r.campaign_id=c.id) AS recipient_count,
       (SELECT COUNT(*) FROM message_campaign_schedules s WHERE s.campaign_id=c.id) AS schedule_count
      FROM message_campaigns c ORDER BY c.created_at DESC LIMIT ?`,[safeLimit]
   );
-  return rows;
+  return rows.map(c=>({...c,has_photo:c.photo_count>0}));
 }
 
 export async function getCampaignReport(campaignId) {
@@ -185,7 +185,7 @@ export async function getCampaignReport(campaignId) {
   return {campaign,schedules,deliveries};
 }
 
-export async function campaignPhoto(id){
-  const [[photo]]=await pool.execute('SELECT jpeg FROM campaign_photos WHERE campaign_id=?',[id]);
+export async function campaignPhoto(id,slot){
+  const [[photo]]=await pool.execute('SELECT jpeg FROM campaign_photos WHERE campaign_id=? AND slot=?',[id,slot]);
   return photo?.jpeg;
 }

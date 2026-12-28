@@ -11,7 +11,7 @@ async function api(path,d={}){
   const r=await fetch('/'+path,{method:'POST',headers:{'X-NL':'admin',Authorization:'Bearer '+key},body:JSON.stringify(d)});
   if(r.status===401){loginPage();throw Error('Cần đăng nhập.')}
   if(!r.ok)throw Error(await r.text());
-  return path==='export'?r.blob():r.json();
+  return path==='export'||path==='chat-photo'?r.blob():r.json();
 }
 const run=fn=>async e=>{try{await fn(e)}catch(err){dialog.close();note(err.message)}};
 const bind=(sel,fn)=>$(sel).onclick=run(fn);
@@ -101,104 +101,158 @@ function upload(){
     bind('#apply',async()=>{const r=await api('apply',{...body,token:plan.token});picked=new Set(plan.ids.filter(id=>data.products.some(p=>p.active&&p.id===id)));tab=0;filter=0;await load();note('Đã cập nhật '+r.count+' sản phẩm.')});
   });
 }
+async function compressPicture(file,limit){
+  if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>10*1024*1024)
+    throw Error('Chọn ảnh JPG, PNG hoặc WebP tối đa 10 MB mỗi ảnh.');
+  let bitmap;
+  try{bitmap=await createImageBitmap(file)}
+  catch{throw Error('Không đọc được ảnh. Hãy thử tệp khác.')}
+  try{
+    const {width:w,height:h}=bitmap;
+    if(Math.max(w,h)>Math.min(w,h)*20)throw Error('Ảnh quá dài. Hãy cắt ảnh theo tỉ lệ tối đa 20:1.');
+    const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+    for(const side of [1600,1200,960]){
+      const ratio=Math.min(1,side/Math.max(w,h));
+      canvas.width=Math.ceil(w*ratio);canvas.height=Math.ceil(h*ratio);
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+      for(const quality of [.88,.78,.68,.55]){
+        const url=canvas.toDataURL('image/jpeg',quality);
+        if(url.startsWith('data:image/jpeg;base64,')&&url.length*.75<=limit)return url;
+      }
+    }
+    throw Error('Chưa nén được ảnh, hãy chọn ảnh nhỏ hơn.');
+  }finally{bitmap.close()}
+}
+
+function photoPicker({album=false,enabled,change}){
+  const drop=$('#drop'),picker=$('#photoInput'),choose=$('#choosePhoto'),remove=$('#removePhoto');
+  const tray=$('#tray'),info=$('#photoInfo'),title=$('#photoTitle');
+  let images=[],pending=0,revision=0,work=Promise.resolve();
+  function render(){
+    if(!drop.isConnected)return;
+    const count=images.length;
+    choose.disabled=!!pending||album&&count>=10;
+    choose.textContent=count?(album?'Thêm ảnh':'Đổi ảnh'):'Chọn ảnh';
+    remove.hidden=!count;
+    remove.textContent=count>1?'Gỡ tất cả':'Gỡ ảnh';
+    title.textContent=pending?'Đang nén ảnh…':count?(album?count+' / 10 ảnh':'Đã đính kèm ảnh'):'Ảnh đính kèm';
+    info.textContent=count?'JPEG · '+Math.ceil(images.reduce((sum,url)=>sum+url.length,0)*.75/1024)+' KB sau nén':'Dán bằng Ctrl+V hoặc kéo ảnh vào đây';
+    tray.hidden=!count;
+    tray.innerHTML=images.map((url,i)=>'<div class="tile"><img src="'+url+'" alt="Ảnh '+(i+1)+'">'+
+      (album?'<span>'+(i+1)+'</span><div>'+
+        (i?'<button type="button" data-move="-1" data-index="'+i+'" aria-label="Đưa ảnh '+(i+1)+' lên trước">‹</button>':'')+
+        '<button type="button" data-move="0" data-index="'+i+'" aria-label="Gỡ ảnh '+(i+1)+'">×</button>'+
+        (i<count-1?'<button type="button" data-move="1" data-index="'+i+'" aria-label="Đưa ảnh '+(i+1)+' ra sau">›</button>':'')+'</div>':'')+'</div>').join('');
+    change(images,!!pending);
+  }
+  function clear(){revision++;images=[];pending=0;render()}
+  function add(files){
+    if(!enabled())return;
+    const batch=Array.from(files);
+    if(!batch.length)return;
+    if(album?images.length+pending+batch.length>10:batch.length!==1||pending)
+      return note(album?'Tối đa 10 ảnh. Hãy chọn ít ảnh hơn.':'Mỗi tin chat chỉ gửi một ảnh.');
+    const token=revision;
+    pending+=batch.length;render();
+    work=work.then(async()=>{
+      for(const file of batch){
+        if(token!==revision||!drop.isConnected)return;
+        try{
+          const url=await compressPicture(file,album?512*1024:1024*1024);
+          if(token!==revision||!drop.isConnected)return;
+          if(album)images.push(url);else images=[url];
+        }catch(e){if(token===revision)note(e.message)}
+        finally{if(token===revision){pending--;render()}}
+      }
+    });
+  }
+  tray.onclick=e=>{
+    const b=e.target.closest('button');
+    if(!b||!enabled())return;
+    const i=Number(b.dataset.index),delta=Number(b.dataset.move);
+    if(!delta)images.splice(i,1);
+    else [images[i],images[i+delta]]=[images[i+delta],images[i]];
+    render();
+  };
+  picker.onchange=()=>{add(picker.files);picker.value=''};
+  choose.onclick=()=>{if(enabled())picker.click()};
+  remove.onclick=()=>{if(enabled())clear()};
+  drop.ondragover=e=>{e.preventDefault();drop.classList.add('drag')};
+  drop.ondragleave=()=>drop.classList.remove('drag');
+  drop.ondrop=e=>{e.preventDefault();drop.classList.remove('drag');add(e.dataTransfer.files)};
+  document.onpaste=e=>{
+    if(!drop.isConnected||dialog.open||!enabled())return;
+    const files=Array.from(e.clipboardData?.files||[]).filter(f=>f.type.startsWith('image/'));
+    if(files.length){e.preventDefault();add(files)}
+  };
+  render();
+  return {clear,get busy(){return !!pending},get attached(){return !!images.length},
+    payload:()=>images.map(url=>url.split(',')[1])};
+}
+
 function notify(){
   const items=data.products.filter(p=>picked.has(p.id)&&p.active),c=data.contact||{};
   page.innerHTML=heading('Thông báo Telegram')+`<div class="split"><section class="panel">
     <h2>Soạn tin giới thiệu</h2>
     <label>Tên đợt giới thiệu<input id="name" maxlength="160" placeholder="Ví dụ: Hàng mới về tháng này"></label>
     <div class="photoDrop" id="drop" tabindex="0">
-      <input hidden type="file" id="photoInput" accept="image/jpeg,image/png,image/webp">
+      <input hidden type="file" id="photoInput" multiple accept="image/jpeg,image/png,image/webp">
       <div><b id="photoTitle">Ảnh đính kèm</b>
         <small id="photoInfo" aria-live="polite">Dán bằng Ctrl+V hoặc kéo ảnh vào đây</small>
-        <small>JPG, PNG, WebP · 1 ảnh, tối đa 10 MB</small>
+        <small>JPG, PNG, WebP · Tối đa 10 ảnh, mỗi ảnh 10 MB</small>
       </div>
       <div><button id="choosePhoto">Chọn ảnh</button> <button id="removePhoto" class="danger" hidden>Gỡ ảnh</button></div>
     </div>
+    <div id="tray" class="photoTray" hidden></div>
     <label>Nội dung<textarea id="message" rows="7" maxlength="4096"></textarea></label>
     <div id="captionInfo"><small>Kiểm tra nội dung và ảnh, không ghi giá bán.</small><small id="charCount" aria-live="polite"></small></div>
     <label>Giờ gửi tại Việt Nam<input id="when" type="datetime-local"></label>
     <button class="primary" id="draft">Lưu bản nháp</button>
   </section><section class="panel"><h2>Khách sẽ thấy</h2>
     <div class="exampleChat"><div class="telegramCard"><b>Nhật Linh</b>
-      <img id="photoPreview" hidden alt="Ảnh đính kèm"><pre id="bubble"></pre>
+      <div id="albumPreview" class="album"></div><pre id="bubble"></pre>
     </div></div>
     <small>Đây là bản xem trước. Bạn sẽ chọn người nhận và xác nhận lịch sau khi lưu.</small>
   </section></div><section class="panel"><h2>Lịch thông báo gần đây</h2><div id="list"></div></section>`;
   const msg=$('#message');
   msg.value=['Nhật Linh trân trọng giới thiệu',...items.map(p=>'• '+p.name+(p.sku?' ('+p.sku+')':'')),'','Tra cứu trên bot để kiểm tra tồn kho.',c.phone?'Liên hệ '+c.contact_name+' · '+c.phone:''].join('\n');
-  const preview=$('#photoPreview'),drop=$('#drop'),picker=$('#photoInput'),save=$('#draft');
-  let photo=null,processing=false,saving=false;
+  const save=$('#draft');
+  let saving=false,hasPhotos=false,processing=false;
   function display(){
-    const length=Array.from(msg.value).length,limit=photo?1024:4096;
+    const length=Array.from(msg.value).length,limit=hasPhotos?1024:4096;
     $('#bubble').textContent=msg.value;
     $('#charCount').textContent=length>limit?'Cần giảm '+(length-limit)+' ký tự':length+' / '+limit;
     $('#charCount').classList.toggle('danger',length>limit);
     save.disabled=processing||saving||length>limit||!msg.value.trim();
-    $('#choosePhoto').disabled=processing||saving;
-    $('#removePhoto').disabled=processing||saving;
-    $('#removePhoto').hidden=!photo;
-    $('#choosePhoto').textContent=photo?'Đổi ảnh':'Chọn ảnh';
-    $('#photoTitle').textContent=processing?'Đang xử lý ảnh…':photo?'Đã đính kèm ảnh':'Ảnh đính kèm';
-    $('#photoInfo').textContent=photo?'JPEG · '+Math.ceil(photo.length*0.75/1024)+' KB sau khi nén':'Dán bằng Ctrl+V hoặc kéo ảnh vào đây';
-    preview.hidden=!photo;
   }
-  async function attach(files){
-    if(processing||saving)return;
-    if(files.length!==1)return note('Chọn một ảnh cho mỗi thông báo.');
-    const file=files[0];
-    if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>10*1024*1024)
-      return note('Chọn ảnh JPG, PNG hoặc WebP tối đa 10 MB.');
-    processing=true;display();
-    let bitmap;
-    try{
-      bitmap=await createImageBitmap(file);
-      if(!save.isConnected)return;
-      const {width:w,height:h}=bitmap;
-      if(Math.max(w,h)>Math.min(w,h)*20)return note('Ảnh quá dài. Hãy cắt ảnh theo tỉ lệ tối đa 20:1.');
-      const canvas=document.createElement('canvas'),ratio=Math.min(1,1600/Math.max(w,h));
-      canvas.width=Math.ceil(w*ratio);canvas.height=Math.ceil(h*ratio);
-      const ctx=canvas.getContext('2d');
-      ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
-      ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
-      for(const quality of [.88,.78,.66,.53,.4]){
-        const url=canvas.toDataURL('image/jpeg',quality);
-        if(url.startsWith('data:image/jpeg;base64,')&&url.length*0.75<=1024*1024){
-          photo=url.split(',')[1];preview.src=url;return;
-        }
-      }
-      note('Ảnh chưa nén được dưới 1 MB. Hãy chọn ảnh nhỏ hơn.');
-    }catch{note('Không đọc được ảnh. Hãy thử một tệp khác.')}
-    finally{bitmap?.close();processing=false;if(save.isConnected)display()}
-  }
-  msg.oninput=display;display();
-  picker.onchange=()=>{const files=Array.from(picker.files);picker.value='';if(files.length)attach(files)};
-  bind('#choosePhoto',()=>picker.click());
-  bind('#removePhoto',()=>{photo=null;preview.removeAttribute('src');display()});
-  drop.ondragover=e=>{e.preventDefault();drop.classList.add('drag')};
-  drop.ondragleave=()=>drop.classList.remove('drag');
-  drop.ondrop=e=>{e.preventDefault();drop.classList.remove('drag');attach(e.dataTransfer.files)};
-  document.onpaste=e=>{
-    if(!save.isConnected||dialog.open)return;
-    const images=Array.from(e.clipboardData?.files||[]).filter(f=>f.type.startsWith('image/'));
-    if(images.length){e.preventDefault();attach(images)}
-  };
+  const gallery=photoPicker({album:true,enabled:()=>!saving,change:(images,busy)=>{
+    hasPhotos=!!images.length;processing=busy;
+    $('#albumPreview').innerHTML=images.map((url,i)=>'<img '+(i?'':'id="photoPreview"')+' src="'+url+'" alt="Ảnh '+(i+1)+'">').join('');
+    display();
+  }});
+  msg.oninput=display;
   bind('#draft',async()=>{
     if(save.disabled)return;
     saving=true;display();
     try{
-      await api('draft',{name:$('#name').value,message:msg.value,when:$('#when').value,photo});
+      await api('draft',{name:$('#name').value,message:msg.value,when:$('#when').value,photos:gallery.payload()});
       picked.clear();await load();note('Đã lưu nháp. Chưa gửi tin.');
     }finally{saving=false;if(save.isConnected)display()}
   });
   const statuses={DRAFT:'Bản nháp',SCHEDULED:'Đã lên lịch',RUNNING:'Đang chạy',PAUSED:'Tạm dừng',CANCELLED:'Đã hủy',COMPLETED:'Hoàn tất'};
-  $('#list').innerHTML=data.campaigns.map(c=>'<div class="row"><div><b>'+esc(c.name)+'</b> '+(c.has_photo?'<span class="pill ok">Có ảnh</span>':'')+'<br><small>'+esc(c.start_date)+' · '+esc(c.send_time)+' · '+statuses[c.status]+'</small></div><button data-id="'+c.id+'">Xem chi tiết</button></div>').join('')||'<p>Chưa có thông báo.</p>';
+  $('#list').innerHTML=data.campaigns.map(c=>'<div class="row"><div><b>'+esc(c.name)+'</b> '+(c.has_photo?'<span class="pill ok">'+c.photo_count+' ảnh</span>':'')+'<br><small>'+esc(c.start_date)+' · '+esc(c.send_time)+' · '+statuses[c.status]+'</small></div><button data-id="'+c.id+'">Xem chi tiết</button></div>').join('')||'<p>Chưa có thông báo.</p>';
   $('#list').onclick=run(async e=>{
     const item=data.campaigns.find(c=>c.id===+e.target.dataset.id);
     if(!item)return;
     const draft=manager()&&item.status==='DRAFT'&&(!item.schedule_type||item.schedule_type==='FIXED_DATES'&&item.start_date===item.end_date&&!item.parse_mode);
-    const attachment=item.has_photo?await api('photo',{id:item.id}):null;
-    if(!$('#list'))return;
-    const image=attachment?'<img class="savedPhoto" alt="Ảnh đã lưu" src="data:image/jpeg;base64,'+esc(attachment.photo)+'">':'';
+    const list=$('#list'),images=[];
+    for(let slot=1;slot<=item.photo_count;slot++){
+      const attachment=await api('photo',{id:item.id,slot});
+      if(!list?.isConnected||dialog.open)return;
+      images.push('<img class="savedPhoto" alt="Ảnh '+slot+'" src="data:image/jpeg;base64,'+esc(attachment.photo)+'">');
+    }
+    const image='<div class="album">'+images.join('')+'</div>';
     modal('<h2>'+esc(item.name)+'</h2>'+image+'<pre>'+esc(item.message_text)+'</pre><p>'+esc(item.start_date)+' · '+esc(item.send_time)+' (Việt Nam)</p>'+(draft?'<label><input id="private" type="checkbox"> Tất cả khách đã đồng ý nhận tin</label><select id="group"><option value="">Không gửi vào nhóm</option>'+data.groups.map(g=>'<option value="'+g.id+'">'+esc(g.title)+'</option>').join('')+'</select><button id="activate" class="primary">Xác nhận lên lịch</button> ':manager()&&item.status==='DRAFT'?'<p>Dùng Admin Bot để kích hoạt lịch nâng cao.</p>':'')+(manager()&&!['COMPLETED','CANCELLED'].includes(item.status)?'<button id="cancel">Hủy thông báo</button>':''));
     if(draft)bind('#activate',async()=>{
       if(!confirm('Lên lịch gửi đến các đối tượng vừa chọn?'))return;
@@ -342,13 +396,44 @@ function inboxPage(){
         <div id="feed" role="log" aria-label="Nội dung hỗ trợ"></div>
         <p id="chatHint"></p>
         <form id="answer" hidden>
-          <textarea required maxlength="3500" rows="3" aria-label="Nội dung trả lời" placeholder="Nhập tin nhắn cho khách…"></textarea>
-          <div class="chatHead"><small id="retention"></small><button class="primary">Gửi qua Telegram</button></div>
+          <div class="photoDrop" id="drop">
+            <input hidden type="file" id="photoInput" accept="image/jpeg,image/png,image/webp">
+            <div id="tray" class="photoTray" hidden></div>
+            <div><b id="photoTitle">Ảnh đính kèm</b><small id="photoInfo" aria-live="polite"></small></div>
+            <div><button type="button" id="choosePhoto">Chọn ảnh</button> <button type="button" id="removePhoto" hidden>Gỡ ảnh</button></div>
+          </div>
+          <textarea maxlength="3500" rows="3" aria-label="Nội dung trả lời" placeholder="Nhập tin nhắn cho khách…"></textarea>
+          <div class="chatHead"><small id="retention"></small><small id="chatCount"></small><button id="sendChat" class="primary">Gửi qua Telegram</button></div>
         </form>
       </section>
     </div>`;
   const current=()=>version===inboxVersion&&$('#threads');
-  const input=$('#answer textarea'),send=$('#answer button'),end=$('#release');
+  const input=$('#answer textarea'),send=$('#sendChat'),end=$('#release');
+  const answer=$('#answer');
+  function updateComposer(){
+    if(!current())return;
+    const limit=attachment.attached?(selected?.live_id?1024:900):3500;
+    const length=attachment.attached?Array.from(input.value.trim()).length:input.value.trim().length;
+    $('#chatCount').textContent=length+' / '+limit;
+    $('#chatCount').classList.toggle('danger',length>limit);
+    send.disabled=sending||attachment.busy||length>limit||(!attachment.attached&&!length);
+  }
+  const attachment=photoPicker({enabled:()=>!sending&&!answer.hidden&&!!selected,
+    change:()=>queueMicrotask(updateComposer)});
+  input.oninput=updateComposer;
+  $('#feed').onclick=run(async e=>{
+    const button=e.target.closest('[data-photo]');
+    if(!button||!selected||button.disabled)return;
+    const id=selected.id;
+    button.disabled=true;button.textContent='Đang tải ảnh…';
+    try{
+      const blob=await api('chat-photo',{id,messageId:Number(button.dataset.photo)});
+      if(!current()||id!==selected?.id||dialog.open)return;
+      const url=URL.createObjectURL(blob);
+      dialog.addEventListener('close',()=>URL.revokeObjectURL(url),{once:true});
+      modal('<img class="chatFull" alt="Ảnh trong hội thoại" src="'+esc(url)+'">');
+    }finally{button.disabled=false;button.textContent='Xem ảnh'}
+  });
   const mine=t=>t.agent===data.user.id;
   const waiting=t=>t.delivery==='RECEIVED';
   const label=t=>!t.signed_in?'Đã đăng xuất':mine(t)?'Tôi phụ trách':t.agent?'NV '+t.agent:
@@ -378,10 +463,10 @@ function inboxPage(){
       const r=await api('inbox',{id,cursor});
       if(!current())return;
       const t=r.selected,changed=selected?.id!==t?.id;
-      if(changed)input.value='';
-      else if(selected?.live_id&&selected.live_id!==t?.live_id&&input.value){
-        input.value='';
-        note('Phiên đã kết thúc. Đã xóa tin chưa gửi để tránh mở lại phiên ngoài ý muốn.');
+      if(changed){input.value='';attachment.clear()}
+      else if(selected?.live_id!==t?.live_id&&(input.value||attachment.attached||attachment.busy)){
+        input.value='';attachment.clear();
+        note('Phiên đã thay đổi. Đã gỡ nội dung chưa gửi để tránh nhầm khách.');
       }
       selected=t;threads=r.threads;renderList();
       $('#syncState').textContent='Cập nhật lúc '+new Date().toLocaleTimeString('vi-VN');
@@ -394,7 +479,8 @@ function inboxPage(){
       cursor=r.cursor;
       if(r.messages){
         last=r.messages.at(-1)?.id??null;
-        feed.innerHTML=r.messages.map(m=>'<div class="bubble '+(m.operator_id?'outgoing':'')+'">'+esc(m.body)+'<br><small>'+
+        feed.innerHTML=r.messages.map(m=>'<div class="bubble '+(m.operator_id?'outgoing':'')+'">'+
+          (m.has_photo?'<button class="openPhoto" data-photo="'+m.id+'">Xem ảnh</button>':'')+esc(m.body)+'<br><small>'+
           (m.operator_id?'NV '+esc(m.operator_id)+' · ':'')+new Date(m.created_at).toLocaleString('vi-VN')+
           ({SENDING:' · Đang xác minh',UNKNOWN:' · Chưa rõ kết quả',SENT:' · Đã gửi'}[m.delivery]||'')+'</small></div>').join('')||
           '<p>'+(t?'Chưa có tin nhắn hỗ trợ.':'Chọn một khách để xem phiên và hỗ trợ.')+'</p>';
@@ -402,6 +488,7 @@ function inboxPage(){
       }
       end.hidden=!t||!mine(t);
       $('#answer').hidden=!t?.available||!!t.agent&&!mine(t);
+      updateComposer();
       send.textContent=t&&mine(t)?'Gửi tin':'Gửi và tiếp quản';
       $('#retention').textContent='Giữ tối đa 100 tin trong '+r.days+' ngày';
       $('#chatHint').textContent=!t?'':!t.available?'Chỉ đọc. Khách đã rời phiên hoặc chưa đăng nhập.':
@@ -416,7 +503,7 @@ function inboxPage(){
   $('#threads').onclick=run(async e=>{
     const id=Number(e.target.closest('[data-thread]')?.dataset.thread);
     if(!id||id===selected?.id||busy||sending)return;
-    if(input.value&&!confirm('Bỏ nội dung đang soạn?'))return;
+    if((input.value||attachment.attached||attachment.busy)&&!confirm('Bỏ nội dung đang soạn và ảnh đính kèm?'))return;
     await refresh(id);
   });
   async function submit(path){
@@ -424,14 +511,15 @@ function inboxPage(){
     if(busy)return note('Đang đồng bộ, vui lòng bấm lại sau giây lát.');
     const {id,live_id:liveId}=selected;
     if(path==='release'&&!confirm('Kết thúc hỗ trợ cho '+selected.username+' và bật lại tra cứu?'))return;
-    if(path==='reply'&&!input.value.trim())return;
+    if(path==='reply'&&send.disabled)return;
     sending=input.disabled=send.disabled=end.disabled=true;
     try{
-      const result=await api(path,{id,liveId,last,body:path==='reply'?input.value:undefined});
-      input.value='';
+      const result=await api(path,{id,liveId,last,...(path==='reply'?{body:input.value,photo:attachment.payload()[0]}:{})});
+      input.value='';attachment.clear();
       if(path==='release')note(result.notified?'Đã trả lại cho bot.':'Đã trả lại cho bot. Chưa gửi được thông báo kết thúc.');
     }finally{
-      sending=input.disabled=send.disabled=end.disabled=false;
+      sending=input.disabled=end.disabled=false;
+      updateComposer();
       await refresh(id);
       if(current()&&path==='reply'){input.focus();$('#feed').scrollTop=$('#feed').scrollHeight}
     }

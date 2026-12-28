@@ -1,4 +1,5 @@
-import {parsePhoto} from '../src/services/campaign-photo.js';
+import {prepareReply,readChatPhoto} from '../src/services/support-photo.js';
+import {parseAlbum} from '../src/services/campaign-photo.js';
 import {Telegram} from 'telegraf';
 import {inbox,reply,deleteMember,release,pruneSupport,HISTORY_DAYS} from '../src/services/support.js';
 import {access,deny,log,network,permitted} from './access.js';
@@ -29,7 +30,7 @@ const products=()=>demo?sample:db.products();
 const key=randomBytes(32).toString('hex');
 let demoMembers=Array.from({length:23},(_,i)=>({id:i+1,username:'khach_mau_'+(i+1),is_active:i%4===3?0:1}));
 const demoChats=new Map([[1,[{id:1,body:'Mình cần kiểm tra tồn kho mẫu MCB-32.',delivery:'RECEIVED',created_at:new Date()}]],[2,[]]]);
-const demoLive=new Map();
+const demoLive=new Map(),demoChatPhotos=new Map();
 const members=demo?null:await import('../src/services/member-auth.service.js');
 const pool=demo?null:(await import('../src/db/pool.js')).pool;
 const config=demo?null:(await import('../src/config/env.js')).env;
@@ -64,7 +65,9 @@ async function supportTelegram(){
 async function api(path,d,user){
   if(path==='/photo'){
     if(!Number.isSafeInteger(d.id)||d.id<1)throw Error('Mã thông báo không hợp lệ.');
-    const bytes=demo?demoPhotos.get(d.id):await campaigns.campaignPhoto(d.id);
+    const slot=d.slot??1;
+    if(!Number.isInteger(slot)||slot<1||slot>10)throw Error('Thứ tự ảnh không hợp lệ.');
+    const bytes=demo?demoPhotos.get(d.id)?.[slot-1]:await campaigns.campaignPhoto(d.id,slot);
     if(!bytes)throw Error('Không tìm thấy ảnh của thông báo.');
     return {photo:bytes.toString('base64')};
   }
@@ -119,12 +122,18 @@ async function api(path,d,user){
   if(path==='/reply'){
     if(demo){
       const messages=demoChats.get(d.id);
-      messages.push({id:messages.length+1,body:d.body,operator_id:user.id,delivery:'SENT',created_at:new Date()});
+      const {text,bytes}=prepareReply(d);
+      const messageId=messages.length+1;
+      if(bytes){
+        demoChatPhotos.set(d.id+'/'+messageId,bytes);
+        if(demoChatPhotos.size>20)demoChatPhotos.delete(demoChatPhotos.keys().next().value);
+      }
+      messages.push({id:messageId,body:text,has_photo:!!bytes,operator_id:user.id,delivery:'SENT',created_at:new Date()});
       if(!demoLive.has(d.id))demoLive.set(d.id,messages.length);
       return {};
     }
     const telegram=await supportTelegram();
-    return reply(pool,telegram.sendMessage.bind(telegram),user.id,d);
+    return reply(pool,telegram.sendMessage.bind(telegram),user.id,d,telegram.sendPhoto.bind(telegram));
   }
   if(path==='/member'){
     if(typeof d.active!=='boolean')deny();
@@ -166,12 +175,12 @@ async function api(path,d,user){
     else await admin.productVisibility(d.id,d.active,user.id);
   }else if(path==='/draft'){
     const date=d.when.slice(0,10),time=d.when.slice(11,16)+':00';
-    const photo=parsePhoto(d.photo,d.message);
-    const input={photo,name:d.name,messageText:d.message,scheduleType:'FIXED_DATES',startDate:date,endDate:date,sendTime:time,fixedDates:[date]};
+    const photos=parseAlbum(d);
+    const input={photos,name:d.name,messageText:d.message,scheduleType:'FIXED_DATES',startDate:date,endDate:date,sendTime:time,fixedDates:[date]};
     const [occ]=buildCampaignOccurrences({start_date:date,end_date:date,send_time:time,schedule_type:'FIXED_DATES'},[date]);
     if(occ.scheduledAt<=new Date()||!d.name?.trim()||!d.message?.trim()||d.message.length>4096)throw Error('Kiểm tra lại nội dung và chọn giờ trong tương lai.');
-    if(demo&&photo)demoPhotos.set(drafts.length+1,photo);
-    if(demo)drafts.unshift({id:drafts.length+1,has_photo:!!photo,name:d.name,status:'DRAFT',start_date:date,send_time:time,message_text:d.message});
+    if(demo&&photos.length)demoPhotos.set(drafts.length+1,photos);
+    if(demo)drafts.unshift({id:drafts.length+1,has_photo:!!photos.length,photo_count:photos.length,name:d.name,status:'DRAFT',start_date:date,send_time:time,message_text:d.message});
     else await campaigns.createCampaignDraft(input,user.id);
   }else if(path==='/activate'){
     if(!d.private&&!d.group)throw Error('Chọn người nhận.');
@@ -187,7 +196,7 @@ async function api(path,d,user){
 }
 async function handle(req,res){
   res.setHeader('Cache-Control','no-store');
-  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
   res.setHeader('Referrer-Policy','no-referrer');
   try{
     if(req.headers.host!==host||(!demo&&mode!=='DEVICE'&&!allowed(req.socket.remoteAddress)))deny();
@@ -210,6 +219,14 @@ async function handle(req,res){
       chunks.push(chunk);
     }
     const d=JSON.parse(Buffer.concat(chunks).toString());
+    if(req.url==='/chat-photo'){
+      const bytes=demo?demoChatPhotos.get(d.id+'/'+d.messageId):
+        await readChatPhoto(pool,new Telegram(config.clientBotToken),d,HISTORY_DAYS);
+      if(!bytes)throw Error('Ảnh không còn trong phiên thử.');
+      res.setHeader('X-Content-Type-Options','nosniff');
+      res.setHeader('Content-Type','image/jpeg');
+      return res.end(bytes);
+    }
     let result;
     if(login)result=await auth.login(req,res,d);
     else{
@@ -225,7 +242,7 @@ async function handle(req,res){
     res.end(JSON.stringify(result));
   }catch(e){
     res.writeHead(e.status||400);
-    res.end(e.code?'Lỗi máy chủ. Kiểm tra kết nối và migration đến 012.':e.message);
+    res.end(e.code?'Lỗi máy chủ. Kiểm tra kết nối và migration đến 013.':e.message);
   }
 }
 const server=tls?httpsServer({
@@ -235,6 +252,8 @@ let stop;
 if(!demo){
   await report(pool);
   await pool.query('SELECT live_id FROM support_sessions LIMIT 0');
+  await pool.query('SELECT telegram_file_id FROM support_photos LIMIT 0');
+  await pool.query('SELECT slot FROM campaign_photos LIMIT 0');
   const clean=()=>pruneSupport(pool).catch(e=>console.warn('Chưa dọn được dữ liệu hỗ trợ',e.code));
   await clean();
   setInterval(clean,3600000).unref();
