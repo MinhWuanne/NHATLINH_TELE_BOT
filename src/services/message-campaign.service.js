@@ -186,7 +186,7 @@ export async function getCampaignReport(campaignId) {
      WHERE s.campaign_id=? GROUP BY d.status ORDER BY d.status`,[campaignId]
   );
   const [occurrences]=await pool.execute(
-    `SELECT s.id,s.scheduled_at,s.status,s.started_at,s.completed_at,s.missed_reason,
+    `SELECT s.id,DATE_FORMAT(s.scheduled_at,'%Y-%m-%d %H:%i:%s') AS scheduled_at,s.status,s.started_at,s.completed_at,s.missed_reason,
        SUM(d.status='SENT') AS sent_count,
        SUM(d.status='FAILED') AS failed_count,
        SUM(d.status='PENDING') AS pending_count,
@@ -198,7 +198,7 @@ export async function getCampaignReport(campaignId) {
      ORDER BY s.scheduled_at,s.id`,[campaignId]
   );
   const [failedDeliveries]=await pool.execute(
-    `SELECT d.id,d.attempt_count,d.next_retry_at,d.last_error,
+    `SELECT d.id,d.attempt_count,DATE_FORMAT(d.next_retry_at,'%Y-%m-%d %H:%i:%s') AS next_retry_at,d.last_error,
        r.telegram_chat_id,s.scheduled_at
      FROM message_delivery_logs d
      JOIN message_campaign_schedules s ON s.id=d.schedule_id
@@ -213,7 +213,7 @@ export async function getCampaignReport(campaignId) {
     [campaignId,campaignId]
   );
   const [[next]]=await pool.execute(
-    `SELECT MIN(scheduled_at) AS next_scheduled_at
+    `SELECT DATE_FORMAT(MIN(scheduled_at),'%Y-%m-%d %H:%i:%s') AS next_scheduled_at
      FROM message_campaign_schedules
      WHERE campaign_id=? AND status='PENDING'`,[campaignId]
   );

@@ -91,7 +91,7 @@ export function registerTelegramCampaignUi({
     return renderScreen(
       ctx,
       '📣 CHIẾN DỊCH GỬI TIN\nTối đa 30 chiến dịch gần nhất. Chọn một chiến dịch để xem chi tiết.\n\n' +
-        (summary || 'Chưa có chiến dịch nào.'),
+        (summary.slice(0,3500) || 'Chưa có chiến dịch nào.'),
       Markup.inlineKeyboard(rows)
     );
   }
@@ -223,6 +223,10 @@ export function registerTelegramCampaignUi({
         ' · retry: ' + (item.next_retry_at ? dateText(item.next_retry_at) : 'Hết lượt / không tự retry') +
         ' · ' + (item.last_error || 'Không có mô tả lỗi')
       );
+      const shortList=items=>{
+        const body=items.join('\n');
+        return body.length<=1300?body:body.slice(0,1300)+'… (đã rút gọn)';
+      };
       const nextText = report.nextScheduledAt ? dateText(report.nextScheduledAt) : 'Không còn lịch chờ';
       await renderScreen(
         ctx,
@@ -230,8 +234,8 @@ export function registerTelegramCampaignUi({
           '\nTrạng thái: ' + report.campaign.status +
           '\nLịch tiếp theo: ' + nextText +
           '\n\n' + lines.join('\n') +
-          '\n\nCHI TIẾT TỪNG ĐỢT:\n' + (occurrenceLines.join('\n') || 'Chưa có lịch gửi.') +
-          '\n\nCHI TIẾT GỬI THẤT BẠI (tối đa 50):\n' + (failedLines.join('\n') || 'Không có tin thất bại.'),
+          '\n\nCHI TIẾT TỪNG ĐỢT:\n' + (shortList(occurrenceLines) || 'Chưa có lịch gửi.') +
+          '\n\nCHI TIẾT GỬI THẤT BẠI:\n' + (shortList(failedLines) || 'Không có tin thất bại.'),
         Markup.inlineKeyboard([
           [Markup.button.callback('⬅️ Chi tiết chiến dịch', 'admin:campaign:' + ctx.match[1])],
           [Markup.button.callback('📋 Danh sách chiến dịch', 'admin:campaigns')]

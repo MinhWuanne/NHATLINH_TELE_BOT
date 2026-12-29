@@ -129,7 +129,9 @@ try{
   try{
     await grantMarketingConsent({id:301});
     await grantMarketingConsent({id:302});
-    await request('/activate',{id:list[0].id,private:true},a);
+    assert.equal((await request('/audience',{id:list[0].id,private:true},a)).data.recipientCount,2);
+    await request('/activate',{id:list[0].id,private:true,expectedCount:3},a,400);
+    await request('/activate',{id:list[0].id,private:true,expectedCount:2},a);
     await pool.execute('UPDATE message_campaign_schedules SET scheduled_at=UTC_TIMESTAMP() WHERE campaign_id=?',[list[0].id]);
     const photos=[];
     const stop=startCampaignScheduler({telegram:{
@@ -335,6 +337,13 @@ try{
     assert.equal(page.page,2);
     assert.equal(page.rows[0].id,category.rows[0].id);
     assert.equal((await findInventoryProducts('winsvr')).length,2);
+    const samples={id:901,photos:[photo,jpeg.encode({width:32,height:32,data:Buffer.alloc(4096,64)}).data.toString("base64")]};
+    await request('/samples',{id:901},'',401);
+    await request('/save-samples',samples,a);
+    await request('/save-samples',{id:901,photos:['bad']},a,400);
+    assert.deepEqual((await request('/samples',{id:901},a)).data.photos,samples.photos);
+    await request('/save-samples',{id:901,photos:[]},a);
+    assert.deepEqual((await request('/samples',{id:901},a)).data.photos,[]);
     const webRows=(await request('/data',{},a)).data.products;
     const {buildProductSearch}=await import('../src/shared/search.js');
     assert.equal(buildProductSearch(webRows,{admin:true})('win-svr').length,3);

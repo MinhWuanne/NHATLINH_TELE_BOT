@@ -96,7 +96,7 @@ async function processSchedule(bot,scheduleId,isStopped) {
      ORDER BY d.id`,[scheduleId]
   );
   const stop=()=>isStopped()||budget.blocked();
-  await broadcast(deliveries,async delivery=>{
+  async function deliver(delivery){
     if(!await budget.reserve(Math.max(1,campaign.photos.length),isStopped))return;
     const [[current]]=await pool.execute(
       'SELECT c.status FROM message_campaigns c JOIN message_campaign_schedules s ON c.id=s.campaign_id WHERE s.id=?',[scheduleId]);
@@ -164,7 +164,11 @@ async function processSchedule(bot,scheduleId,isStopped) {
          String(error?.description || error?.message || 'Telegram send failed').slice(0,4000),delivery.id]
       );
     }
-  },stop);
+  }
+  // Upload a new album once, then reuse Telegram file IDs across the workers.
+  if(deliveries.length && campaign.photos.some(photo=>!photo.telegram_file_id) && !stop())
+    await deliver(deliveries.shift());
+  await broadcast(deliveries,deliver,stop);
 
   const [[remaining]]=await pool.execute(
     `SELECT
