@@ -1,3 +1,4 @@
+import {catalogText,partNumber,productName,productRow} from './product-label.js';
 import {createHash} from 'node:crypto';
 import {Markup} from 'telegraf';
 import {tr} from '../services/client-language.js';
@@ -51,6 +52,7 @@ export function browse(ctx,products,data='nl::m:0',pageSize=5){
     }
     return tr(ctx,...fieldNames[k]);
   };
+  const display=(k,v)=>k==='type'?catalogText(ctx,v):v;
   const options=k=>{
     const map=new Map();
     for(const r of selection)if(r[k])map.set(r[k],(map.get(r[k])||0)+1);
@@ -64,7 +66,7 @@ export function browse(ctx,products,data='nl::m:0',pageSize=5){
     if(matches.length!==1)return expired();
     const value=matches[0][0];
     used.add(field);
-    trail.push(field==='stock'?label(field):value);
+    trail.push(field==='stock'?label(field):display(field,value));
     selection=selection.filter(r=>r[field]===value);
   }
   const count=selection.length;
@@ -77,8 +79,8 @@ export function browse(ctx,products,data='nl::m:0',pageSize=5){
     const lines=[title,tr(ctx,'Chọn sản phẩm bên dưới.','Choose a product below.')];
     const picks=selection.slice(offset,offset+pageSize).map(({product:p},i)=>{
       const no=offset+i+1;
-      lines.push('\n'+no+'. '+available(p)+' '+p.name+(p.sku&&!p.name.includes(p.sku)?'\n    SKU · '+p.sku:''));
-      const code=p.sku||p.model||p.name;
+      lines.push('\n'+no+'. '+available(p)+' '+productRow(ctx,p));
+      const code=partNumber(p)||p.model||productName(ctx,p);
       return button(no+' · '+shorten(code,17),'ni:'+p.id+':'+path+':'+index);
     });
     return screen(lines.join('\n'),[...pairs(picks),...navigation(ctx,path,mode,index,count,pageSize),back(action(path))]);
@@ -88,7 +90,7 @@ export function browse(ctx,products,data='nl::m:0',pageSize=5){
     const list=options(field),limit=10;
     if(!list.length)return expired();
     const index=Math.min(current(limit),Math.ceil(list.length/limit)-1);
-    const picks=list.slice(index*limit,(index+1)*limit).map(([v,n])=>button(shorten(v,16)+' · '+n,add(field,v)));
+    const picks=list.slice(index*limit,(index+1)*limit).map(([v,n])=>button(shorten(display(field,v),16)+' · '+n,add(field,v)));
     return screen(title+'\n'+label(field),[...pairs(picks),...navigation(ctx,path,mode,index,list.length,limit),back(action(path))]);
   }
   const picks=[];
@@ -98,7 +100,7 @@ export function browse(ctx,products,data='nl::m:0',pageSize=5){
     if(!choices.length)continue;
     if(k==='stock')picks.push(button('🟢 '+label(k)+' · '+choices[0][1],add(k,true)));
     else if(choices.length>1||choices[0][1]<count)picks.push(button(label(k),action(path,k)));
-    else trail.push(String(choices[0][0]));
+    else trail.push(String(display(k,choices[0][0])));
   }
   const parent=tokens.length?path.slice(0,path.lastIndexOf('.')):'';
   return screen(trail.join(' › ')+'\n'+count+tr(ctx,' sản phẩm',' products'),[

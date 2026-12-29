@@ -1,3 +1,4 @@
+import {productRow} from './product-label.js';
 import {Markup} from 'telegraf';
 import {tr,switchLabel,switchData} from '../services/client-language.js';
 import {clientHomeKeyboard} from '../shared/keyboards.js';
@@ -20,8 +21,8 @@ export function welcome(ctx,name){
 
 export function help(ctx){
   return tr(ctx,
-    '📘 Hướng dẫn tra cứu\n\n/start · Trang chủ\n/language · Đổi ngôn ngữ\n/search · Tìm theo tên, SKU, model hoặc thông số. Gõ winsvr để tìm Windows Server. Dùng dấu phẩy để tìm nhiều lựa chọn, ví dụ 1.92T, 3.84T.\n/categories · Duyệt danh mục. Bấm số dưới danh sách để xem chi tiết, lưu sản phẩm hoặc liên hệ.\n/favorites · Xem sản phẩm đã lưu\n\n🟢 Còn hàng   🔴 Hết hàng   ⚪ Chưa cập nhật\nTồn kho phụ thuộc lần cập nhật gần nhất. Liên hệ nhân viên để hỏi giá.\n\n/support · Nhắn tin hoặc gửi ảnh cho nhân viên\n/endchat · Kết thúc hỗ trợ\n/stop · Ngừng nhận thông báo\n/profile · Tài khoản\n/history · Lịch sử đăng nhập\n/logout · Đăng xuất\n\nNhân viên có thể xem 10 lượt tra cứu gần nhất trong 24 giờ và nhắn cho bạn tại đây. Gửi /start để trở lại menu. Không chia sẻ mật khẩu hay mã xác thực.',
-    '📘 Product finder guide\n\n/start · Home\n/language · Switch language\n/search · Enter a name, SKU, model or specification. Type winsvr for Windows Server. Separate alternatives with commas, e.g. 1.92T, 3.84T.\n/categories · Browse categories. Tap a number below the list for details, saved items and contact options.\n/favorites · Saved products\n\n🟢 In stock   🔴 Out of stock   ⚪ Not updated\nAvailability reflects the last stock update. Contact staff for pricing.\n\n/support · Send staff a message or photo\n/endchat · End live chat\n/stop · Stop announcements\n/profile · Account\n/history · Sign-in history\n/logout · Sign out\n\nStaff can see your last 10 lookups in 24 hours and message you here. Use /start to return to the menu. Never share passwords or verification codes.');
+    '📘 Hướng dẫn tra cứu\n\n/start · Trang chủ\n/language · Đổi ngôn ngữ\n/search · Tìm theo tên, P/N, model hoặc thông số. Gõ winsvr để tìm Windows Server. Dùng dấu phẩy để tìm nhiều lựa chọn, ví dụ 1.92T, 3.84T.\n/categories · Duyệt danh mục. Bấm số dưới danh sách để xem chi tiết, lưu sản phẩm hoặc liên hệ.\n/favorites · Xem sản phẩm đã lưu\n\n🟢 Còn hàng   🔴 Hết hàng   ⚪ Chưa cập nhật\nTồn kho phụ thuộc lần cập nhật gần nhất. Liên hệ nhân viên để hỏi giá.\n\n/support · Nhắn tin hoặc gửi ảnh cho nhân viên\n/endchat · Kết thúc hỗ trợ\n/stop · Ngừng nhận thông báo\n/profile · Tài khoản\n/history · Lịch sử đăng nhập\n/logout · Đăng xuất\n\nNhân viên có thể xem 10 lượt tra cứu gần nhất trong 24 giờ và nhắn cho bạn tại đây. Gửi /start để trở lại menu. Không chia sẻ mật khẩu hay mã xác thực.',
+    '📘 Product finder guide\n\n/start · Home\n/language · Switch language\n/search · Enter a name, P/N, model or specification. Type winsvr for Windows Server. Separate alternatives with commas, e.g. 1.92T, 3.84T.\n/categories · Browse categories. Tap a number below the list for details, saved items and contact options.\n/favorites · Saved products\n\n🟢 In stock   🔴 Out of stock   ⚪ Not updated\nAvailability reflects the last stock update. Contact staff for pricing.\n\n/support · Send staff a message or photo\n/endchat · End live chat\n/stop · Stop announcements\n/profile · Account\n/history · Sign-in history\n/logout · Sign out\n\nStaff can see your last 10 lookups in 24 hours and message you here. Use /start to return to the menu. Never share passwords or verification codes.');
 }
 
 // Names can be 500 characters and SKUs 120. Keep at most five complete rows per message.
@@ -30,11 +31,10 @@ export function productList(ctx,{products,title,page,pages,prefix,categoryId,sto
   if(products.length){
     lines.push(tr(ctx,'Chọn số bên dưới để xem chi tiết.','Tap a number below for details.'));
     if(stock)lines.push(tr(ctx,'🟢 Còn hàng   🔴 Hết   ⚪ Chưa cập nhật','🟢 In stock   🔴 Out   ⚪ Unknown'));
-    if(products.some(p=>p.approximate))lines.push(tr(ctx,'≈ Gần đúng · Kiểm tra lại mã hàng.','≈ Close match · Check the SKU.'));
+    if(products.some(p=>p.approximate))lines.push(tr(ctx,'≈ Gần đúng · Kiểm tra lại P/N.','≈ Close match · Check the P/N.'));
     rows.push(products.map((p,i)=>{
       const icon=!stock?'':!p.is_initialized?'⚪ ':Number(p.quantity_available)>0?'🟢 ':'🔴 ';
-      const code=p.sku&&!p.name.includes(p.sku)?'\n    SKU · '+p.sku:'';
-      lines.push('\n'+(i+1)+'. '+icon+(p.approximate?'≈ ':'')+p.name+code);
+      lines.push('\n'+(i+1)+'. '+icon+(p.approximate?'≈ ':'')+productRow(ctx,p));
       return button(String(i+1),'client:product:'+p.id+':'+prefix.slice(7)+page);
     }));
   }else lines.push(tr(ctx,'Chưa có sản phẩm.','No products yet.'));

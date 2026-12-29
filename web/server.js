@@ -144,7 +144,7 @@ async function api(path,d,user){
       const telegram=await supportTelegram();
       const lang=await languageOf(pool,chat);
       if(guestId(d.id))await telegram.sendMessage(chat,lang==='en'?'Chat ended. Use /start to view your access status.':'Đã kết thúc trò chuyện. Gửi /start để xem trạng thái tài khoản.');
-      else await telegram.sendMessage(chat,lang==='en'?'Live chat ended. Enter a product name or SKU to search. Use /support to contact us again.':'Đã kết thúc hỗ trợ trực tiếp. Gõ tên hoặc mã hàng để tra cứu. Gửi /support nếu bạn cần nhắn thêm.');
+      else await telegram.sendMessage(chat,lang==='en'?'Live chat ended. Enter a product name or P/N to search. Use /support to contact us again.':'Đã kết thúc hỗ trợ trực tiếp. Gõ tên hoặc mã hàng để tra cứu. Gửi /support nếu bạn cần nhắn thêm.');
       return {notified:true};
     }catch{return {notified:false}}
   }
