@@ -8,7 +8,7 @@ export const roles=['STAFF','MANAGER','OWNER'];
 const routes=[
  ['/data','/photo','/status','/select','/visible','/draft','/edit','/samples','/save-samples','/quote-contacts','/logout'],
  ['/operations','/control','/export','/preview','/apply','/contact','/activate','/audience','/cancel','/members','/member','/inbox','/reply','/release','/chat-photo','/approve-guest'],
- ['/invite','/review','/backup','/restart','/delete-member','/switch','/operators','/account','/device','/events']
+ ['/check-version','/invite','/review','/backup','/restart','/delete-member','/switch','/operators','/account','/device','/events']
 ];
 export function permitted(role,path){
   return routes.some((list,i)=>roles.indexOf(role)>=i&&list.includes(path));

@@ -1,7 +1,7 @@
 import {networkInterfaces} from 'node:os';
 import {officePolicy} from './office.js';
 import {backups} from './backup.js';
-import {metrics} from './operations.js';
+import {metrics,checkVersion} from './operations.js';
 import {ensureIntroSettings,cleanContacts,readContacts,saveContacts} from '../src/services/intro-settings.js';
 import {ensureGuestInbox,pendingGuests,guestId} from '../src/services/guest-inbox.js';
 import {languageOf} from '../src/services/client-language.js';
@@ -78,6 +78,7 @@ async function supportTelegram(){
 }
 async function api(path,d,user){
   if(path==='/operations')return metrics({demo,pool,backup,origin,net,bots});
+  if(path==='/check-version'&&!demo)return checkVersion();
   if(path==='/backup'){
     if(demo)throw Error('Bản thử không sao lưu dữ liệu.');
     return backup.run(user.id);

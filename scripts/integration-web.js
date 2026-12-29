@@ -1,3 +1,7 @@
+import {mkdtemp,readdir,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {backups} from '../web/backup.js';
 import {checkGuestInbox} from './integration-guests.js';
 import jpeg from 'jpeg-js';
 // Isolated integration test. Requires a disposable MySQL service on loopback.
@@ -542,6 +546,27 @@ try{
   await request('/logout',{},a);
   await request('/data',{},a,401);
   child.kill();await once(child,'exit');
+  if(process.env.GITHUB_ACTIONS==='true'){
+    const dir=await mkdtemp(join(tmpdir(),'nl-copy-'));
+    const target='nl_restore_'+randomBytes(8).toString('hex');
+    try{
+      process.env.NL_BACKUP_DIR=dir;
+      const backup=backups({host:env.DB_HOST,user:env.DB_USER,password:env.DB_PASSWORD,port,database},pool);
+      const snap=await backup.run(1);
+      assert.ok(snap.size>0);
+      const [name]=await readdir(join(dir,database));
+      const restore=spawn(process.execPath,['scripts/restore.js',join(dir,database,name),target],{env,stdio:'inherit'});
+      assert.equal((await once(restore,'exit'))[0],0);
+      const [[copy]]=await pool.query('SELECT COUNT(*) AS n FROM '+target+'.products');
+      assert.equal(copy.n,(await pool.query('SELECT COUNT(*) AS n FROM products'))[0][0].n);
+      assert.equal((await pool.query('SELECT COUNT(*) AS n FROM '+target+'.web_devices'))[0][0].n,0);
+      assert.equal(Number((await pool.query('SELECT enabled FROM '+target+'.bot_control'))[0][0].enabled),0);
+      console.log('Backup and restore to isolated schema OK');
+    }finally{
+      await pool.query('DROP DATABASE IF EXISTS '+target);
+      await rm(dir,{recursive:true,force:true});
+    }
+  }
   env.WEB_NETWORKS='192.168.1.0/24';
   await start();
   assert.equal((await fetch(origin)).status,403);

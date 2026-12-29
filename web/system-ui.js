@@ -12,7 +12,7 @@ function meter(title,pct,detail){
 export function renderSystem({host,api,esc,note,owner,demo,health}){
   host.innerHTML='<section class="panel"><div class="sysRead" aria-live="polite">Đang đọc máy chủ…</div><div class="buttons sysActs"></div></section>';
   const view=host.firstChild.firstChild,actions=host.querySelector('.sysActs');
-  if(owner)actions.innerHTML='<button data-op="backup">Sao lưu ngay</button><button data-op="restart">Khởi động lại hai bot</button><button data-op="history">Xem nhật ký</button><button data-op="accounts">Quản lý thiết bị</button>';
+  if(owner)actions.innerHTML='<button data-op="backup">Sao lưu ngay</button><button data-op="restart">Khởi động lại hai bot</button><button data-op="check-version">Kiểm tra cập nhật</button><button data-op="history">Xem nhật ký</button><button data-op="accounts">Quản lý thiết bị</button>';
   let active=false,busy=false,last;
   const disable=()=>actions.querySelectorAll('button').forEach(b=>{
     const op=b.dataset.op;
@@ -38,6 +38,7 @@ export function renderSystem({host,api,esc,note,owner,demo,health}){
         '<div class="sysMeters">'+meter('CPU',x.cpu,'Toàn máy')+storage('RAM',x.ram)+storage('Ổ ứng dụng',x.disk)+'</div>'+
         '<div class="sysGrid"><div>'+line('Web Admin',duration(x.app),true)+line('Máy chủ đã bật',duration(x.uptime),true)+
         line('MySQL',demo?'Dữ liệu mẫu':'Đã kết nối · '+x.db+' ms',!demo)+
+        line('API MISA','Chưa tích hợp trực tiếp',false)+
         bot('Bot khách hàng','client')+bot('Bot quản trị','admin')+'</div><div>'+
         line('Phạm vi',local?'Chỉ máy chủ':'LAN · '+x.net,true)+line('Địa chỉ',x.origin,true)+
         line('Chạy qua tác vụ Windows',x.scheduled?'Có':'Chưa ghi nhận',x.scheduled)+
@@ -52,6 +53,15 @@ export function renderSystem({host,api,esc,note,owner,demo,health}){
     const op=e.target.dataset.op;
     if(!op||busy||demo)return;
     if(op==='history'||op==='accounts'){document.getElementById(op)?.scrollIntoView();return}
+    if(op==='check-version'){
+      busy=true;disable();
+      try{
+        const v=await api(op);
+        note((v.current?'Đã khớp GitHub · ':'Nhánh trên GitHub khác bản hiện tại · ')+v.revision);
+      }catch(err){note(err.message)}
+      finally{busy=false;disable()}
+      return;
+    }
     if(!confirm(op==='backup'?'Sao lưu MySQL vào thư mục đã cấu hình?':'Hai bot sẽ ngắt kết nối trong thời gian ngắn. Tiếp tục?'))return;
     busy=true;disable();
     try{
