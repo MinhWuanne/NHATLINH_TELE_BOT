@@ -4,19 +4,20 @@ import {clientHomeKeyboard} from '../shared/keyboards.js';
 
 export const button=Markup.button.callback;
 export const html=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-export const homeButton=ctx=>[button(tr(ctx,'⌂ Trang chủ','⌂ Home'),'client:home')];
+export const homeButton=ctx=>[button(tr(ctx,'« Trang chủ','« Home'),'client:home')];
 export const supportButton=ctx=>[button(tr(ctx,'💬 Nhờ nhân viên tìm giúp','💬 Ask staff for help'),'client:support')];
 export const switchButton=ctx=>[button(switchLabel(ctx),switchData(ctx))];
 export const loginKeyboard=ctx=>Markup.inlineKeyboard([[button(tr(ctx,'🔐 Đăng nhập','🔐 Sign in'),'client:login')],switchButton(ctx)]);
 export const homeOptions=ctx=>({...clientHomeKeyboard(ctx),parse_mode:'HTML'});
 
 export function welcome(ctx,name){
-  return '<b>Nhật Linh</b>  ·  '+tr(ctx,'Tra cứu sản phẩm','Product finder')+'\n\n'+
-    tr(ctx,'Xin chào, ','Hello, ')+html(name)+'!\n'+
-    tr(ctx,'Gõ tên, mã hàng hoặc model để kiểm tra tồn kho.','Enter a name, SKU or model to check stock.')+
-    '\n<i>'+tr(ctx,'Ví dụ','Examples')+'</i>   <code>1.92T</code>  ·  <code>3.84T</code>\n\n'+
-    tr(ctx,'Nhân viên có thể xem 10 lượt tra cứu gần nhất trong 24 giờ để hỗ trợ. Không gửi mật khẩu khi tìm hàng.',
-      'Staff can see your last 10 lookups from the past 24 hours to help you. Never enter passwords in search.');
+  return '<b>NhatLinh AI Support</b> · '+tr(ctx,'Tra cứu sản phẩm','Product finder')+'\n'+
+    tr(ctx,'Xin chào, ','Hello, ')+html(name)+'!\n\n'+
+    tr(ctx,'Bạn muốn tìm gì? Chọn bên dưới hoặc gõ tên, mã P/N hay thông số.',
+      'What do you need? Choose below or type a name, part number or spec.')+
+    '\n<code>SSD SAS 1.92T</code>  ·  <code>RAM DDR5 32GB</code>\n\n'+
+    tr(ctx,'Nhân viên có thể xem 10 lượt tra cứu gần nhất trong 24 giờ và nhắn ngay tại đây. Khi đang chat, gõ /start để tra cứu lại. Không gửi mật khẩu.',
+      'Staff can see your last 10 lookups in 24 hours and reply here. Use /start to return to search during a chat. Never send passwords.');
 }
 
 export function help(ctx){
@@ -36,7 +37,7 @@ export function productList(ctx,{products,title,page,pages,prefix,categoryId,sto
       const icon=!stock?'':!p.is_initialized?'⚪ ':Number(p.quantity_available)>0?'🟢 ':'🔴 ';
       const code=p.sku&&!p.name.includes(p.sku)?'\n    SKU · '+p.sku:'';
       lines.push('\n'+(i+1)+'. '+icon+(p.approximate?'≈ ':'')+p.name+code);
-      return button(String(i+1),'client:product:'+p.id);
+      return button(String(i+1),'client:product:'+p.id+':'+prefix.slice(7)+page);
     }));
   }else lines.push(tr(ctx,'Chưa có sản phẩm.','No products yet.'));
   if(pages>1){
@@ -47,6 +48,7 @@ export function productList(ctx,{products,title,page,pages,prefix,categoryId,sto
     rows.push(nav);
   }
   if(categoryId)rows.push([button(tr(ctx,'🔎 Tìm trong danh mục','🔎 Search this category'),'client:catsearch:'+categoryId)]);
+  if(categoryId)rows.push([button(tr(ctx,'« Danh mục gốc','« Original categories'),'client:tree')]);
   rows.push(supportButton(ctx),homeButton(ctx));
   return {text:lines.join('\n'),keyboard:{...Markup.inlineKeyboard(rows),disable_web_page_preview:true}};
 }

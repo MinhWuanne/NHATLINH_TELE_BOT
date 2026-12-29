@@ -399,7 +399,7 @@ function inboxPage(){
         <label for="who">Phiên khách hàng</label>
         <input type="search" id="who" placeholder="Tên, từ khóa hoặc sản phẩm">
         <select id="queue" aria-label="Lọc cuộc trò chuyện">
-          <option value="">Tất cả</option><option value="recent">Vừa tương tác</option>
+          <option value="">Tất cả</option><option value="home">Vừa mở menu</option><option value="recent">Vừa tương tác</option>
           <option value="missed">Không có kết quả</option><option value="wait">Chờ phản hồi</option><option value="mine">Tôi phụ trách</option>
         </select>
         <div id="threads"></div>
@@ -428,7 +428,7 @@ function inboxPage(){
   const answer=$('#answer');
   function updateComposer(){
     if(!current())return;
-    const limit=attachment.attached?(selected?.live_id?1024:900):3500;
+    const limit=attachment.attached?1024:3500;
     const length=attachment.attached?Array.from(input.value.trim()).length:input.value.trim().length;
     $('#chatCount').textContent=length+' / '+limit;
     $('#chatCount').classList.toggle('danger',length>limit);
@@ -469,7 +469,7 @@ function inboxPage(){
   const mine=t=>t.agent===data.user.id;
   const waiting=t=>t.delivery==='RECEIVED';
   const label=t=>!t.signed_in?'Đã đăng xuất':mine(t)?'Tôi phụ trách':t.agent?'NV '+t.agent:
-    t.missed?'Không có kết quả':waiting(t)?'Chờ phản hồi':t.recent?'Vừa tương tác':'Lịch sử';
+    t.missed?'Không có kết quả':waiting(t)?'Chờ phản hồi':t.recent&&t.activity==='HOME'?'Vừa mở menu':t.recent?'Vừa tương tác':'Lịch sử';
   function age(t){
     const s=t.seconds_ago;
     if(s===null||s===undefined)return '';
@@ -478,7 +478,7 @@ function inboxPage(){
   function renderList(){
     const q=$('#who').value.trim().toLowerCase(),filter=$('#queue').value;
     const visible=threads.filter(t=>[t.username,t.keyword,t.product,t.sku].some(v=>String(v??'').toLowerCase().includes(q))&&
-      (!filter||(filter==='recent'?t.recent:filter==='missed'?t.missed:filter==='wait'?waiting(t):mine(t))));
+      (!filter||(filter==='home'?t.recent&&t.activity==='HOME'&&!t.agent:filter==='recent'?t.recent:filter==='missed'?t.missed:filter==='wait'?waiting(t):mine(t))));
     $('#threads').innerHTML=visible.map(t=>
       '<button class="thread '+(t.id===selected?.id?'on':'')+'" data-thread="'+t.id+'">'+
       '<b>'+esc(t.username)+'</b><small>'+esc(age(t))+'</small>'+
@@ -504,7 +504,7 @@ function inboxPage(){
       selected=t;threads=r.threads;showMissed(threads.filter(item=>item.missed).length);renderList();
       $('#syncState').textContent='Cập nhật lúc '+new Date().toLocaleTimeString('vi-VN');
       $('#person').textContent=t?t.username+(t.lang==='en'?' · EN':' · VI'):'Chọn cuộc trò chuyện';
-      const action={HOME:'Trang chủ',BROWSE:'Đang duyệt',SEARCH:'Tìm sản phẩm',PRODUCT:'Tra cứu sản phẩm',SUPPORT:'Nhắn hỗ trợ'};
+      const action={HOME:'Vừa mở menu',BROWSE:'Đang duyệt',SEARCH:'Tìm sản phẩm',PRODUCT:'Tra cứu sản phẩm',SUPPORT:'Nhắn hỗ trợ'};
       $('#presence').textContent=t?[label(t),action[t.activity],age(t)].filter(Boolean).join(' · '):'';
       $('#context').hidden=!t?.product&&!t?.missed;
       $('#context').classList.toggle('missing',!!t?.missed);
@@ -521,12 +521,12 @@ function inboxPage(){
       end.hidden=!t||!mine(t);
       $('#answer').hidden=!t?.available||!!t.agent&&!mine(t);
       updateComposer();
-      send.textContent=t&&mine(t)?'Gửi tin':'Gửi và tiếp quản';
+      send.textContent=t&&mine(t)?'Gửi tin':'Nhắn bằng bot';
       $('#retention').textContent='Giữ tối đa 100 tin trong '+r.days+' ngày';
       $('#chatHint').textContent=!t?'':!t.available?'Chỉ đọc. Khách đã rời phiên hoặc chưa đăng nhập.':
-        mine(t)?'Bạn đang hỗ trợ. Bot tạm ngừng tra cứu cho khách này. Phiên tự kết thúc sau 15 phút không có tin nhắn.':
+        mine(t)?'Bạn đang nhắn bằng bot. Khách có thể gửi chữ hoặc ảnh. Bot tra cứu lại khi khách gõ /start hoặc sau 15 phút không có tin nhắn.':
         t.agent?'Nhân viên '+t.agent+' đang hỗ trợ khách này.':
-        'Tin đầu tiên sẽ bắt đầu chat trực tiếp và tạm dừng tra cứu tự động cho khách này.';
+        'Khách nhận đúng nội dung bạn gửi từ bot, không cần bấm yêu cầu hỗ trợ. Tin đầu tiên tạm dừng tra cứu tự động.';
     }catch(error){
       if(current())$('#syncState').textContent='Chưa đồng bộ được. Đang thử lại…';
       throw error;

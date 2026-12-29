@@ -1,3 +1,5 @@
+import {publicCategory} from '../shared/catalog-profile.js';
+import {browse} from './browse.js';
 import {choosePhoto} from '../services/support-photo.js';
 import { routeCustomer, productViewed, recordLookup } from '../services/support.js';
 import { Telegraf, Markup } from 'telegraf';
@@ -7,7 +9,7 @@ import {tr,languageOf,setLanguage} from '../services/client-language.js';
 import {button,homeButton,supportButton,switchButton,loginKeyboard,homeOptions,html,welcome,help,productList} from './screens.js';
 import { stockLabel } from '../shared/format.js';
 import {
-  getTopCategories, getChildCategories, getCategoryProductCount,
+  browseProducts, getTopCategories, getChildCategories, getCategoryProductCount,
   getProductsByCategory, searchProducts, searchProductsInCategory, searchProductsAny, searchProductsAnyInCategory, getProductDetails
 } from '../services/catalog.service.js';
 import { contactGet } from '../services/admin.service.js';
@@ -92,7 +94,8 @@ clientBot.use(async (ctx, next) => {
     if(ctx.chat?.type!=='private'||authFlows.has(ctx.from.id))return next();
     const callback=ctx.callbackQuery?.data||'';
     const end=callback.match(/^client:endchat:(\d+)$/);
-    const exit=!!end||/^\/endchat(?:@\w+)?$/i.test(commandText);
+    const resume=/^\/(?:search|categories)(?:@\w+)?$/i.test(commandText)||['client:home','client:search','client:categories'].includes(callback);
+    const exit=resume||!!end||/^\/endchat(?:@\w+)?$/i.test(commandText);
     if(callback==='client:logout'||/^\/logout(?:@\w+)?$/i.test(commandText))return next();
     const plain=commandText&&!commandText.startsWith('/');
     const photoId=choosePhoto(ctx.message?.photo);
@@ -108,6 +111,7 @@ clientBot.use(async (ctx, next) => {
       text:plain||photoId?(pending?.topic||'')+(photoId?ctx.message.caption||'':commandText):null,
       request:!!pending,exit,liveId:end?Number(end[1]):undefined
     });
+    if(resume&&action==='CLOSED')return next();
     if(action==='BOT'){
       if(photoId)return ctx.reply(tr(ctx,'Ảnh chưa gửi cho nhân viên. Gõ /support rồi gửi lại ảnh để yêu cầu hỗ trợ.',"Photo not sent. Use /support and send the photo again."));
       return next();
@@ -241,9 +245,20 @@ function categoryRows(items){
   for(let i=0;i<items.length;i+=2)rows.push(items.slice(i,i+2).map(item=>button('📁 '+item.name,'client:cat:'+item.id+':0')));
   return rows;
 }
-screen('categories','categories',async ctx=>{
+async function showBrowser(ctx,data){
+  pendingCategorySearch.delete(ctx.from.id);
+  const view=browse(ctx,await browseProducts(),data,pageSize);
+  return renderScreen(ctx,view.text,view.keyboard);
+}
+screen('categories','categories',ctx=>showBrowser(ctx));
+clientBot.action(/^nl:[\w.-]*:(?:m|l|type|size|brand):\d+$/,async ctx=>{
+  await ctx.answerCbQuery();
+  return showBrowser(ctx,ctx.match[0]);
+});
+clientBot.action('client:tree',async ctx=>{
+  await ctx.answerCbQuery();
   const rows=categoryRows(await getTopCategories());
-  rows.push(homeButton(ctx));
+  rows.push([button(tr(ctx,'« Danh mục','« Categories'),'client:categories')],homeButton(ctx));
   return renderScreen(ctx,tr(ctx,'▦ Danh mục · Chọn nhóm hàng','▦ Categories · Choose a category'),Markup.inlineKeyboard(rows));
 });
 const localDate=(ctx,value)=>value?new Date(value).toLocaleString(tr(ctx,'vi-VN','en-GB'),{timeZone:'Asia/Ho_Chi_Minh'}):'—';
@@ -287,7 +302,7 @@ clientBot.action(/^client:cat:(\d+):(\d+)$/,async ctx=>{
   const children=await getChildCategories(id);
   if(children.length){
     const rows=categoryRows(children);
-    rows.push([button(tr(ctx,'🔎 Tìm trong nhóm này','🔎 Search this category'),'client:catsearch:'+id)],homeButton(ctx));
+    rows.push([button(tr(ctx,'🔎 Tìm trong nhóm này','🔎 Search this category'),'client:catsearch:'+id)],[button(tr(ctx,'« Danh mục gốc','« Original categories'),'client:tree')],homeButton(ctx));
     return renderScreen(ctx,tr(ctx,'▦ Chọn nhóm con','▦ Choose a subcategory'),Markup.inlineKeyboard(rows));
   }
   const total=await getCategoryProductCount(id);
@@ -338,7 +353,12 @@ async function showFavorites(ctx, page = 0) {
     prefix:'client:favorites:page:',stock:false});
 }
 
-async function showProductDetails(ctx, product) {
+// Carry the current page on the message itself, including after a favorite toggle.
+function listOrigin(ctx){
+  const buttons=ctx.callbackQuery?.message?.reply_markup?.inline_keyboard?.flat()||[];
+  return buttons.map(b=>b.callback_data).find(s=>/^(nl:[\w.-]+:l:\d+|client:(?:searchpage|favorites:page|cat:\d+):\d+)$/.test(s));
+}
+async function showProductDetails(ctx, product, origin=listOrigin(ctx)) {
   await productViewed(pool,ctx.state.memberAccount.id,ctx.from.id,product.id);
   await recordLookup(pool,ctx,null,1,[product]);
   const uid = await userId(ctx);
@@ -346,21 +366,23 @@ async function showProductDetails(ctx, product) {
     'SELECT 1 FROM user_favorites WHERE bot_user_id = ? AND product_id = ? LIMIT 1',
     [uid, product.id]
   );
+  const summary=Number(product.show_specs)!==0&&product.short_description;
   const lines = [
     product.name,
+    stockLabel(product,ctx.state.lang),
+    summary||null,
+    '',
     product.sku ? tr(ctx,'Mã: ',"SKU: ") + product.sku : null,
     product.model ? 'Model: ' + product.model : null,
     product.brand_name ? tr(ctx,'Thương hiệu: ',"Brand: ") + product.brand_name : null,
-    tr(ctx,'Danh mục: ',"Category: ") + product.category_name,
+    tr(ctx,'Danh mục: ',"Category: ") + publicCategory(product,ctx.state.lang),
     product.warranty ? tr(ctx,'Bảo hành: ',"Warranty: ") + product.warranty : null,
-    '',
-    stockLabel(product,ctx.state.lang)
   ];
-  if (Number(product.show_specs) !== 0 && product.attributes.length) {
+  const specs=product.attributes.filter(a=>!summary||a.value!==summary);
+  if (Number(product.show_specs) !== 0 && specs.length) {
     lines.push('', tr(ctx,'THÔNG SỐ KỸ THUẬT',"SPECIFICATIONS"),
-      ...product.attributes.map(item => '• ' + item.name + ': ' + (item.value ?? '—') + (item.unit ? ' ' + item.unit : '')));
+      ...specs.map(item => '• ' + item.name + ': ' + (item.value ?? '—') + (item.unit ? ' ' + item.unit : '')));
   }
-  if (product.short_description) lines.push('', product.short_description);
   const favoriteButton = favorite
     ? Markup.button.callback(tr(ctx,'★ Bỏ lưu',"★ Remove"), 'client:favorite:remove:' + product.id)
     : Markup.button.callback(tr(ctx,'☆ Lưu sản phẩm',"☆ Save"), 'client:favorite:add:' + product.id);
@@ -370,15 +392,22 @@ async function showProductDetails(ctx, product) {
   return renderScreen(ctx,title+'\n\n'+html(details), {parse_mode:'HTML',...Markup.inlineKeyboard([
     [favoriteButton, Markup.button.callback(tr(ctx,'💬 Hỏi nhân viên',"💬 Ask staff"),'client:support:'+product.id)],
     [Markup.button.callback(tr(ctx,'☎ Thông tin liên hệ',"☎ Contact details"), 'client:contact:' + product.id)],
-    homeButton(ctx)
+    [...(origin?[button(tr(ctx,'« Quay lại','« Back'),origin)]:[]),...homeButton(ctx)]
   ])});
 }
 
-clientBot.action(/^client:product:(\d+)$/, async ctx => {
+clientBot.action(/^ni:(\d+):([\w.-]+):(\d+)$/,async ctx=>{
+  await ctx.answerCbQuery();
+  const product=await getProductDetails(Number(ctx.match[1]));
+  const origin='nl:'+ctx.match[2]+':l:'+ctx.match[3];
+  if(!product)return showBrowser(ctx,origin);
+  return showProductDetails(ctx,product,origin);
+});
+clientBot.action(/^client:product:(\d+)(?::((?:searchpage|favorites:page|cat:\d+):\d+))?$/, async ctx => {
   await ctx.answerCbQuery();
   const product = await getProductDetails(Number(ctx.match[1]));
   if (!product) return renderScreen(ctx, tr(ctx,'Không tìm thấy sản phẩm.',"Product not found."), Markup.inlineKeyboard([homeButton(ctx)]));
-  return showProductDetails(ctx, product);
+  return showProductDetails(ctx, product,ctx.match[2]?'client:'+ctx.match[2]:listOrigin(ctx));
 });
 
 clientBot.action(/^client:contact:(\d+)$/, async ctx => {
@@ -391,6 +420,8 @@ clientBot.action(/^client:contact:(\d+)$/, async ctx => {
   const buttons = [];
   if (phone) buttons.push([{ text: tr(ctx,'Sao chép số điện thoại',"Copy phone number"), copy_text: { text: phone } }]);
   if (contact.email) buttons.push([{ text: tr(ctx,'Sao chép email',"Copy email"), copy_text: { text: contact.email } }]);
+  const origin=listOrigin(ctx);
+  if(origin)buttons.push([button(tr(ctx,'« Danh sách','« Results'),origin)]);
   buttons.push([Markup.button.callback(tr(ctx,'‹ Chi tiết sản phẩm',"‹ Product details"), 'client:product:' + product.id)], homeButton(ctx));
   await renderScreen(ctx,
     tr(ctx,'☎ Nhật Linh  ·  Liên hệ\nSản phẩm: ',"☎ Nhật Linh · Contact\nProduct: ") + product.name +
@@ -439,7 +470,7 @@ async function askSupport(ctx){
   pendingCategorySearch.delete(ctx.from.id);
   for(const [id,entry] of supportPending)if(entry.until<Date.now())supportPending.delete(id);
   supportPending.set(ctx.from.id,{accountId:ctx.state.memberAccount.id,topic,until:Date.now()+300000});
-  return ctx.reply(tr(ctx,'💬 Nhật Linh · Hỗ trợ','💬 Nhật Linh · Support')+'\n\n'+topic+
+  return renderScreen(ctx,tr(ctx,'💬 Nhật Linh · Hỗ trợ','💬 Nhật Linh · Support')+'\n\n'+topic+
     tr(ctx,'Gửi một tin nhắn hoặc ảnh trong 5 phút tới để chuyển cho nhân viên. Không gửi mật khẩu hoặc mã xác thực.',
       'Your next message or photo within 5 minutes goes to our team. Never share passwords or verification codes.'),
     Markup.inlineKeyboard([[button(tr(ctx,'Hủy và về trang chủ','Cancel and go home'),'client:home')]]));

@@ -230,7 +230,7 @@ try{
     await updateBot(105,'Dell');
     const results=calls.at(-1).args;
     assert.ok(results.text.includes(fullName));
-    assert.equal(results.reply_markup.inline_keyboard[0][0].callback_data,'client:product:901');
+    assert.equal(results.reply_markup.inline_keyboard[0][0].callback_data,'client:product:901:searchpage:0');
     assert.equal(results.reply_markup.inline_keyboard[0][0].text,'1');
     const match=(await request('/inbox',{id,cursor:missing.cursor},a)).data;
     assert.equal(match.selected.missed,false);
@@ -265,6 +265,15 @@ try{
       (902,900,'WS-25','Win Svr Dat 2025',1),
       (903,900,'WS-22','Microsoft Windows Server 2022 Standard',1),
       (904,900,'WS-19','Windows Server 2019',0)`);
+    await updateBot(201,'/categories');
+    const keys=()=>calls.at(-1).args.reply_markup.inline_keyboard.flat();
+    assert.ok(keys().some(b=>b.callback_data==='nl:soft:m:0'));
+    await updateBot(202,'','nl:soft:m:0');
+    await updateBot(203,'',keys().find(b=>b.callback_data==='nl:soft:l:0').callback_data);
+    assert.match(calls.at(-1).args.text,/Win Svr Dat 2025/);
+    assert.doesNotMatch(calls.at(-1).args.text,/Windows Server 2019/);
+    await updateBot(204,'',keys().find(b=>b.callback_data.startsWith('ni:902:')).callback_data);
+    assert.ok(keys().some(b=>b.callback_data==='nl:soft:l:0'));
     for(const term of ['winsvr','win svr','windows server']){
       await updateBot(150+term.length,term);
       const response=calls.at(-1).args.text;
@@ -308,6 +317,10 @@ try{
     await request('/release',{id},b,403);
     await request('/reply',{id},b,403);
     await request('/reply',{id},m,400); // paused
+    await updateBot(205,'/start');
+    const opened=await inbox(pool,id);
+    assert.equal(opened.selected.activity,'HOME');
+    assert.ok(opened.selected.available);
     const sent=[];
     const send=async(chat,body,options)=>{
       sent.push({chat,body,options});
@@ -320,8 +333,9 @@ try{
     assert.ok([1,3].includes(agent));
     assert.equal(sent.length,1);
     assert.equal(sent[0].chat,String(chat));
-    assert.ok(sent[0].body.includes('/endchat'));
-    const liveId=first.live_id,button=sent[0].options.reply_markup.inline_keyboard[0][0].callback_data;
+    assert.equal(sent[0].body,start.body);
+    assert.equal(sent[0].options,undefined);
+    const liveId=first.live_id,button='client:endchat:'+liveId;
     await assert.rejects(release(pool,other,{id,liveId}));
     const before=calls.length;
     await updateBot(50,'Cần tư vấn');
@@ -337,6 +351,7 @@ try{
     await assert.rejects(reply(pool,send,other,next));
     await assert.rejects(reply(pool,send,agent,{...next,last:first.latest}));
     await reply(pool,send,agent,next);
+    assert.equal(sent.at(-1).body,next.body);
     const sendPicture=async(target,file,opts)=>{
       assert.equal(target,String(chat));
       assert.equal(file.source.toString('base64'),photo);
