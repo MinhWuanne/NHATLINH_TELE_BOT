@@ -1,3 +1,4 @@
+import {ensureIntroSettings,cleanContacts,readContacts,saveContacts} from '../src/services/intro-settings.js';
 import {ensureGuestInbox,pendingGuests,guestId} from '../src/services/guest-inbox.js';
 import {languageOf} from '../src/services/client-language.js';
 import {prepareReply,readChatPhoto} from '../src/services/support-photo.js';
@@ -58,7 +59,8 @@ const demoReport=()=>({...bots.state(),generation:version,selected:demoTarget,
   active:bots.state().desired?demoTarget:null,sources:['personal','cloud'].map(name=>({
     name,ready:true,status:bots.state().desired&&name===demoTarget?'RUNNING':'STOPPED',seen:new Date().toISOString()
   }))});
-const files={'/':'index.html','/app.js':'app.js','/search.js':'../src/shared/search.js','/style.css':'style.css'};
+let demoQuote={};
+const files={'/intro.js':'intro.js','/product-label.js':'../src/client/product-label.js','/':'index.html','/app.js':'app.js','/search.js':'../src/shared/search.js','/style.css':'style.css'};
 async function supportTelegram(){
   const status=await report(pool);
   if(!status.desired||status.status!=='RUNNING')throw Error('Cần bật bot và đợi kết nối trước khi trả lời.');
@@ -208,7 +210,13 @@ async function api(path,d,user){
     else await admin.productEdit(d.id,'name',d.name,user.id);
     return {};
   }
-  if(path==='/data') return {user,demo,warehouse:db?.warehouse||'MAIN',products:await products({search:true}),
+  if(path==='/quote-contacts'){
+    const contacts=cleanContacts(d.contacts);
+    if(demo)demoQuote=contacts;
+    else await saveContacts(pool,user.id,contacts);
+    return contacts;
+  }
+  if(path==='/data') return {user,demo,quoteContacts:demo?demoQuote:await readContacts(pool,user.id),warehouse:db?.warehouse||'MAIN',products:await products({search:true}),
     contact:demo?contact:await admin.contactGet(), campaigns:demo?drafts:await campaigns.listCampaigns(100),
     groups:demo?[{id:1,title:'Nhóm thử nghiệm'}]:(await groups.listTelegramGroups()).filter(g=>g.announcements_enabled)};
   if(path==='/select'){
@@ -237,11 +245,16 @@ async function api(path,d,user){
   }else if(path==='/draft'){
     const date=d.when.slice(0,10),time=d.when.slice(11,16)+':00';
     const photos=parseAlbum(d);
-    const input={photos,name:d.name,messageText:d.message,scheduleType:'FIXED_DATES',startDate:date,endDate:date,sendTime:time,fixedDates:[date]};
+    const quoteContacts=d.quoteContacts===undefined?undefined:cleanContacts(d.quoteContacts);
+    const messageEn=d.messageEn;
+    if(messageEn!==undefined && (typeof messageEn!=='string'||!messageEn.trim()||Array.from(messageEn).length>(photos.length?1024:4096)))
+      throw Error('Kiểm tra độ dài bản tiếng Anh.');
+    const input={photos,messageEn,quoteContacts,name:d.name,messageText:d.message,scheduleType:'FIXED_DATES',startDate:date,endDate:date,sendTime:time,fixedDates:[date]};
     const [occ]=buildCampaignOccurrences({start_date:date,end_date:date,send_time:time,schedule_type:'FIXED_DATES'},[date]);
-    if(occ.scheduledAt<=new Date()||!d.name?.trim()||!d.message?.trim()||d.message.length>4096)throw Error('Kiểm tra lại nội dung và chọn giờ trong tương lai.');
+    if(occ.scheduledAt<=new Date()||!d.name?.trim()||!d.message?.trim()||Array.from(d.message).length>4096)throw Error('Kiểm tra lại nội dung và chọn giờ trong tương lai.');
+    if(demo&&quoteContacts)demoQuote=quoteContacts;
     if(demo&&photos.length)demoPhotos.set(drafts.length+1,photos);
-    if(demo)drafts.unshift({id:drafts.length+1,has_photo:!!photos.length,photo_count:photos.length,name:d.name,status:'DRAFT',start_date:date,send_time:time,message_text:d.message});
+    if(demo)drafts.unshift({id:drafts.length+1,has_photo:!!photos.length,photo_count:photos.length,name:d.name,status:'DRAFT',start_date:date,send_time:time,message_text:d.message,message_en:messageEn});
     else await campaigns.createCampaignDraft(input,user.id);
   }else if(path==='/activate'){
     if(!d.private&&!d.group)throw Error('Chọn người nhận.');
@@ -262,7 +275,7 @@ async function handle(req,res){
   try{
     if(req.headers.host!==host||(!demo&&mode!=='DEVICE'&&!allowed(req.socket.remoteAddress)))deny();
     if(req.method==='GET'&&Object.hasOwn(files,req.url)){
-      res.setHeader('Content-Type',({'/':'text/html','/app.js':'text/javascript','/search.js':'text/javascript','/style.css':'text/css'})[req.url]+'; charset=utf-8');
+      res.setHeader('Content-Type',({'/intro.js':'text/javascript','/product-label.js':'text/javascript','/':'text/html','/app.js':'text/javascript','/search.js':'text/javascript','/style.css':'text/css'})[req.url]+'; charset=utf-8');
       return res.end(await readFile(new URL(files[req.url],import.meta.url)));
     }
     if(req.method!=='POST'||req.headers.origin!==origin||req.headers['x-nl']!=='admin')deny();
@@ -322,6 +335,7 @@ if(!demo){
   ) ENGINE=InnoDB`);
   const {ensureAnnouncementPreferences}=await import('../src/services/telegram-contact.service.js');
   await ensureAnnouncementPreferences(pool);
+  await ensureIntroSettings(pool);
   await ensureGuestInbox(pool);
   const clean=()=>pruneSupport(pool).catch(e=>console.warn('Chưa dọn được dữ liệu hỗ trợ',e.code));
   await clean();

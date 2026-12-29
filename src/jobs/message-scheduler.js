@@ -71,8 +71,9 @@ async function processSchedule(bot,scheduleId,isStopped) {
     [scheduleId,scheduleId]
   );
   const [[campaign]]=await pool.execute(
-    `SELECT c.id,c.message_text,c.parse_mode,c.status,s.status AS schedule_status
+    `SELECT c.id,c.message_text,en.message_text AS message_en,c.parse_mode,c.status,s.status AS schedule_status
      FROM message_campaign_schedules s JOIN message_campaigns c ON c.id=s.campaign_id
+     LEFT JOIN campaign_english en ON en.campaign_id=c.id
      WHERE s.id=?`,[scheduleId]
   );
   if(!campaign || campaign.schedule_status!=='PROCESSING' || campaign.status==='CANCELLED') {
@@ -88,9 +89,10 @@ async function processSchedule(bot,scheduleId,isStopped) {
   [campaign.photos]=await pool.execute(
     'SELECT slot,jpeg,telegram_file_id FROM campaign_photos WHERE campaign_id=? ORDER BY slot',[campaign.id]);
   const [deliveries]=await pool.execute(
-    `SELECT d.id,d.status,d.attempt_count,r.telegram_chat_id,r.target_type,r.contact_id,r.group_id
+    `SELECT d.id,d.status,d.attempt_count,l.lang,r.telegram_chat_id,r.target_type,r.contact_id,r.group_id
      FROM message_delivery_logs d
      JOIN message_campaign_recipients r ON r.id=d.campaign_recipient_id
+     LEFT JOIN client_languages l ON r.target_type='PRIVATE' AND l.telegram_id=r.telegram_chat_id
      WHERE d.schedule_id=? AND (
        d.status='PENDING' OR (d.status='FAILED' AND d.next_retry_at IS NOT NULL AND d.next_retry_at<=UTC_TIMESTAMP())
      )
@@ -138,7 +140,9 @@ async function processSchedule(bot,scheduleId,isStopped) {
         return;
       }
       submitted=true;
-      const response=await sendCampaign(bot.telegram,String(delivery.telegram_chat_id),campaign);
+      const localized=delivery.lang==='en' && campaign.message_en
+        ? {...campaign,message_text:campaign.message_en} : campaign;
+      const response=await sendCampaign(bot.telegram,String(delivery.telegram_chat_id),localized);
       const sent=Array.isArray(response)?response:[response];
       await pool.execute(
         `UPDATE message_delivery_logs SET status='SENT',telegram_message_id=?,sent_at=UTC_TIMESTAMP(),

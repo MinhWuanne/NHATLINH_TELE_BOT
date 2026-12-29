@@ -168,7 +168,13 @@ try{
     assert.equal(skipped.total,1);
     console.log('Scheduled photo skips a late opt-out OK');
     const album=Array.from({length:10},(_,i)=>jpeg.encode({width:32,height:32,data:Buffer.alloc(4096,i*20)}).data.toString('base64'));
-    const batch={...draft,photo:undefined,photos:album};
+    const quoteContacts={Telegram:'@sales',Team:'  ',WhatsApp:'+84 123'};
+    await request('/quote-contacts',{contacts:quoteContacts},b);
+    assert.equal((await request('/data',{},b)).data.quoteContacts.Telegram,'@sales');
+    assert.equal((await request('/data',{},a)).data.quoteContacts.Telegram,undefined);
+    const batch={...draft,photo:undefined,photos:album,messageEn:'New arrivals',quoteContacts:{WeChat:'nl'}};
+    await request('/draft',{...batch,messageEn:'a'.repeat(1025)},b,400);
+    await pool.execute("INSERT INTO client_languages(telegram_id,lang) VALUES(302,'en')");
     await request('/draft',{...batch,photos:album.concat(photo)},b,400);
     await request('/draft',{...batch,photos:[photo,'bad']},b,400);
     await request('/draft',batch,b);
@@ -177,12 +183,15 @@ try{
     const [saved]=(await request('/data',{},m)).data.campaigns;
     assert.ok(saved.id>list[0].id);
     assert.equal(Number(saved.photo_count),10);
+    assert.equal(saved.message_en,batch.messageEn);
+    assert.equal((await request('/data',{},b)).data.quoteContacts.WeChat,'nl');
     assert.equal((await request('/photo',{id:saved.id,slot:10},m)).data.photo,album[9]);
     await request('/activate',{id:saved.id,private:true},a);
     await pool.execute('UPDATE message_campaign_schedules SET scheduled_at=UTC_TIMESTAMP() WHERE campaign_id=?',[saved.id]);
-    const albums=[];
+    const albums=[],captions=new Map();
     const finish=startCampaignScheduler({telegram:{
       async sendMediaGroup(chat,media){
+        captions.set(String(chat),media[0].caption);
         albums.push(media);
         return media.map((_,i)=>({message_id:100*albums.length+i,photo:[{file_id:'slot-'+i}]}));
       }
@@ -193,7 +202,8 @@ try{
     assert.equal(albums.length,2);
     assert.deepEqual(albums[0].map(p=>p.media.source.toString('base64')),album);
     assert.deepEqual(albums[1].map(p=>p.media),album.map((_,i)=>'slot-'+i));
-    assert.equal(albums[1][0].caption,draft.message);
+    assert.equal(captions.get('301'),draft.message);
+    assert.equal(captions.get('302'),batch.messageEn);
     assert.equal(albums[0].filter(p=>p.caption).length,1);
     const [refs]=await pool.execute('SELECT telegram_file_id FROM campaign_photos WHERE campaign_id=? ORDER BY slot',[saved.id]);
     assert.deepEqual(refs.map(p=>p.telegram_file_id),albums[1].map(p=>p.media));

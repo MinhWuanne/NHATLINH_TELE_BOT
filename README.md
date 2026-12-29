@@ -93,3 +93,9 @@ Một tiến trình gửi tối đa 10 yêu cầu đồng thời, dự trù 25 t
 Khách đã mở bot bằng /start có thể nhận thông báo khi quản trị viên chọn gửi riêng. Khách dùng /stop để tắt và /consent để bật lại. /start không thay đổi lựa chọn đã lưu. Hệ thống loại khách đã tắt hoặc bị chặn khi xem trước, chốt danh sách và gửi. Lịch đã kích hoạt giữ danh sách cũ.
 
 Khởi động lại Web Admin để tự tạo bảng telegram_announcement_opt_outs. Giữ bảng này khi sao lưu. Bản cũ có thể không lưu /stop nếu khách chưa từng đăng ký. Rà soát các yêu cầu từ chối còn lưu ngoài hệ thống trước khi gửi diện rộng.
+
+## Soạn tin giới thiệu song ngữ
+
+Chọn sản phẩm → Soạn thông báo. Kiểm tra tên sản phẩm và sửa nội dung tiếng Việt và tiếng Anh nếu cần. Các dòng Telegram, WhatsApp, WeChat, Team để trống sẽ được ẩn. Dùng **Ghi nhớ liên hệ** hoặc lưu nháp để lưu cho riêng tài khoản Web Admin. Xóa giá trị rồi ghi nhớ để bỏ liên hệ. Bản nháp đã lưu giữ nguyên nội dung.
+
+Tin riêng theo ngôn ngữ khách chọn trên bot khi xử lý đợt gửi. Nhóm và khách chưa chọn ngôn ngữ nhận bản tiếng Việt. Lịch cũ chỉ có một bản vẫn dùng nội dung gốc. Khởi động Web Admin với quyền tạo bảng campaign_english và web_quote_contacts.

@@ -111,7 +111,8 @@ export function registerTelegramCampaignUi({
       'Thời gian: ' + String(campaign.start_date).slice(0, 10) + ' → ' + String(campaign.end_date).slice(0, 10) + '\n' +
       'Giờ gửi: ' + String(campaign.send_time).slice(0, 5) + ' (' + campaign.timezone + ')\n' +
       'Người nhận đã cấu hình: ' + campaign.recipient_count + '\n' +
-      'Số lượt gửi: ' + campaign.schedule_count + '\nẢnh: '+campaign.photo_count+'\n'+campaign.message_text.slice(0,1500);
+      'Số lượt gửi: ' + campaign.schedule_count + '\nẢnh: '+campaign.photo_count+'\n'+campaign.message_text.slice(0,1300)+
+      (campaign.message_en?'\n\nEnglish\n'+campaign.message_en.slice(0,1300):'');
     const rows = [
       [Markup.button.callback('📊 Báo cáo gửi tin', 'admin:campaign:report:' + campaign.id)]
     ];

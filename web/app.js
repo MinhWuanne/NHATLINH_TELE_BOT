@@ -1,3 +1,5 @@
+import {channels,intro,compose} from './intro.js';
+import {productName} from './product-label.js';
 import {buildProductSearch} from './search.js';
 
 let productQuery='',findProducts;
@@ -230,7 +232,7 @@ function photoPicker({album=false,initial=[],enabled,change}){
 }
 
 function notify(){
-  const items=data.products.filter(p=>picked.has(p.id)&&p.active),c=data.contact||{};
+  const items=data.products.filter(p=>picked.has(p.id)&&p.active);
   page.innerHTML=heading('Thông báo Telegram')+`<div class="split"><section class="panel">
     <h2>Soạn tin giới thiệu</h2>
     <label>Tên đợt giới thiệu<input id="name" maxlength="160" placeholder="Ví dụ: Hàng mới về tháng này"></label>
@@ -243,38 +245,66 @@ function notify(){
       <div><button id="choosePhoto">Chọn ảnh</button> <button id="removePhoto" class="danger" hidden>Gỡ ảnh</button></div>
     </div>
     <div id="tray" class="photoTray" hidden></div>
-    <label>Nội dung<textarea id="message" rows="7" maxlength="4096"></textarea></label>
+    <label>Tiếng Việt<textarea id="message" rows="7"></textarea></label>
+    <label>English<textarea id="messageEn" rows="7"></textarea></label>
+    <small>Kiểm tra tên sản phẩm ở cả hai bản. Khách nhận tin theo ngôn ngữ trên bot. Nhóm nhận tiếng Việt.</small>
+    <h3>Liên hệ nhận báo giá</h3>
+    <small>Để trống để ẩn. Thông tin được nhớ cho tài khoản của bạn khi lưu nháp.</small>
+    ${channels.map(k=>'<label>'+k+'<input id="quote'+k+'" maxlength="160" value="'+esc(data.quoteContacts?.[k])+'"></label>').join('')}
+    <button id="rememberQuote">Ghi nhớ liên hệ</button>
     <div id="captionInfo"><small>Kiểm tra nội dung và ảnh, không ghi giá bán.</small><small id="charCount" aria-live="polite"></small></div>
     <label>Giờ gửi tại Việt Nam<input id="when" type="datetime-local"></label>
     <button class="primary" id="draft">Lưu bản nháp</button>
   </section><section class="panel"><h2>Khách sẽ thấy</h2>
+    <label>Ngôn ngữ xem trước<select id="previewLang"><option value="vi">Tiếng Việt</option><option value="en">English</option></select></label>
     <div class="exampleChat"><div class="telegramCard"><b>Nhật Linh</b>
       <div id="albumPreview" class="album"></div><pre id="bubble"></pre>
     </div></div>
     <small>Đây là bản xem trước. Bạn sẽ chọn người nhận và xác nhận lịch sau khi lưu.</small>
   </section></div><section class="panel"><h2>Lịch thông báo gần đây</h2><div id="list"></div></section>`;
-  const msg=$('#message');
-  msg.value=['Nhật Linh trân trọng giới thiệu',...items.map(p=>'• '+p.name+(p.sku?' ('+p.sku+')':'')),'','Tra cứu trên bot để kiểm tra tồn kho.',c.phone?'Liên hệ '+c.contact_name+' · '+c.phone:''].join('\n');
-  const save=$('#draft');
+  const msg=$('#message'),en=$('#messageEn'),preview=$('#previewLang');
+  const names=items.map(p=>p.name);
+  const namesEn=items.map(p=>productName({state:{lang:'en'}},p));
+  msg.value=intro(names.length?names:['[Tên sản phẩm]'],'vi');
+  en.value=intro(namesEn.length?namesEn:['[Product name]'],'en');
+  const contacts=()=>Object.fromEntries(channels.map(k=>[k,$('#quote'+k).value.trim()]));
+  const save=$('#draft'),remember=$('#rememberQuote');
   let saving=false,hasPhotos=false,processing=false;
-  function display(){
-    const length=Array.from(msg.value).length,limit=hasPhotos?1024:4096;
-    $('#bubble').textContent=msg.value;
-    $('#charCount').textContent=length>limit?'Cần giảm '+(length-limit)+' ký tự':length+' / '+limit;
-    $('#charCount').classList.toggle('danger',length>limit);
-    save.disabled=processing||saving||length>limit||!msg.value.trim();
+  function messages(){
+    const quoteContacts=contacts();
+    return {quoteContacts,message:compose(msg.value,quoteContacts,'vi'),messageEn:compose(en.value,quoteContacts,'en')};
   }
+  function display(){
+    const {message,messageEn}=messages();
+    const vi=Array.from(message).length,english=Array.from(messageEn).length,limit=hasPhotos?1024:4096;
+    const missing=message.includes('[Tên sản phẩm]')||messageEn.includes('[Product name]')||!msg.value.trim()||!en.value.trim();
+    $('#bubble').textContent=preview.value==='en'?messageEn:message;
+    $('#charCount').textContent=missing?'Nhập nội dung và thay tên sản phẩm ở cả hai bản.':'VI '+vi+' / '+limit+' · EN '+english+' / '+limit;
+    $('#charCount').classList.toggle('danger',missing||Math.max(vi,english)>limit);
+    save.disabled=processing||saving||missing||Math.max(vi,english)>limit;
+    remember.disabled=saving;
+  }
+  for(const k of channels)$('#quote'+k).oninput=display;
+  preview.onchange=display;
+  en.oninput=()=>{preview.value='en';display()};
+  bind('#rememberQuote',async()=>{
+    saving=true;display();
+    try{
+      const saved=await api('quote-contacts',{contacts:contacts()});
+      if(remember.isConnected){data.quoteContacts=saved;note('Đã ghi nhớ liên hệ.')}
+    }finally{saving=false;if(save.isConnected)display()}
+  });
   const gallery=photoPicker({album:true,enabled:()=>!saving,change:(images,busy)=>{
     hasPhotos=!!images.length;processing=busy;
     $('#albumPreview').innerHTML=images.map((url,i)=>'<img '+(i?'':'id="photoPreview"')+' src="'+url+'" alt="Ảnh '+(i+1)+'">').join('');
     display();
   }});
-  msg.oninput=display;
+  msg.oninput=()=>{preview.value='vi';display()};
   bind('#draft',async()=>{
     if(save.disabled)return;
     saving=true;display();
     try{
-      await api('draft',{name:$('#name').value,message:msg.value,when:$('#when').value,photos:gallery.payload()});
+      await api('draft',{name:$('#name').value,...messages(),when:$('#when').value,photos:gallery.payload()});
       picked.clear();await load();note('Đã lưu nháp. Chưa gửi tin.');
     }finally{saving=false;if(save.isConnected)display()}
   });
@@ -291,7 +321,7 @@ function notify(){
       images.push('<img class="savedPhoto" alt="Ảnh '+slot+'" src="data:image/jpeg;base64,'+esc(attachment.photo)+'">');
     }
     const image='<div class="album">'+images.join('')+'</div>';
-    modal('<h2>'+esc(item.name)+'</h2>'+image+'<pre>'+esc(item.message_text)+'</pre><p>'+esc(item.start_date)+' · '+esc(item.send_time)+' (Việt Nam)</p>'+(draft?'<label><input id="private" type="checkbox"> Tất cả khách chưa tắt thông báo</label><select id="group"><option value="">Không gửi vào nhóm</option>'+data.groups.map(g=>'<option value="'+g.id+'">'+esc(g.title)+'</option>').join('')+'</select><button id="activate" class="primary">Xác nhận lên lịch</button> ':manager()&&item.status==='DRAFT'?'<p>Dùng Admin Bot để kích hoạt lịch nâng cao.</p>':'')+(manager()&&!['COMPLETED','CANCELLED'].includes(item.status)?'<button id="cancel">Hủy thông báo</button>':''));
+    modal('<h2>'+esc(item.name)+'</h2>'+image+'<h3>Tiếng Việt</h3><pre>'+esc(item.message_text)+'</pre>'+(item.message_en?'<h3>English</h3><pre>'+esc(item.message_en)+'</pre>':'')+'<p>'+esc(item.start_date)+' · '+esc(item.send_time)+' (Việt Nam)</p>'+(draft?'<label><input id="private" type="checkbox"> Tất cả khách chưa tắt thông báo</label><select id="group"><option value="">Không gửi vào nhóm</option>'+data.groups.map(g=>'<option value="'+g.id+'">'+esc(g.title)+'</option>').join('')+'</select><button id="activate" class="primary">Xác nhận lên lịch</button> ':manager()&&item.status==='DRAFT'?'<p>Dùng Admin Bot để kích hoạt lịch nâng cao.</p>':'')+(manager()&&!['COMPLETED','CANCELLED'].includes(item.status)?'<button id="cancel">Hủy thông báo</button>':''));
     if(draft)bind('#activate',async()=>{
       const request={id:item.id,private:$('#private').checked,group:$('#group').value};
       const audience=data.demo?null:await api('audience',request);
