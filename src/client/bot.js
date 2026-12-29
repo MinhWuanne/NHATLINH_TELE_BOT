@@ -407,12 +407,26 @@ async function showProductDetails(ctx, product, origin=listOrigin(ctx)) {
   const title='<b>'+html(lines.shift())+'</b>';
   const full=lines.filter(line=>line!==null).join('\n');
   const details=Array.from(full).length>3350?Array.from(full).slice(0,3300).join('')+tr(ctx,'…\nNhắn nhân viên để xem thêm thông số.','…\nAsk our team for more specifications.'):full;
+  const [[sample]]=await pool.execute('SELECT COUNT(*) AS n FROM product_samples WHERE product_id=?',[product.id])
+    .catch(error=>{if(error.code==='ER_NO_SUCH_TABLE')return [[]];throw error});
   return renderScreen(ctx,title+'\n\n'+html(details), {parse_mode:'HTML',...Markup.inlineKeyboard([
+    ...(sample?.n?[[button(tr(ctx,'📷 Xem ảnh mẫu','📷 View samples')+' ('+sample.n+')','client:samples:'+product.id)]]:[]),
     [favoriteButton, Markup.button.callback(tr(ctx,'💬 Hỏi nhân viên',"💬 Ask staff"),'client:support:'+product.id)],
     [Markup.button.callback(tr(ctx,'☎ Thông tin liên hệ',"☎ Contact details"), 'client:contact:' + product.id)],
     [...(origin?[button(tr(ctx,'« Quay lại','« Back'),origin)]:[]),...homeButton(ctx)]
   ])});
 }
+
+clientBot.action(/^client:samples:(\d+)$/,async ctx=>{
+  await ctx.answerCbQuery();
+  const [rows]=await pool.execute(`SELECT s.jpeg,p.sku FROM product_samples s
+    JOIN products p ON p.id=s.product_id AND p.is_active=1
+    WHERE s.product_id=? ORDER BY s.slot LIMIT 10`,[Number(ctx.match[1])]);
+  if(!rows.length)return ctx.reply(tr(ctx,'Không còn ảnh mẫu.','Samples unavailable.'));
+  const caption=tr(ctx,'Ảnh mẫu','Samples')+' · '+rows[0].sku;
+  if(rows.length===1)return ctx.replyWithPhoto({source:rows[0].jpeg},{caption});
+  return ctx.replyWithMediaGroup(rows.map(({jpeg},i)=>({type:'photo',media:{source:jpeg},...(i?{}:{caption})})));
+});
 
 clientBot.action(/^ni:(\d+):([\w.-]+):(\d+)$/,async ctx=>{
   await ctx.answerCbQuery();

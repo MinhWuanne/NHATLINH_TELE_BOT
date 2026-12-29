@@ -52,13 +52,43 @@ function catalog(){
     const near=matches.filter(p=>p.approximate).length;
     $('#matchCount').textContent=matches.length+' sản phẩm'+(near?' · '+near+' gần đúng, hãy kiểm tra lại mã hàng':!productQuery?' · Thử “winsvr” hoặc “SSD 1.92T”':'');
     $('tbody').innerHTML=matches.map(p=>
-      '<tr><td><input aria-label="Chọn '+esc(p.name)+'" type="checkbox" value="'+p.id+'" '+(picked.has(p.id)?'checked ':'')+(!p.active?'disabled':'')+'></td><td><b>'+esc(p.name)+'</b>'+(p.approximate?' <span class="pill out">Gần đúng</span>':'')+'<br><small>#'+p.id+' · '+esc(p.sku)+(p.model?' · '+esc(p.model):'')+(p.vat_name?'<br>VAT · '+esc(p.vat_name):'')+(p.misa_id?'<br>AMIS · '+esc(p.misa_id):'')+'</small></td><td>'+(p.stock==null?'—':p.stock-p.reserved)+'</td><td><span class="pill '+['','ok','out',''][stockState(p)]+'">'+labels[stockState(p)]+'</span></td><td>'+({SHEET:'Bảng tính',MISA:'AMIS'}[p.source]||'Nội bộ')+(p.stamp?'<br><small>'+new Date(Number(p.stamp)).toLocaleString('vi-VN')+'</small>':'')+'</td><td><button data-edit="'+p.id+'">Sửa tên</button> <button data-visible="'+p.id+'">'+(p.active?'Ẩn':'Hiện lại')+'</button></td></tr>').join('')||'<tr><td colspan="6">Không tìm thấy sản phẩm.</td></tr>';
+      '<tr><td><input aria-label="Chọn '+esc(p.name)+'" type="checkbox" value="'+p.id+'" '+(picked.has(p.id)?'checked ':'')+(!p.active?'disabled':'')+'></td><td><b>'+esc(p.name)+'</b>'+(p.approximate?' <span class="pill out">Gần đúng</span>':'')+'<br><small>#'+p.id+' · '+esc(p.sku)+(p.model?' · '+esc(p.model):'')+(p.vat_name?'<br>VAT · '+esc(p.vat_name):'')+(p.misa_id?'<br>AMIS · '+esc(p.misa_id):'')+'</small></td><td>'+(p.stock==null?'—':p.stock-p.reserved)+'</td><td><span class="pill '+['','ok','out',''][stockState(p)]+'">'+labels[stockState(p)]+'</span></td><td>'+({SHEET:'Bảng tính',MISA:'AMIS'}[p.source]||'Nội bộ')+(p.stamp?'<br><small>'+new Date(Number(p.stamp)).toLocaleString('vi-VN')+'</small>':'')+'</td><td><button data-edit="'+p.id+'">Sửa tên</button> <button data-samples="'+p.id+'">Ảnh mẫu</button> <button data-visible="'+p.id+'">'+(p.active?'Ẩn':'Hiện lại')+'</button></td></tr>').join('')||'<tr><td colspan="6">Không tìm thấy sản phẩm.</td></tr>';
     count();
   }
   $('#search').value=productQuery;
   rows();$('#search').oninput=rows;
   $('tbody').onchange=e=>{const id=+e.target.value;if(e.target.checked)picked.add(id);else picked.delete(id);count()};
   $('tbody').onclick=run(async e=>{
+    const item=data.products.find(x=>x.id===+e.target.dataset.samples);
+    if(item){
+      const host=e.target;
+      const {photos}=await api('samples',{id:item.id});
+      if(!host.isConnected||dialog.open)return;
+      modal('<h2>Ảnh mẫu · '+esc(item.name)+'</h2><p>Tối đa 10 ảnh. Khách xem theo thứ tự bên dưới.</p>'+ `
+    <div class="photoDrop" id="drop" tabindex="0">
+      <input hidden type="file" id="photoInput" multiple accept="image/jpeg,image/png,image/webp">
+      <div><b id="photoTitle">Ảnh đính kèm</b>
+        <small id="photoInfo" aria-live="polite">Dán bằng Ctrl+V hoặc kéo ảnh vào đây</small>
+        <small>JPG, PNG, WebP · Tối đa 10 ảnh, mỗi ảnh 10 MB</small>
+      </div>
+      <div><button id="choosePhoto">Chọn ảnh</button> <button id="removePhoto" class="danger" hidden>Gỡ ảnh</button></div>
+    </div>
+    <div id="tray" class="photoTray" hidden></div>
+        <button class="primary" id="saveSamples">Lưu ảnh mẫu</button>`);
+      let saving=false;
+      const save=$('#saveSamples');
+      const gallery=photoPicker({album:true,initial:photos,enabled:()=>!saving,
+        change:(_,busy)=>{save.disabled=busy||saving}});
+      bind('#saveSamples',async()=>{
+        if(saving||gallery.busy)return;
+        if(photos.length&&!gallery.attached&&!confirm('Gỡ toàn bộ ảnh mẫu?'))return;
+        saving=true;save.disabled=true;
+        await api('save-samples',{id:item.id,photos:gallery.payload()});
+        if(save.isConnected)dialog.close();
+        note('Đã lưu ảnh mẫu.');
+      });
+      return;
+    }
     const edit=data.products.find(x=>x.id===+e.target.dataset.edit);
     if(edit){
       const name=prompt('Tên sản phẩm trên Telegram',edit.name);
@@ -133,10 +163,10 @@ async function compressPicture(file,limit){
   }finally{bitmap.close()}
 }
 
-function photoPicker({album=false,enabled,change}){
+function photoPicker({album=false,initial=[],enabled,change}){
   const drop=$('#drop'),picker=$('#photoInput'),choose=$('#choosePhoto'),remove=$('#removePhoto');
   const tray=$('#tray'),info=$('#photoInfo'),title=$('#photoTitle');
-  let images=[],pending=0,revision=0,work=Promise.resolve();
+  let images=initial.map(v=>"data:image/jpeg;base64,"+v),pending=0,revision=0,work=Promise.resolve();
   function render(){
     if(!drop.isConnected)return;
     const count=images.length;
@@ -190,7 +220,7 @@ function photoPicker({album=false,enabled,change}){
   drop.ondragleave=()=>drop.classList.remove('drag');
   drop.ondrop=e=>{e.preventDefault();drop.classList.remove('drag');add(e.dataTransfer.files)};
   document.onpaste=e=>{
-    if(!drop.isConnected||dialog.open||!enabled())return;
+    if(!drop.isConnected||(dialog.open&&!dialog.contains(drop))||!enabled())return;
     const files=Array.from(e.clipboardData?.files||[]).filter(f=>f.type.startsWith('image/'));
     if(files.length){e.preventDefault();add(files)}
   };
@@ -263,8 +293,11 @@ function notify(){
     const image='<div class="album">'+images.join('')+'</div>';
     modal('<h2>'+esc(item.name)+'</h2>'+image+'<pre>'+esc(item.message_text)+'</pre><p>'+esc(item.start_date)+' · '+esc(item.send_time)+' (Việt Nam)</p>'+(draft?'<label><input id="private" type="checkbox"> Tất cả khách đã đồng ý nhận tin</label><select id="group"><option value="">Không gửi vào nhóm</option>'+data.groups.map(g=>'<option value="'+g.id+'">'+esc(g.title)+'</option>').join('')+'</select><button id="activate" class="primary">Xác nhận lên lịch</button> ':manager()&&item.status==='DRAFT'?'<p>Dùng Admin Bot để kích hoạt lịch nâng cao.</p>':'')+(manager()&&!['COMPLETED','CANCELLED'].includes(item.status)?'<button id="cancel">Hủy thông báo</button>':''));
     if(draft)bind('#activate',async()=>{
-      if(!confirm('Lên lịch gửi đến các đối tượng vừa chọn?'))return;
-      await api('activate',{id:item.id,private:$('#private').checked,group:$('#group').value});dialog.close();await load();note('Đã lên lịch.');
+      const request={id:item.id,private:$('#private').checked,group:$('#group').value};
+      const audience=data.demo?null:await api('audience',request);
+      if(audience&&!audience.recipientCount)throw Error('Chưa có người nhận hợp lệ.');
+      if(!dialog.open||!confirm(audience?'Xác nhận gửi đến '+audience.recipientCount+' người/nhóm, gồm '+audience.privateCount+' khách riêng?':'Xác nhận lịch thử?'))return;
+      await api('activate',{...request,expectedCount:audience?.recipientCount});dialog.close();await load();note('Đã lên lịch.');
     });
     if($('#cancel'))bind('#cancel',async()=>{if(confirm('Hủy thông báo này?')){await api('cancel',{id:item.id});dialog.close();await load()}});
   });

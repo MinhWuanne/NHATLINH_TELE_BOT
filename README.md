@@ -79,3 +79,11 @@ Không dùng tài khoản MySQL root không mật khẩu trong môi trường th
 - Excel: gửi file .xlsx trong Admin Bot với caption /import. Hiện tại quy trình nhập tạo sản phẩm mới, không cập nhật đè sản phẩm cũ. Cột tối thiểu: category_id, name; cột tùy chọn: sku, model, brand, short_description, stock. Ô stock trống = chưa cập nhật; số 0 = tồn kho đã xác nhận bằng 0.
 - Migration cho database cũ cần kiểm tra phiên bản hiện tại và áp dụng các migration còn thiếu theo thứ tự. Xem [hướng dẫn nâng cấp](docs/VPS.md).
 - Hướng dẫn thao tác: `docs/USER_GUIDE.md`.
+
+## Ảnh mẫu và thông báo
+
+Khởi động lại Web Admin bằng `npm run web` trước khi bật bot. Lần đầu cần quyền CREATE TABLE cho bảng product_samples. Sao lưu bảng này cùng dữ liệu sản phẩm. Trong danh sách sản phẩm, chọn **Ảnh mẫu**, dán hoặc chọn tối đa 10 ảnh, sắp xếp rồi lưu. Khách mở chi tiết và bấm **Xem ảnh mẫu**. Gỡ ảnh không thu hồi ảnh đã gửi.
+
+Quản trị viên mở **Chiến dịch** trên Admin Bot hoặc /campaigns để xem lịch, xác nhận người nhận và đọc báo cáo. Lệnh /campaign_activate chỉ hướng dẫn mở giao diện. Tạm dừng giữ các lần gửi lại và lịch chưa chạy. Đợt đã bắt đầu vẫn gửi tiếp. Khi tiếp tục, lịch trễ hơn 60 giây được bỏ qua.
+
+Một tiến trình gửi tối đa 10 yêu cầu đồng thời, dự trù 25 tin/giây kể cả từng ảnh trong album. Telegram có thể yêu cầu chờ thêm. Không cam kết giờ hiển thị trên thiết bị. Thử trước với nhóm thử riêng, không chọn toàn bộ khách khi kiểm tra.

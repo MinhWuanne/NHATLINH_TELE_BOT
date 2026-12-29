@@ -20,6 +20,7 @@ const admin=demo?null:await import('../src/services/admin.service.js');
 const campaigns=demo?null:await import('../src/services/message-campaign.service.js');
 const groups=demo?null:await import('../src/services/telegram-group.service.js');
 const bots=supervisor({demo});
+const demoSamples=new Map();
 const demoPhotos=new Map();
 const sample=[
  ['MCB-32','Aptomat 2P 32A',26],['CV-25','Dây điện CV 2.5 mm²',0],
@@ -170,6 +171,37 @@ async function api(path,d,user){
     else await members.setMemberAccountActive(d.username,d.active,user.id);
     return {};
   }
+  if(path==='/samples'||path==='/save-samples'){
+    const id=d.id;
+    if(!Number.isSafeInteger(id)||id<1)throw Error('Mã sản phẩm không hợp lệ.');
+    if(path==='/samples'){
+      if(demo)return {photos:demoSamples.get(id)||[]};
+      const [rows]=await pool.execute('SELECT jpeg FROM product_samples WHERE product_id=? ORDER BY slot',[id]);
+      return {photos:rows.map(row=>row.jpeg.toString('base64'))};
+    }
+    if(!Array.isArray(d.photos))throw Error('Thiếu danh sách ảnh.');
+    const photos=parseAlbum({photos:d.photos,message:'Ảnh mẫu'});
+    if(demo){
+      if(!sample.some(p=>p.id===id))throw Error('Không tìm thấy sản phẩm.');
+      demoSamples.set(id,d.photos);
+      return {};
+    }
+    const conn=await pool.getConnection();
+    try{
+      await conn.beginTransaction();
+      const [[item]]=await conn.execute('SELECT id FROM products WHERE id=? FOR UPDATE',[id]);
+      if(!item)throw Error('Không tìm thấy sản phẩm.');
+      await conn.execute('DELETE FROM product_samples WHERE product_id=?',[id]);
+      for(const [i,bytes] of photos.entries())
+        await conn.execute('INSERT INTO product_samples(product_id,slot,jpeg) VALUES(?,?,?)',[id,i+1,bytes]);
+      await conn.commit();
+      return {};
+    }catch(e){await conn.rollback();throw e}
+    finally{conn.release()}
+  }
+  if(path==='/audience'&&!demo){
+    return campaigns.getCampaignActivationPreview(d.id,{groupIds:d.group?[Number(d.group)]:[],includeConsentedPrivate:d.private===true});
+  }
   if(path==='/edit'){
     if(!d.name?.trim()||d.name.length>500)throw Error('Tên sản phẩm không hợp lệ.');
     if(demo)sample.find(p=>p.id===d.id).name=d.name.trim();
@@ -216,7 +248,7 @@ async function api(path,d,user){
     const item=(demo?drafts:await campaigns.listCampaigns(100)).find(c=>c.id===d.id);
     if(!item||item.status!=='DRAFT'||Date.parse(item.start_date+'T'+item.send_time+'+07:00')<=Date.now())throw Error('Lịch đã qua hoặc không còn là bản nháp.');
     if(demo)item.status='SCHEDULED';
-    else return campaigns.activateCampaign(item.id,{groupIds:d.group?[Number(d.group)]:[],includeConsentedPrivate:d.private===true},user.id);
+    else return campaigns.activateCampaign(item.id,{expectedCount:d.expectedCount,groupIds:d.group?[Number(d.group)]:[],includeConsentedPrivate:d.private===true},user.id);
   }else if(path==='/cancel'){
     if(demo)drafts.find(c=>c.id===d.id).status='CANCELLED';
     else await campaigns.updateCampaignStatus(d.id,'CANCELLED',user.id);
@@ -262,7 +294,7 @@ async function handle(req,res){
       if(!demo)result=await auth.manage(req,res,user,d);
       if(result===undefined){
         result=await api(req.url,d,user);
-        if(!demo&&['/visible','/edit','/member','/draft','/activate','/cancel','/contact','/apply'].includes(req.url)){
+        if(!demo&&['/visible','/save-samples','/edit','/member','/draft','/activate','/cancel','/contact','/apply'].includes(req.url)){
           await log(pool,user.id,req.url,d.id||d.username||result?.ref||'').catch(()=>console.error('Web audit unavailable'));
         }
       }
@@ -284,6 +316,10 @@ if(!demo){
   await pool.query('SELECT telegram_file_id FROM support_photos LIMIT 0');
   await pool.query('SELECT slot FROM campaign_photos LIMIT 0');
   await pool.query('SELECT l.id FROM support_lookups l JOIN client_languages p ON p.telegram_id=l.chat_id LIMIT 0');
+  await pool.query(`CREATE TABLE IF NOT EXISTS product_samples(
+    product_id BIGINT UNSIGNED NOT NULL,slot TINYINT UNSIGNED NOT NULL,
+    jpeg MEDIUMBLOB NOT NULL,PRIMARY KEY(product_id,slot)
+  ) ENGINE=InnoDB`);
   await ensureGuestInbox(pool);
   const clean=()=>pruneSupport(pool).catch(e=>console.warn('Chưa dọn được dữ liệu hỗ trợ',e.code));
   await clean();
