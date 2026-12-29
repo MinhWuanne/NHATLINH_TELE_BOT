@@ -1,3 +1,4 @@
+import {checkGuestInbox} from './integration-guests.js';
 import jpeg from 'jpeg-js';
 // Isolated integration test. Requires a disposable MySQL service on loopback.
 import assert from 'node:assert/strict';
@@ -37,6 +38,12 @@ try{
   await pool.query('DELETE FROM message_campaigns WHERE id=1');
   await pool.query(await readFile('database/migrations/012_live_support.sql','utf8'));
   await pool.query(await readFile('database/migrations/014_client_context.sql','utf8'));
+  // Simulate upgrading with an existing unapproved /start, including no prior chat record.
+  await pool.query('DROP TABLE guest_messages,guest_sessions');
+  await pool.query("INSERT INTO member_access_requests(telegram_user_id,first_name) VALUES(9000000001,'Guest')");
+  const {ensureGuestInbox}=await import('../src/services/guest-inbox.js');
+  await ensureGuestInbox(pool);
+  await ensureGuestInbox(pool);
   const pc=supervisor({demo:true}),cloud=supervisor({demo:true});
   const probe=async()=>'123/456';
   const first=coordinator(pool,pc,'personal',probe);
@@ -94,6 +101,12 @@ try{
   const a=(await request('/login',owner)).cookie;
   const b=(await request('/login',staff)).cookie;
   const m=(await request('/login',manager)).cookie;
+  const legacy=(await request('/inbox',{id:-9000000001},m)).data;
+  assert.equal(legacy.selected.username,'Guest');
+  assert.ok(legacy.selected.pending);
+  assert.equal((await request('/status',{},a)).data.pending,1);
+  await pool.query('DELETE FROM guest_sessions WHERE chat_id=9000000001');
+  await pool.query('DELETE FROM member_access_requests WHERE telegram_user_id=9000000001');
   const photo=jpeg.encode({width:32,height:32,data:Buffer.alloc(4096,192)}).data.toString('base64');
   const draft={name:'Mẫu',message:'Hàng mới',when:'2099-01-01T12:00',photo};
   await request('/draft',{...draft,photo:'not-an-image'},b,400);
@@ -197,8 +210,9 @@ try{
     return {message_id:10000+calls.length};
   };
   const from={id:chat,first_name:'Test',is_bot:false};
-  function updateBot(n,text,button,picture=false){
-    const message={message_id:n,from,chat:{id:chat,type:'private'},date:1,text,
+  function updateBot(n,text,button,picture=false,source=from){
+    const from=source;
+    const message={message_id:n,from,chat:{id:from.id,type:'private'},date:1,text,
       entities:text.startsWith('/')?[{offset:0,length:text.length,type:'bot_command'}]:[]};
     if(picture){
       delete message.text;message.caption=text;
@@ -207,6 +221,7 @@ try{
     return clientBot.handleUpdate({update_id:n,...(button?{callback_query:{from,id:String(n),message,data:button}}:{message})});
   }
   try{
+    await checkGuestInbox({pool,workerPool,request,updateBot,calls,reply,inbox,owner:a,manager:m,staff:b,photo});
     await updateBot(48,'/start');
     assert.ok(calls.at(-1).args.reply_markup.inline_keyboard.flat().some(b=>b.callback_data==='client:lang:en'));
     await updateBot(101,'','client:lang:en');

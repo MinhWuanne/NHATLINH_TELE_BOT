@@ -36,6 +36,17 @@ Bản 015 dùng chung [bộ tìm kiếm](../src/shared/search.js) cho bot khách
 - Trong tra cứu, danh mục và mục đã lưu, tên hàng hiển thị ở nội dung tin nhắn, tự xuống dòng theo chiều rộng màn hình. Bấm số tương ứng để mở sản phẩm. Mỗi trang tối đa 5 sản phẩm kể cả khi PRODUCTS_PER_PAGE lớn hơn 5. Danh mục, tên, mô tả và thông số giữ nguyên dữ liệu nhập. Tin nhắn do nhân viên soạn và thông báo không tự dịch.
 - Nếu không có kết quả, khách có thể bấm **Nhờ nhân viên tìm giúp**. Khách không cần bấm nút này để quản lý thấy từ khóa.
 
+## Hộp thư → Khách mới
+
+Từ bản 014, sao lưu MySQL và khởi động lại bằng `npm run web`. Web Admin tự tạo hai bảng của [015_guest_inbox.sql](../database/migrations/015_guest_inbox.sql). Nếu tài khoản chạy web thiếu quyền tạo bảng, hãy dùng tài khoản quản trị cơ sở dữ liệu chạy tệp này trên đúng database trước khi khởi động. Khi khởi động, hệ thống đồng bộ các yêu cầu đã lưu. Khách đang chờ duyệt không cần gửi lại `/start`.
+
+1. Đăng nhập Web Admin bằng quyền Quản lý hoặc Super Admin. Chọn **Hộp thư → Khách mới** để xem yêu cầu chờ duyệt và các trường hợp cần kiểm tra việc gửi tài khoản. Đối chiếu tên và Telegram ID trước khi thao tác.
+2. Chọn khách và gửi tin nhắn hoặc ảnh để bắt đầu trò chuyện bằng bot. Khách có thể trả lời ngay trong Telegram. Chỉ một quản trị viên phụ trách một phiên. Khách gửi `/start` để kết thúc chat và quay về bot.
+3. Chọn **Duyệt và cấp tài khoản** rồi xác nhận. Bot gửi tài khoản và mật khẩu riêng cho Telegram ID đã chọn. Hộp thư không hiển thị mật khẩu. Nếu chưa xác nhận được việc gửi, hãy kiểm tra với khách trước khi chọn **Cấp mật khẩu mới và gửi lại**. Thao tác này làm mất hiệu lực mật khẩu cũ.
+4. Khách bấm **Đăng nhập** trên Telegram và nhập lần lượt tài khoản, mật khẩu. Bot tạm dừng chat khi khách đăng nhập. Chỉ sau khi đăng nhập thành công khách mới tra cứu được sản phẩm. Dùng bộ lọc **Chưa đăng nhập** để tìm người đã được cấp tài khoản nhưng chưa đăng nhập.
+
+Không yêu cầu khách gửi thông tin đăng nhập qua chat. Lịch sử chat trước đăng nhập được lưu riêng và áp dụng cùng giới hạn lưu tin hỗ trợ.
+
 ## Hộp thư và hỗ trợ trực tiếp
 
 - Trên Web Admin, nhãn **cần giúp** đếm khách đã đăng nhập có lượt tìm mới nhất trong 15 phút qua không ra kết quả, chưa mở sản phẩm khác, chưa được trả lời và chưa có người tiếp quản. Lọc **Không có kết quả**, bấm tên khách rồi đọc các lượt tìm và phản hồi tóm tắt của bot. Ví dụ khách nhập `winsvr 2016` và không tìm thấy hàng, bạn có thể hỏi “Anh/chị cần Windows Server phiên bản nào?” và bấm **Gửi và tiếp quản**. Nhãn VI hoặc EN cho biết ngôn ngữ khách chọn.

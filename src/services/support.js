@@ -1,3 +1,4 @@
+import {guestId,guestThreads,guestHistory,replyGuest,releaseGuest,pruneGuests} from './guest-inbox.js';
 import {choosePhoto,prepareReply,saveReference} from './support-photo.js';
 
 // Keep one snapshot, never a transcript of bot activity. All live transitions
@@ -157,12 +158,16 @@ export async function inbox(pool,id,known){
     // Recency only affects the inbox filters. A valid member session allows first contact.
     t.available=!!t.signed_in;
   }
-  threads.sort((a,b)=>Number(b.missed)-Number(a.missed));
+  const guests=await guestThreads(pool,HISTORY_DAYS);
+  threads.push(...guests);
+  const priority=t=>t.agent?5:t.delivery==='RECEIVED'?4:t.pending?3:t.missed?2:t.available?1:0;
+  threads.sort((a,b)=>priority(b)-priority(a));
   const selected=threads.find(x=>x.id===id)||(!id?threads[0]:undefined);
   if(!selected)return {threads,messages:[],days:HISTORY_DAYS};
   // Unchanged polls skip message bodies. Refresh periodically for retention and late delivery updates.
   const cursor=[selected.id,selected.latest,selected.delivery,selected.context_id,selected.signed_in,Math.floor(Date.now()/60000)].join('/');
   if(known===cursor)return {threads,selected,cursor,days:HISTORY_DAYS};
+  if(selected.guest)return {threads,selected,cursor,lookups:[],messages:await guestHistory(pool,selected.id,HISTORY_DAYS),days:HISTORY_DAYS};
   const [messages]=await pool.execute(`SELECT m.id,m.body,m.delivery,m.operator_id,m.created_at,
     EXISTS(SELECT 1 FROM support_photos p WHERE p.message_id=m.id) AS has_photo
     FROM support_messages m JOIN member_accounts a ON a.id=m.account_id AND a.telegram_user_id=m.chat_id
@@ -171,6 +176,7 @@ export async function inbox(pool,id,known){
 }
 
 export async function reply(pool,send,actor,input,sendPhoto){
+  if(guestId(input.id))return replyGuest(pool,send,actor,input,sendPhoto,LIVE_MINUTES,HISTORY_DAYS);
   const {id,last,liveId}=input;
   const {text,bytes}=prepareReply(input);
   const {chat,row,session}=await withMember(pool,id,async(c,chat,state)=>{
@@ -213,6 +219,7 @@ export async function reply(pool,send,actor,input,sendPhoto){
 }
 
 export async function release(pool,actor,{id,liveId}){
+  if(guestId(id))return releaseGuest(pool,actor,{id,liveId});
   return withMember(pool,id,async(c,chat,state)=>{
     if(!state?.live||state.live_id!==liveId||state.operator_id!==actor)
       throw Error('Bạn không phụ trách phiên này hoặc phiên đã kết thúc.');
@@ -223,6 +230,7 @@ export async function release(pool,actor,{id,liveId}){
 
 // Run periodically, independent of the web inbox being open.
 export async function pruneSupport(pool){
+  await pruneGuests(pool,HISTORY_DAYS);
   await pool.query('DELETE FROM support_lookups WHERE created_at<=CURRENT_TIMESTAMP-INTERVAL 1 DAY');
   await pool.query(`DELETE FROM support_messages WHERE created_at<CURRENT_TIMESTAMP-INTERVAL ${HISTORY_DAYS} DAY LIMIT 5000`);
   await pool.query(`DELETE m FROM support_messages m JOIN (
@@ -241,6 +249,7 @@ export async function deleteMember(pool,actor,{id,username}){
     if(!member||member.username!==username)throw Error('Sai tên xác nhận hoặc tài khoản đã thay đổi.');
     const tg=member.telegram_user_id;
     if(tg){
+      await c.execute('DELETE FROM guest_sessions WHERE chat_id=?',[tg]);
       await c.execute('DELETE FROM client_languages WHERE telegram_id=?',[tg]);
       await c.execute('DELETE FROM member_access_requests WHERE telegram_user_id=?',[tg]);
       await c.execute('DELETE f FROM user_favorites f JOIN bot_users u ON u.id=f.bot_user_id WHERE u.telegram_id=?',[tg]);

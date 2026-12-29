@@ -27,7 +27,13 @@ export async function saveReference(c,id,fileId){
 
 // The browser may request a message, never a Telegram file ID or a download URL.
 export async function readChatPhoto(pool,telegram,{id,messageId},days){
-  if(![id,messageId].every(n=>Number.isSafeInteger(n)&&n>0))throw Error('Thiếu mã hội thoại hoặc tin nhắn.');
+  if(!Number.isSafeInteger(id)||!id||!Number.isSafeInteger(messageId)||messageId<=0)throw Error('Thiếu mã hội thoại hoặc tin nhắn.');
+  if(id<0){
+    const {guestPhoto}=await import('./guest-inbox.js');
+    const ref=await guestPhoto(pool,id,messageId,days);
+    if(!ref)throw Error('Ảnh không còn trong hội thoại.');
+    return downloadChatPhoto(telegram,ref);
+  }
   const [[row]]=await pool.execute(`SELECT p.telegram_file_id FROM support_photos p
     JOIN support_messages m ON m.id=p.message_id
     JOIN member_accounts a ON a.id=m.account_id AND a.telegram_user_id=m.chat_id
@@ -35,8 +41,12 @@ export async function readChatPhoto(pool,telegram,{id,messageId},days){
       AND (SELECT COUNT(*) FROM support_messages newer WHERE newer.account_id=m.account_id
         AND newer.chat_id=m.chat_id AND newer.id>m.id)<100`,[id,messageId,days]);
   if(!row)throw Error('Ảnh không còn trong hội thoại.');
+  return downloadChatPhoto(telegram,row.telegram_file_id);
+}
+
+async function downloadChatPhoto(telegram,ref){
   try{
-    const url=await telegram.getFileLink(row.telegram_file_id);
+    const url=await telegram.getFileLink(ref);
     if(url.origin!=='https://api.telegram.org'||!url.pathname.startsWith('/file/bot'))throw Error();
     const res=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(15000)});
     if(!res.ok||Number(res.headers.get('content-length'))>MAX_DOWNLOAD){
