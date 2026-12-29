@@ -354,6 +354,11 @@ function systemPage(){
   })();
 }
 dialog.onclose=()=>$('#modal').replaceChildren();
+function showPending(count){
+  const badge=$('#pendingCount');
+  badge.hidden=!count;
+  badge.textContent=count?count+' chờ duyệt':'';
+}
 function showMissed(count){
   const badge=$('#missedCount');
   badge.hidden=!count;
@@ -364,7 +369,7 @@ async function health(){
   const current=await api('status');
   if(!data)return;
   state=current;
-  showMissed(current.missed);
+  showMissed(current.missed);showPending(current.pending);
   $('#health').textContent='Telegram · '+(statuses[state.status]||state.status)+' · '+state.selected;
   $('#toggle').textContent=state.desired?'Tạm dừng bot':'Khởi chạy bot';
   $('#toggle').disabled=state.status==='STOPPING';
@@ -396,17 +401,23 @@ function inboxPage(){
   page.innerHTML=heading('Hộp thư Telegram','<small id="syncState" role="status"></small> <button id="sync">Làm mới</button>')+
     `<div class="inbox">
       <aside class="panel">
-        <label for="who">Phiên khách hàng</label>
-        <input type="search" id="who" placeholder="Tên, từ khóa hoặc sản phẩm">
+        <button type="button" id="newGuests" aria-pressed="false">Khách mới <span id="guestTotal">0</span></button>
+        <label for="who">Tìm khách hàng</label>
+        <input type="search" id="who" placeholder="Tên, @username, Telegram ID…">
         <select id="queue" aria-label="Lọc cuộc trò chuyện">
-          <option value="">Tất cả</option><option value="available">Có thể nhắn</option><option value="home">Vừa mở menu</option><option value="recent">Vừa tương tác</option>
+          <option value="">Tất cả</option><option value="new">Khách mới · Chờ duyệt</option><option value="guest">Chưa đăng nhập</option><option value="available">Có thể nhắn</option><option value="home">Vừa mở menu</option><option value="recent">Vừa tương tác</option>
           <option value="missed">Không có kết quả</option><option value="wait">Chờ phản hồi</option><option value="mine">Tôi phụ trách</option>
         </select>
         <div id="threads"></div>
       </aside>
-      <section class="panel">
+      <p hidden id="chooseThread">Chọn khách trong danh sách để xem hội thoại.</p>
+      <section class="panel" id="conversation">
         <div class="chatHead"><div><h2 id="person">Chọn cuộc trò chuyện</h2><small id="presence"></small></div>
           <button hidden id="release">Trả lại cho bot</button></div>
+        <div id="guestCard" hidden>
+          <div><b id="guestStatus"></b><div id="guestIdentity"></div><small id="guestDate"></small></div>
+          <button class="primary" id="approveGuest">Duyệt và cấp tài khoản</button>
+        </div>
         <div id="context" hidden></div>
         <small class="feedLegend">10 lượt tra cứu gần nhất trong 24 giờ và tin nhắn hỗ trợ</small>
         <div id="feed" role="log" aria-label="Nội dung hỗ trợ"></div>
@@ -468,7 +479,8 @@ function inboxPage(){
   }
   const mine=t=>t.agent===data.user.id;
   const waiting=t=>t.delivery==='RECEIVED';
-  const label=t=>!t.signed_in?'Đã đăng xuất':mine(t)?'Tôi phụ trách':t.agent?'NV '+t.agent:
+  const label=t=>t.guest?(t.signing_in?'Đang đăng nhập':mine(t)?'Tôi phụ trách':t.agent?'NV '+t.agent:
+    waiting(t)?'Chờ phản hồi':t.pending?'Chờ duyệt':t.retry?'Cần gửi lại':'Chưa đăng nhập'):!t.signed_in?'Đã đăng xuất':mine(t)?'Tôi phụ trách':t.agent?'NV '+t.agent:
     t.missed?'Không có kết quả':waiting(t)?'Chờ phản hồi':t.recent&&t.activity==='HOME'?'Vừa mở menu':t.recent?'Vừa tương tác':t.available?'Có thể nhắn':'Lịch sử';
   function age(t){
     const s=t.seconds_ago;
@@ -479,22 +491,33 @@ function inboxPage(){
   function renderList(){
     const q=$('#who').value.trim().toLowerCase(),filter=$('#queue').value;
     const queues={
+      new:t=>!!t.pending||!!t.retry,guest:t=>t.guest,
       available:t=>t.available&&(!t.agent||mine(t)),
       home:t=>t.recent&&t.activity==='HOME'&&!t.agent,
       recent:t=>t.recent,missed:t=>t.missed,wait:waiting,mine
     };
-    const visible=threads.filter(t=>[t.username,t.keyword,t.product,t.sku].some(v=>String(v??'').toLowerCase().includes(q))&&
+    const visible=threads.filter(t=>[t.username,t.handle&&'@'+t.handle,t.telegram_id,t.member_name,t.keyword,t.product,t.sku].some(v=>String(v??'').toLowerCase().includes(q))&&
       (!filter||queues[filter](t)));
+    const total=threads.filter(queues.new).length;
+    $('#guestTotal').textContent=total;
+    $('#newGuests').setAttribute('aria-pressed',String(filter==='new'));
+    $('#conversation').hidden=!visible.some(t=>t.id===selected?.id);
+    $('#chooseThread').hidden=!$('#conversation').hidden;
     $('#threads').innerHTML=visible.map(t=>
       '<button class="thread '+(t.id===selected?.id?'on':'')+'" data-thread="'+t.id+'">'+
       '<b>'+esc(t.username)+'</b><small>'+esc(age(t))+'</small>'+
       '<span class="pill '+(waiting(t)||t.missed?'out':t.recent||t.agent?'ok':'')+'">'+esc(label(t))+'</span>'+
       (waiting(t)&&t.agent?'<small class="newMsg">Tin mới</small>':'')+
-      '<span class="threadPreview">'+esc(t.missed?t.keyword:waiting(t)?t.preview||'Ảnh':t.keyword||t.preview||t.product)+'</span></button>').join('')||
+      '<span class="threadPreview">'+esc(t.guest?(t.handle?'@'+t.handle+' · ':'')+t.telegram_id:t.missed?t.keyword:waiting(t)?t.preview||'Ảnh':t.keyword||t.preview||t.product)+'</span></button>').join('')||
       '<p>'+(threads.length?'Không có phiên phù hợp.':'Chưa có thành viên đăng nhập hoặc tin nhắn gần đây.')+'</p>';
   }
   $('#who').oninput=renderList;
   $('#queue').onchange=renderList;
+  $('#newGuests').onclick=()=>{
+    $('#who').value='';
+    $('#queue').value=$('#queue').value==='new'?'':'new';
+    renderList();
+  };
   async function refresh(id=selected?.id){
     if(busy||sending||!current())return;
     busy=true;
@@ -512,6 +535,17 @@ function inboxPage(){
       $('#person').textContent=t?t.username+(t.lang==='en'?' · EN':' · VI'):'Chọn cuộc trò chuyện';
       const action={HOME:'Trang chủ',BROWSE:'Đang duyệt',SEARCH:'Tìm sản phẩm',PRODUCT:'Tra cứu sản phẩm',SUPPORT:'Nhắn hỗ trợ'};
       $('#presence').textContent=t?[label(t),action[t.activity],age(t)].filter(Boolean).join(' · '):'';
+      showPending(threads.filter(x=>x.pending).length);
+      $('#guestCard').hidden=!t?.guest;
+      $('.feedLegend').textContent=t?.guest?'Tin nhắn trước khi đăng nhập':'10 lượt tra cứu gần nhất trong 24 giờ và tin nhắn hỗ trợ';
+      if(t?.guest){
+        $('#guestIdentity').textContent=(t.handle?'@'+t.handle+' · ':'')+'Telegram ID · '+t.telegram_id;
+        $('#guestDate').textContent='Mở bot · '+new Date(t.started_at).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'});
+        $('#guestStatus').textContent=t.pending?'Đang chờ duyệt':t.retry?'Chưa xác nhận được việc gửi mật khẩu':'Tài khoản · '+t.member_name;
+        const approval=$('#approveGuest');
+        approval.hidden=!(t.pending||t.retry)||!!t.signing_in||!!t.agent&&!mine(t);
+        approval.textContent=t.retry?'Cấp mật khẩu mới và gửi lại':'Duyệt và cấp tài khoản';
+      }
       $('#context').hidden=!t?.product&&!t?.missed;
       $('#context').classList.toggle('missing',!!t?.missed);
       $('#context').textContent=t?.missed?'Không có kết quả cho “'+t.keyword+'” · Bạn có thể gửi tin để hỗ trợ.':
@@ -521,15 +555,18 @@ function inboxPage(){
       if(r.messages){
         last=r.messages.at(-1)?.id??null;
         feed.innerHTML=transcript(r.messages,r.lookups||[])||
-          '<p>'+(t?'Chưa có tra cứu hay tin hỗ trợ trong thời gian lưu.':'Chọn một khách để xem phiên và hỗ trợ.')+'</p>';
+          '<p>'+(t?.guest?'Bạn có thể chào khách ngay, không cần đợi khách đăng nhập.':t?'Chưa có tra cứu hay tin hỗ trợ trong thời gian lưu.':'Chọn một khách để xem phiên và hỗ trợ.')+'</p>';
         if(changed||bottom)feed.scrollTop=feed.scrollHeight;
       }
       end.hidden=!t||!mine(t);
+      end.textContent=t?.guest?'Kết thúc chat':'Trả lại cho bot';
       $('#answer').hidden=!t?.available||!!t.agent&&!mine(t);
       updateComposer();
       send.textContent=t&&mine(t)?'Gửi tin':'Nhắn bằng bot';
       $('#retention').textContent='Giữ tối đa 100 tin trong '+r.days+' ngày';
-      $('#chatHint').textContent=!t?'':!t.available?'Chỉ đọc. Khách đã rời phiên hoặc chưa đăng nhập.':
+      $('#chatHint').textContent=!t?'':t.signing_in?'Khách đang đăng nhập. Hộp thư tạm ngừng nhận tin.':!t.available?'Chỉ đọc. Khách đã rời phiên hoặc chưa đăng nhập.':
+        t.guest&&!t.agent?'Nhắn trực tiếp bằng bot. Khách chỉ có thể tra cứu sau khi đăng nhập.':
+        t.guest&&mine(t)?'Khách có thể trả lời bằng chữ hoặc ảnh. Không yêu cầu khách gửi mật khẩu hoặc OTP.':
         mine(t)?'Bạn đang nhắn bằng bot. Khách có thể gửi chữ hoặc ảnh. Bot tra cứu lại khi khách gõ /start hoặc sau 15 phút không có tin nhắn.':
         t.agent?'Nhân viên '+t.agent+' đang hỗ trợ khách này.':
         'Khách nhận đúng nội dung bạn gửi từ bot, không cần bấm yêu cầu hỗ trợ. Tin đầu tiên tạm dừng tra cứu tự động.';
@@ -544,11 +581,31 @@ function inboxPage(){
     if((input.value||attachment.attached||attachment.busy)&&!confirm('Bỏ nội dung đang soạn và ảnh đính kèm?'))return;
     await refresh(id);
   });
+  bind('#approveGuest',async()=>{
+    const t=selected;
+    if(!t?.guest||(!t.pending&&!t.retry)||busy||sending)return;
+    const action=t.retry?'Tạo mật khẩu mới, vô hiệu mật khẩu cũ và gửi lại':'Duyệt và gửi tài khoản qua bot';
+    const identity=t.username+(t.handle?' (@'+t.handle+')':'');
+    if(!confirm(action+' cho '+identity+'?\nTelegram ID · '+t.telegram_id+'\nHãy xác minh đúng người trước khi tiếp tục.'))return;
+    sending=true;
+    $('#approveGuest').disabled=true;
+    try{
+      const result=await api('approve-guest',{id:t.id,confirmId:String(t.telegram_id),retry:!!t.retry});
+      if(!current())return;
+      // Keep the same customer selected when approval removes them from the pending queue.
+      if($('#queue').value==='new')$('#queue').value='guest';
+      note(data.demo?'Mô phỏng duyệt thành công. Không gửi tin thật.':result.delivered?
+        'Đã gửi thông tin đăng nhập cho '+identity+'.':'Đã cấp tài khoản. Chưa xác nhận được việc gửi. Kiểm tra với khách trước khi cấp lại.');
+    }finally{
+      sending=false;
+      if(current()){$('#approveGuest').disabled=false;await refresh(t.id)}
+    }
+  });
   async function submit(path){
     if(!selected||sending)return;
     if(busy)return note('Đang đồng bộ, vui lòng bấm lại sau giây lát.');
     const {id,live_id:liveId}=selected;
-    if(path==='release'&&!confirm('Kết thúc hỗ trợ cho '+selected.username+' và bật lại tra cứu?'))return;
+    if(path==='release'&&!confirm('Kết thúc hỗ trợ cho '+selected.username+'?'))return;
     if(path==='reply'&&send.disabled)return;
     sending=input.disabled=send.disabled=end.disabled=true;
     try{

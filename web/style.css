@@ -112,3 +112,10 @@ td .buttons{margin:0}
 .productEvent{align-self:center;max-width:95%;overflow-wrap:anywhere;color:#405762;font-size:14px}
 #feed .bubble{flex:none}
 #missedCount{display:inline-block;padding:1px 7px;border-radius:16px;font-size:12px;color:#733000;background:#ffdba5}
+
+#pendingCount,#guestTotal{display:inline-block;border-radius:16px;background:#ffdfad;color:#713b00;padding:2px 8px;font-size:12px}
+#newGuests{display:flex;align-items:center;justify-content:space-between;width:100%;margin-bottom:14px;color:var(--accent);background:#edf9f4;border-color:#a6d7c8}
+#newGuests[aria-pressed=true]{background:var(--accent);color:white}
+#guestCard{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px;margin:12px 0;border-radius:12px;background:#eaf7f2;overflow-wrap:anywhere}
+#guestIdentity{font-size:14px;margin:2px 0}
+#chooseThread{text-align:center;padding:36px 10px}

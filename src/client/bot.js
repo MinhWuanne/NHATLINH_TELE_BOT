@@ -1,7 +1,8 @@
+import {markStart,pauseGuest,receiveGuest} from '../services/guest-inbox.js';
 import {publicCategory} from '../shared/catalog-profile.js';
 import {browse} from './browse.js';
 import {choosePhoto} from '../services/support-photo.js';
-import { routeCustomer, productViewed, recordLookup } from '../services/support.js';
+import { LIVE_MINUTES, routeCustomer, productViewed, recordLookup } from '../services/support.js';
 import { Telegraf, Markup } from 'telegraf';
 import { env } from '../config/env.js';
 import { pool } from '../db/pool.js';
@@ -70,6 +71,21 @@ clientBot.use(async (ctx, next) => {
   if (/^\/(start|consent|stop)(?:@\w+)?(?:\s|$)/i.test(commandText)) return next();
 
   const assignedAccount = await getMemberAccountForTelegram(ctx.from.id);
+  const account=assignedAccount&&Number(assignedAccount.is_active)?await getAuthorizedMember(ctx.from.id):null;
+  // Only a private chat already opened by an operator can receive guest messages.
+  // Never pass login steps, commands or catalogue callbacks to the guest inbox.
+  if(!account&&!authFlows.has(ctx.from.id)&&(!assignedAccount||Number(assignedAccount.is_active))){
+    if(/^\/endchat(?:@\w+)?$/i.test(commandText)){
+      await pauseGuest(pool,ctx.from.id);
+      return ctx.reply(tr(ctx,'Đã kết thúc trò chuyện. Gửi /start để tiếp tục.','Chat ended. Send /start to continue.'));
+    }
+    const plain=commandText&&!commandText.startsWith('/');
+    const photoId=choosePhoto(ctx.message?.photo);
+    if(plain||photoId){
+      const text=photoId?ctx.message.caption||'':commandText;
+      if(await receiveGuest(pool,ctx.from.id,{messageId:ctx.message.message_id,text,photoId},LIVE_MINUTES))return;
+    }
+  }
   if (!assignedAccount) {
     authFlows.delete(ctx.from.id);
     if (ctx.callbackQuery) {
@@ -88,7 +104,6 @@ clientBot.use(async (ctx, next) => {
     return;
   }
 
-  const account = await getAuthorizedMember(ctx.from.id);
   if (account) {
     ctx.state.memberAccount = account;
     if(ctx.chat?.type!=='private'||authFlows.has(ctx.from.id))return next();
@@ -215,6 +230,7 @@ screen('help','help',ctx=>renderScreen(ctx,help(ctx),Markup.inlineKeyboard([home
 
 clientBot.start(async ctx=>{
   await upsertTelegramContact(ctx.from);
+  await markStart(pool,ctx.from.id);
   authFlows.delete(ctx.from.id);
   pendingCategorySearch.delete(ctx.from.id);
   const account=await getAuthorizedMember(ctx.from.id);
@@ -229,8 +245,8 @@ clientBot.start(async ctx=>{
     return ctx.reply(tr(ctx,'🔐 Đã cấp quyền. Đăng nhập để tiếp tục.','🔐 Access granted. Sign in to continue.'),loginKeyboard(ctx));
   }
   const name=[ctx.from.first_name,ctx.from.last_name].filter(Boolean).join(' ');
-  return ctx.reply(tr(ctx,'👋 Nhật Linh · Đăng ký truy cập\n\nĐã gửi yêu cầu cho quản trị viên. Bạn sẽ nhận thông báo tại đây khi được duyệt.',
-    '👋 Nhật Linh · Request access\n\nYour request has been sent. We will notify you here when approved.')+
+  return ctx.reply(tr(ctx,'👋 Nhật Linh · Đăng ký truy cập\n\nĐã gửi yêu cầu cho quản trị viên. Nhân viên có thể nhắn cho bạn tại đây. Đăng nhập sau khi được cấp tài khoản để tra cứu sản phẩm.',
+    '👋 Nhật Linh · Request access\n\nYour request has been sent. Staff can message you here. Sign in after approval to browse products.')+
     '\n\n'+name+(ctx.from.username?' · @'+ctx.from.username:'')+'\nTelegram ID · '+ctx.from.id,Markup.inlineKeyboard([switchButton(ctx)]));
 });
 
@@ -287,6 +303,7 @@ screen('logout','logout',async ctx=>{
 clientBot.command('login',ctx=>ctx.reply(tr(ctx,'Nhấn nút để đăng nhập.','Tap below to sign in.'),loginKeyboard(ctx)));
 clientBot.action('client:login',async ctx=>{
   await ctx.answerCbQuery();
+  await pauseGuest(pool,ctx.from.id,true);
   authFlows.set(ctx.from.id,{step:'username',updatedAt:Date.now()});
   return ctx.reply(tr(ctx,'Nhập tên đăng nhập được cấp:','Enter your assigned username:'));
 });
@@ -483,6 +500,7 @@ clientBot.on('text', async ctx => {
     const value = ctx.message.text.trim();
     if (authFlow.step === 'username') {
       if (!value || value.startsWith('/')) return ctx.reply(tr(ctx,'Vui lòng nhập tên đăng nhập hợp lệ.',"Please enter a valid username."));
+      await pauseGuest(pool,ctx.from.id,true);
       authFlows.set(ctx.from.id, { step: 'password', username: value, updatedAt: Date.now() });
       return ctx.reply(tr(ctx,'Nhập mật khẩu tài khoản:',"Enter your password:"));
     }
@@ -490,8 +508,10 @@ clientBot.on('text', async ctx => {
       authFlows.delete(ctx.from.id);
       try { await ctx.deleteMessage(); } catch {}
       const ok = await verifyMemberLogin(authFlow.username, value, ctx.from.id);
+      if(!ok)await pauseGuest(pool,ctx.from.id);
       if (!ok) return ctx.reply(tr(ctx,'❌ Thông tin đăng nhập không đúng hoặc Telegram này chưa được Admin cấp quyền. Vui lòng kiểm tra username, mật khẩu và liên hệ Admin nếu cần đặt lại mật khẩu.',"❌ Sign-in failed. Check your username and password or contact an administrator for access."));
       await establishMemberSession(authFlow.username, ctx.from.id);
+      await pauseGuest(pool,ctx.from.id);
       const member=await getAuthorizedMember(ctx.from.id);
       if(member)await routeCustomer(pool,member.id,ctx.from.id,{exit:true});
       await userId(ctx);

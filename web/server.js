@@ -1,3 +1,4 @@
+import {ensureGuestInbox,pendingGuests,guestId} from '../src/services/guest-inbox.js';
 import {languageOf} from '../src/services/client-language.js';
 import {prepareReply,readChatPhoto} from '../src/services/support-photo.js';
 import {parseAlbum} from '../src/services/campaign-photo.js';
@@ -32,6 +33,8 @@ const products=options=>demo?sample:db.products(options);
 const key=randomBytes(32).toString('hex');
 let demoMembers=Array.from({length:23},(_,i)=>({id:i+1,username:'khach_mau_'+(i+1),is_active:i%4===3?0:1}));
 const demoChats=new Map([[1,[{id:1,body:'Mình cần kiểm tra tồn kho mẫu MCB-32.',delivery:'RECEIVED',created_at:new Date()}]],[2,[]]]);
+const demoGuest={id:-90001,telegram_id:90001,username:'Khách thử nghiệm',handle:'khach_demo',pending:true,guest:true,available:true,started_at:new Date(),lang:'vi'};
+demoChats.set(demoGuest.id,[]);
 const demoLive=new Map(),demoChatPhotos=new Map();
 const members=demo?null:await import('../src/services/member-auth.service.js');
 const pool=demo?null:(await import('../src/db/pool.js')).pool;
@@ -76,6 +79,7 @@ async function api(path,d,user){
   if(path==='/status'){
     const status=demo?demoReport():await report(pool);
     if(permitted(user.role,'/inbox'))status.missed=demo?Number(!demoLive.has(2)&&!demoChats.get(2).length):await countMissed(pool);
+    if(permitted(user.role,'/inbox'))status.pending=demo?Number(demoGuest.pending):await pendingGuests(pool);
     return status;
   }
   if(path==='/control'||path==='/switch'){
@@ -105,6 +109,16 @@ async function api(path,d,user){
     demoMembers=demoMembers.filter(m=>m.id!==d.id||m.username!==d.username);
     return {};
   }
+  if(path==='/approve-guest'){
+    if(demo){
+      if(d.id!==demoGuest.id||!demoGuest.pending)throw Error('Yêu cầu không còn chờ duyệt.');
+      demoGuest.pending=false;demoGuest.member_name='member_demo';demoLive.delete(d.id);
+      return {username:demoGuest.member_name,delivered:true};
+    }
+    const telegram=await supportTelegram();
+    const {approveGuest}=await import('../src/services/guest-approval.js');
+    return approveGuest(telegram,user.id,d);
+  }
   if(path==='/inbox'){
     if(!demo)return inbox(pool,d.id,d.cursor);
     const threads=demoMembers.filter(m=>demoChats.has(m.id)).map(m=>({
@@ -115,6 +129,7 @@ async function api(path,d,user){
       agent:demoLive.has(m.id)?user.id:null,live_id:demoLive.get(m.id)??null,
       delivery:demoChats.get(m.id).at(-1)?.delivery
     }));
+    threads.push({...demoGuest,agent:demoLive.has(demoGuest.id)?user.id:null,live_id:demoLive.get(demoGuest.id)??null,seconds_ago:0});
     const selected=threads.find(t=>t.id===d.id)||threads[0];
     const lookups=selected?.id===2?[
       {query_text:'Hi',result_count:null,created_at:new Date(Date.now()-90000),products:[]},
@@ -128,7 +143,8 @@ async function api(path,d,user){
     try{
       const telegram=await supportTelegram();
       const lang=await languageOf(pool,chat);
-      await telegram.sendMessage(chat,lang==='en'?'Live chat ended. Enter a product name or SKU to search. Use /support to contact us again.':'Đã kết thúc hỗ trợ trực tiếp. Gõ tên hoặc mã hàng để tra cứu. Gửi /support nếu bạn cần nhắn thêm.');
+      if(guestId(d.id))await telegram.sendMessage(chat,lang==='en'?'Chat ended. Use /start to view your access status.':'Đã kết thúc trò chuyện. Gửi /start để xem trạng thái tài khoản.');
+      else await telegram.sendMessage(chat,lang==='en'?'Live chat ended. Enter a product name or SKU to search. Use /support to contact us again.':'Đã kết thúc hỗ trợ trực tiếp. Gõ tên hoặc mã hàng để tra cứu. Gửi /support nếu bạn cần nhắn thêm.');
       return {notified:true};
     }catch{return {notified:false}}
   }
@@ -268,6 +284,7 @@ if(!demo){
   await pool.query('SELECT telegram_file_id FROM support_photos LIMIT 0');
   await pool.query('SELECT slot FROM campaign_photos LIMIT 0');
   await pool.query('SELECT l.id FROM support_lookups l JOIN client_languages p ON p.telegram_id=l.chat_id LIMIT 0');
+  await ensureGuestInbox(pool);
   const clean=()=>pruneSupport(pool).catch(e=>console.warn('Chưa dọn được dữ liệu hỗ trợ',e.code));
   await clean();
   setInterval(clean,3600000).unref();

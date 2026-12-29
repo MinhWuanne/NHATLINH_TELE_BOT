@@ -1,3 +1,4 @@
+import {reserveWebDelivery,pauseGuest} from './guest-inbox.js';
 import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { pool } from '../db/pool.js';
@@ -106,6 +107,7 @@ export async function setMemberAccountActive(username, active, adminId) {
     const [rows] = await connection.execute('SELECT id FROM member_accounts WHERE username=? LIMIT 1 FOR UPDATE', [username]);
     if (!rows[0]) throw new Error('Không tìm thấy tài khoản.');
     await connection.execute('UPDATE member_accounts SET is_active=? WHERE id=?', [active ? 1 : 0, rows[0].id]);
+    if(!active)await connection.execute('UPDATE guest_sessions g JOIN member_accounts a ON a.telegram_user_id=g.chat_id SET g.operator_id=NULL,g.live_id=NULL,g.live_until=NULL,g.login_until=NULL WHERE a.id=?',[rows[0].id]);
     if (!active) await connection.execute('DELETE FROM support_sessions WHERE account_id=?',[rows[0].id]);
     if (!active) await connection.execute(
       'UPDATE member_account_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE account_id=? AND revoked_at IS NULL', [rows[0].id]
@@ -185,6 +187,7 @@ export async function unbindMemberTelegram(username, adminId) {
       'UPDATE member_account_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE account_id=? AND revoked_at IS NULL', [rows[0].id]
     );
     await connection.execute('DELETE FROM support_sessions WHERE account_id=?',[rows[0].id]);
+    await connection.execute('DELETE g FROM guest_sessions g JOIN member_accounts a ON a.telegram_user_id=g.chat_id WHERE a.id=?',[rows[0].id]);
     await connection.execute('UPDATE member_accounts SET telegram_user_id=NULL,pending_telegram_user_id=NULL WHERE id=?', [rows[0].id]);
     await connection.execute(
       'INSERT INTO admin_audit_logs(admin_telegram_id,action,entity_type,entity_id,new_data) VALUES(?,?,?,?,?)',
@@ -225,7 +228,7 @@ export async function listMemberAccessRequests() {
   return rows;
 }
 
-export async function approveMemberAccessRequest({ telegramId, createdBy }) {
+export async function approveMemberAccessRequest({ telegramId, createdBy, web=false }) {
   const id = String(telegramId);
   if (!/^\d+$/.test(id) || BigInt(id) <= 0n) throw new Error('Telegram ID không hợp lệ.');
   const connection = await pool.getConnection();
@@ -238,6 +241,8 @@ export async function approveMemberAccessRequest({ telegramId, createdBy }) {
     if (!requests[0]) throw new Error('Yêu cầu này không còn chờ cấp quyền. Hãy tải lại danh sách.');
     const [existing] = await connection.execute('SELECT id FROM member_accounts WHERE telegram_user_id=? LIMIT 1 FOR UPDATE',[id]);
     if (existing[0]) throw new Error('Telegram ID này đã được liên kết với một tài khoản.');
+    if(web)await reserveWebDelivery(connection,id,createdBy);
+    else await pauseGuest(connection,id);
     const username = 'member_' + randomBytes(5).toString('hex');
     const password = randomBytes(18).toString('base64url');
     const salt = randomBytes(16).toString('hex');
@@ -278,10 +283,7 @@ export async function createMemberAccountForTelegram({ username, password, teleg
       "INSERT INTO member_accounts(username,password_salt,password_hash,allowed_telegram_username,telegram_user_id,created_by) VALUES(?,?,?,NULL,?,?)",
       [normalizedUsername,salt,hash,id,String(createdBy)]
     );
-    await connection.execute(
-      "INSERT INTO member_account_sessions(account_id,telegram_user_id,revoked_at) VALUES(?,?,NULL)",
-      [insert.insertId,id]
-    );
+    // Creating a member never establishes a session. Only a successful sign-in does.
     await connection.execute("UPDATE member_access_requests SET status='APPROVED',processed_by=?,processed_at=CURRENT_TIMESTAMP WHERE telegram_user_id=? AND status='PENDING'",[String(createdBy),id]);
     await connection.execute(
       "INSERT INTO admin_audit_logs(admin_telegram_id,action,entity_type,entity_id,new_data) VALUES(?,?,?,?,?)",
@@ -335,7 +337,7 @@ export async function endMemberSession(telegramId) {
   return true;
 }
 
-export async function resetMemberPassword(username, adminId) {
+export async function resetMemberPassword(username, adminId, retryChat=null) {
   const password = randomBytes(18).toString('base64url');
   const salt = randomBytes(16).toString('hex');
   const hash = await passwordParts(password,salt);
@@ -345,6 +347,10 @@ export async function resetMemberPassword(username, adminId) {
     const [rows] = await connection.execute('SELECT id,telegram_user_id FROM member_accounts WHERE username=? LIMIT 1 FOR UPDATE',[String(username)]);
     if (!rows[0]) throw new Error('Không tìm thấy tài khoản Member.');
     if (!rows[0].telegram_user_id) throw new Error('Tài khoản chưa liên kết Telegram ID nên không thể gửi mật khẩu mới.');
+    if(retryChat!==null){
+      if(String(rows[0].telegram_user_id)!==String(retryChat))throw Error('Liên kết Telegram đã thay đổi.');
+      await reserveWebDelivery(connection,retryChat,adminId,true);
+    }else await pauseGuest(connection,rows[0].telegram_user_id);
     await connection.execute('DELETE FROM support_sessions WHERE account_id=?',[rows[0].id]);
     await connection.execute('UPDATE member_accounts SET password_salt=?,password_hash=? WHERE id=?',[salt,hash,rows[0].id]);
     await connection.execute('UPDATE member_account_sessions SET revoked_at=CURRENT_TIMESTAMP WHERE account_id=? AND revoked_at IS NULL',[rows[0].id]);
