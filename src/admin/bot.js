@@ -1,3 +1,4 @@
+import { registerTelegramCampaignUi } from './telegram-campaign-ui.js';
 import {languageOf} from '../services/client-language.js';
 import {pool} from '../db/pool.js';
 import { Telegraf, Telegram, Markup } from 'telegraf';
@@ -6,7 +7,7 @@ import { approveMemberAccessRequest, getMemberAccessRequest, listMemberAccounts,
 import { requireAdmin } from '../shared/access.js';
 import { adminHomeKeyboard, adminSectionKeyboard } from '../shared/keyboards.js';
 import { changeInventory,findInventoryProducts,getInventoryHistory,getInventoryProduct,listInventory } from '../services/inventory.service.js';
-import { createCampaignDraft,activateCampaign,updateCampaignStatus,listCampaigns,getCampaignReport } from '../services/message-campaign.service.js';
+import { createCampaignDraft,updateCampaignStatus,listCampaigns,getCampaignReport } from '../services/message-campaign.service.js';
 import { listTelegramGroups,setTelegramGroupSetting } from '../services/telegram-group.service.js';
 import { categories,categoryAdd,categoryEdit,categoryDelete,categoryRestore,products,searchProductsPage,productAdd,productEdit,productVisibility,specsVisibility,specSet,contactGet,contactSet,auditList,auditPage,searchAdminProductsPage,adminProductFilterOptions } from '../services/admin.service.js';
 export const adminBot=new Telegraf(env.adminBotToken);
@@ -52,7 +53,7 @@ const adminHelpText = [
   '/campaigns — Danh sách chiến dịch gửi tin.',
   '/campaign_create name|start|end|HH:mm|INTERVAL|days|message',
   '/campaign_create name|start|end|HH:mm|FIXED_DATES|date1,date2|message',
-  '/campaign_activate id|group_ids|private_0_or_1',
+  '/campaigns — Chọn chiến dịch để xác nhận gửi',
   '/campaign_pause id | /campaign_resume id | /campaign_cancel id',
   '',
   '1. DANH MỤC',
@@ -131,17 +132,9 @@ adminBot.command('campaign_report',async ctx=>{
   }catch(error){return fail(ctx,error);}
 });
 
-adminBot.command('campaigns', async ctx => {
-  const rows=await listCampaigns(30);
-  if(!rows.length)return ctx.reply('Chưa có chiến dịch nào.');
-  const body=rows.map(row=>
-    '#'+row.id+' · '+row.name+'\nTrạng thái: '+row.status+' | '+row.schedule_type+
-    '\nThời gian: '+String(row.start_date).slice(0,10)+' → '+String(row.end_date).slice(0,10)+
-    ' lúc '+String(row.send_time).slice(0,5)+' ('+row.timezone+')'+
-    '\nNgười nhận: '+row.recipient_count+' | Lượt gửi: '+row.schedule_count
-  ).join('\n\n');
-  return ctx.reply('📣 CHIẾN DỊCH GỬI TIN\n\n'+body);
-});
+adminBot.command('campaigns',ctx=>ctx.reply('Quản lý chiến dịch',Markup.inlineKeyboard([
+  [Markup.button.callback('Danh sách và tạo mới','admin:campaigns')]
+])));
 
 adminBot.command('campaign_create', async ctx => {
   try {
@@ -159,27 +152,11 @@ adminBot.command('campaign_create', async ctx => {
     const result=await createCampaignDraft(input,ctx.from.id);
     return ctx.reply('✅ Đã tạo chiến dịch nháp #'+result.id+' · '+name+
       '\nSố lượt gửi dự kiến: '+result.occurrenceCount+
-      '\nTiếp theo: /campaign_activate '+result.id+'|group_ids|private_0_or_1'+
-      '\nVí dụ: /campaign_activate '+result.id+'|1,2|1');
+      '\nMở /campaigns để chọn người nhận và xác nhận.');
   } catch(error){return fail(ctx,error);}
 });
 
-adminBot.command('campaign_activate', async ctx => {
-  try {
-    const fields=split(ctx.message.text.replace(/^\/campaign_activate(?:@\w+)?\s*/,''));
-    if(fields.length!==3)throw new Error('Cú pháp: /campaign_activate id|group_ids|private_0_or_1');
-    const [id,groupText,privateFlag]=fields;
-    if(!/^\d+$/.test(id) || !['0','1'].includes(privateFlag))throw new Error('ID hoặc lựa chọn người nhận không hợp lệ.');
-    const groupIds=groupText?groupText.split(',').map(value=>Number(value.trim())):[];
-    if(groupIds.some(value=>!Number.isSafeInteger(value)||value<=0))throw new Error('Danh sách group_ids không hợp lệ.');
-    const result=await activateCampaign(Number(id),{groupIds,includeConsentedPrivate:privateFlag==='1'},ctx.from.id);
-    return ctx.reply('🚀 Đã kích hoạt chiến dịch #'+id+
-      '\nNgười nhận: '+result.recipientCount+
-      '\nLượt gửi: '+result.occurrenceCount+
-      '\nLịch quá 60 giây sẽ bị bỏ qua, không gửi bù.');
-  } catch(error){return fail(ctx,error);}
-});
-
+adminBot.command('campaign_activate',ctx=>ctx.reply('Mở /campaigns để xem trước và xác nhận gửi.'));
 for(const [command,status] of [['campaign_pause','PAUSED'],['campaign_resume','SCHEDULED'],['campaign_cancel','CANCELLED']]) {
   adminBot.command(command,async ctx=>{
     try {
@@ -352,6 +329,14 @@ function getFlow(id) {
   flow.updatedAt = Date.now();
   return flow;
 }
+const handleTelegramCampaignTextFlow = registerTelegramCampaignUi({
+  adminBot,
+  renderScreen,
+  fail,
+  setFlow,
+  getFlow,
+  clearFlow: id => categoryFlows.delete(id)
+});
 const categoryMenu = (rows, includeHidden = false) => {
   const visible = rows.filter(x => includeHidden || Number(x.is_active));
   const buttons = visible.map(x => [Markup.button.callback(
@@ -550,6 +535,7 @@ adminBot.on('text', async (ctx,next) => {
  const flow=getFlow(ctx.from.id);if(!flow)return next();
  const value=ctx.message.text.trim();if(!value)return ctx.reply('Nội dung không được để trống.',adminFlowBack());
  try{
+  if(await handleTelegramCampaignTextFlow(ctx,flow,value))return;
   if(flow.step==='member-account-search'){categoryFlows.delete(ctx.from.id);return sendMemberAccountSearch(ctx,value);}
   if(flow.step==='add-name'){const id=await categoryAdd(value,flow.parentId,ctx.from.id);categoryFlows.delete(ctx.from.id);return ctx.reply('✅ Đã tạo danh mục #'+id+'.',adminSectionKeyboard('categories'));}
   if(flow.step==='edit-name'){await categoryEdit(flow.categoryId,value,ctx.from.id);categoryFlows.delete(ctx.from.id);return ctx.reply('✅ Đã đổi tên danh mục #'+flow.categoryId+'.',adminSectionKeyboard('categories'));}

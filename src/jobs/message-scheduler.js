@@ -1,10 +1,12 @@
+import {broadcast,createBudget} from './broadcast.js';
 import {sendCampaign} from '../services/campaign-photo.js';
 import { randomUUID } from 'node:crypto';
 import { pool } from '../db/pool.js';
 
-const POLL_MS=5_000;
+const POLL_MS=1_000;
 const GRACE_SECONDS=60;
 const MAX_ATTEMPTS=3;
+const budget=createBudget();
 const workerId=randomUUID();
 
 function sleep(ms){return new Promise(resolve=>setTimeout(resolve,ms));}
@@ -23,7 +25,8 @@ async function markMissedSchedules() {
      SET status='MISSED',missed_at=UTC_TIMESTAMP(),
        missed_reason='Missed send window; catch-up is disabled'
      WHERE status='PENDING'
-       AND scheduled_at < DATE_SUB(UTC_TIMESTAMP(),INTERVAL ? SECOND)`,
+       AND scheduled_at < DATE_SUB(UTC_TIMESTAMP(),INTERVAL ? SECOND)
+       AND EXISTS (SELECT 1 FROM message_campaigns c WHERE c.id=message_campaign_schedules.campaign_id AND c.status IN ('SCHEDULED','RUNNING'))`,
     [GRACE_SECONDS]
   );
   if(result.affectedRows) console.log('Campaign scheduler skipped missed occurrences:',result.affectedRows);
@@ -84,7 +87,7 @@ async function processSchedule(bot,scheduleId,isStopped) {
   [campaign.photos]=await pool.execute(
     'SELECT slot,jpeg,telegram_file_id FROM campaign_photos WHERE campaign_id=? ORDER BY slot',[campaign.id]);
   const [deliveries]=await pool.execute(
-    `SELECT d.id,d.attempt_count,r.telegram_chat_id,r.target_type,r.contact_id,r.group_id
+    `SELECT d.id,d.status,d.attempt_count,r.telegram_chat_id,r.target_type,r.contact_id,r.group_id
      FROM message_delivery_logs d
      JOIN message_campaign_recipients r ON r.id=d.campaign_recipient_id
      WHERE d.schedule_id=? AND (
@@ -92,18 +95,19 @@ async function processSchedule(bot,scheduleId,isStopped) {
      )
      ORDER BY d.id`,[scheduleId]
   );
-  for(const delivery of deliveries) {
-    if(isStopped())return;
+  const stop=()=>isStopped()||budget.blocked();
+  await broadcast(deliveries,async delivery=>{
+    if(!await budget.reserve(Math.max(1,campaign.photos.length),isStopped))return;
     const [[current]]=await pool.execute(
       'SELECT c.status FROM message_campaigns c JOIN message_campaign_schedules s ON c.id=s.campaign_id WHERE s.id=?',[scheduleId]);
-    if(!['SCHEDULED','RUNNING'].includes(current?.status))return;
+    if(!['SCHEDULED','RUNNING'].includes(current?.status) && !(current?.status==='PAUSED' && delivery.status==='PENDING'))return;
     const attempt=Number(delivery.attempt_count)+1;
     const [claim]=await pool.execute(
       `UPDATE message_delivery_logs SET status='SENDING',attempt_count=?,last_error=NULL
        WHERE id=? AND (status='PENDING' OR (status='FAILED' AND next_retry_at<=UTC_TIMESTAMP()))`,
       [attempt,delivery.id]
     );
-    if(!claim.affectedRows) continue;
+    if(!claim.affectedRows) return;
     let submitted=false;
     try {
       if(delivery.target_type==='PRIVATE') {
@@ -115,7 +119,7 @@ async function processSchedule(bot,scheduleId,isStopped) {
         );
         if(!consent) {
           await pool.execute("UPDATE message_delivery_logs SET status='SKIPPED',next_retry_at=NULL,last_error='Marketing consent revoked or contact blocked' WHERE id=? AND status='SENDING'",[delivery.id]);
-          continue;
+          return;
         }
       }
       if(delivery.target_type==='GROUP'){
@@ -124,8 +128,14 @@ async function processSchedule(bot,scheduleId,isStopped) {
           [delivery.group_id,delivery.telegram_chat_id]);
         if(!allowed){
           await pool.execute("UPDATE message_delivery_logs SET status='SKIPPED',next_retry_at=NULL WHERE id=?",[delivery.id]);
-          continue;
+          return;
         }
+      }
+      const [[latest]]=await pool.execute('SELECT status FROM message_campaigns WHERE id=?',[campaign.id]);
+      if(stop() || latest?.status==='CANCELLED' ||
+          (delivery.status==='FAILED' && latest?.status==='PAUSED')){
+        await pool.execute("UPDATE message_delivery_logs SET status=?,attempt_count=attempt_count-1 WHERE id=? AND status='SENDING'",[delivery.status,delivery.id]);
+        return;
       }
       submitted=true;
       const response=await sendCampaign(bot.telegram,String(delivery.telegram_chat_id),campaign);
@@ -144,8 +154,9 @@ async function processSchedule(bot,scheduleId,isStopped) {
       }
     } catch(error) {
       // Never automatically repeat a request with an unknown Telegram outcome.
+      if(error?.response?.error_code===429)budget.pause(Number(error.response.parameters?.retry_after)||1);
       const delay=attempt<MAX_ATTEMPTS && (!submitted||error?.response?.error_code===429)
-        ? retryDelay(error,attempt) : null;
+        ? retryDelay(error,attempt) ?? (error?.response?.error_code===429?1000:null) : null;
       await pool.execute(
         `UPDATE message_delivery_logs SET status='FAILED',next_retry_at=?,
           last_error=? WHERE id=? AND status='SENDING'`,
@@ -153,9 +164,7 @@ async function processSchedule(bot,scheduleId,isStopped) {
          String(error?.description || error?.message || 'Telegram send failed').slice(0,4000),delivery.id]
       );
     }
-    // Allow time for each individual message inside a media group.
-    await sleep(40*Math.max(1,campaign.photos.length));
-  }
+  },stop);
 
   const [[remaining]]=await pool.execute(
     `SELECT
@@ -194,7 +203,7 @@ export function startCampaignScheduler(bot,guard=async()=>{}) {
       await claimDueSchedules();
       const [processing]=await pool.execute(
         `SELECT s.id FROM message_campaign_schedules s JOIN message_campaigns c ON c.id=s.campaign_id
-         WHERE s.status='PROCESSING' AND c.status<>'PAUSED' ORDER BY s.scheduled_at,s.id LIMIT 20`
+         WHERE s.status='PROCESSING' ORDER BY s.scheduled_at,s.id LIMIT 20`
       );
       for(const row of processing){if(stopped)break;await guard();await processSchedule(bot,row.id,()=>stopped)}
       await finalizeCampaigns();
