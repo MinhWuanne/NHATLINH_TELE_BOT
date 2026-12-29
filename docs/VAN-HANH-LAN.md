@@ -48,7 +48,7 @@ Người nhận đọc mã 8 ký tự cho Super Admin qua kênh khác. Trong 15 
 
 Thiết lập MySQL thành dịch vụ tự chạy cùng Windows riêng. Nếu dùng XAMPP, kiểm tra MySQL đã chạy dưới dạng Windows Service khi chưa đăng nhập. Chống Sleep khi cắm điện, dùng UPS nếu có. Kiểm tra chạy thủ công trước.
 
-Chạy `powershell.exe -File .\deploy\Install-Office.ps1 -AutoStart` dưới tài khoản vận hành có quyền đăng ký Scheduled Task. Tác vụ NhatLinh-Web chạy với quyền hạn chế, kiểu S4U, tại lần khởi động máy tiếp theo. Chọn ổ cục bộ cho ứng dụng, cấu hình và bản sao. Không dùng ổ mạng yêu cầu đăng nhập. Không chạy song song npm run web. Sau khi đã dừng bản thủ công, dùng `Start-ScheduledTask -TaskName NhatLinh-Web`. Kiểm tra bằng `Get-ScheduledTaskInfo -TaskName NhatLinh-Web`. Trình giám sát thử lại khi web thoát sau 30 giây. Xem office.log và office-old.log cho mốc khởi động và thoát. Nếu máy liên tục khởi động lại Web Admin, kiểm tra MySQL và cấu hình bằng cách chạy thủ công sau khi dừng task.
+Xem [hướng dẫn máy chủ công ty](CONG-TY.md) để cài tác vụ Windows bằng tài khoản vận hành và mật khẩu Windows. Tác vụ chạy với quyền hạn chế. Không chạy thêm npm start.
 
 Khi bảo trì, tạm dừng bot trên Web Admin, chờ trạng thái đã dừng và không có bản sao đang ghi. Chạy `Stop-ScheduledTask -TaskName NhatLinh-Web` rồi kiểm tra cổng đã đóng. Gỡ task bằng `Unregister-ScheduledTask -TaskName NhatLinh-Web`. Không đặt hai máy khác nhau cùng chạy bot từ hai bản sao database.
 
@@ -86,22 +86,4 @@ Quản lý và Super Admin xem CPU, RAM toàn máy, ổ chứa ứng dụng, th�
 
 ## DuckDNS và HTTPS cho máy chủ Windows
 
-1. Đăng nhập https://www.duckdns.org/ và tạo tên riêng. Đặt current IP bằng IPv4 nội bộ cố định của máy chủ. Không bật trình cập nhật IP công cộng. Tên và IP trong DNS có thể tra cứu công khai. Không chuyển tiếp cổng.
-2. Chạy `Resolve-DnsName ten-da-chon.duckdns.org -Type A` trên cả hai máy. Dừng nếu không trả về đúng IPv4 nội bộ. Khi router chặn kết quả IP riêng, nhờ IT đặt bản ghi trong DNS nội bộ. Xác nhận Wi-Fi khách bị cách ly trước khi mở LAN.
-3. Trong PowerShell trên máy chủ, dùng tài khoản chạy Web Admin. Đọc điều khoản Let's Encrypt trước khi chạy lệnh có -AcceptTOS. Chỉ nhập token tại lời nhắc ẩn.
-
-```powershell
-Install-Module Posh-ACME -Scope CurrentUser -RequiredVersion (Find-Module Posh-ACME -MaximumVersion 4.99.99).Version
-Import-Module Posh-ACME -MaximumVersion 4.99.99
-Set-PAServer LE_PROD
-$sub = Read-Host 'DuckDNS name without .duckdns.org'
-$pa = @{ DuckDomain = $sub
-         DuckToken = Read-Host 'DuckDNS token' -AsSecureString }
-$cert = New-PACertificate "$sub.duckdns.org" -Plugin DuckDNS -PluginArgs $pa -UseSerialValidation -AcceptTOS
-$cert | Select-Object FullChainFile, KeyFile, NotAfter
-```
-
-4. WEB_HOSTNAME là tên đầy đủ có .duckdns.org. WEB_CERT dùng FullChainFile, WEB_KEY dùng KeyFile. Giữ tệp khóa và thông tin Posh-ACME riêng cho tài khoản máy chủ. Không đưa lên Git. Thực hiện kiểm tra và cấu hình LAN ở phần trên.
-5. Đặt lịch chạy `Submit-Renewal` hằng ngày bằng cùng tài khoản và phiên bản module. Kiểm tra kết quả, khởi động lại Web Admin sau khi gia hạn thành công để nạp chứng chỉ mới. Việc cài module chưa tạo lịch gia hạn.
-
-Tham khảo https://poshac.me/docs/v4/Plugins/DuckDNS/ và https://letsencrypt.org/docs/challenge-types/
+Dùng [quy trình cấp và gia hạn HTTPS](CONG-TY.md). Máy chủ kiểm tra cặp chứng chỉ mới mỗi phút và nạp lại khi hợp lệ.

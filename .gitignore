@@ -10,3 +10,4 @@ database/catalog-import.json
 *.sql.gz*
 *.zip
 backups/
+.env.office-*

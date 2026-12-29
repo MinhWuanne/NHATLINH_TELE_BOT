@@ -1,3 +1,4 @@
+import {readIdentity,monitorIdentity} from './identity.js';
 import {networkInterfaces} from 'node:os';
 import {officePolicy,officeEndpoint} from './office.js';
 import {backups} from './backup.js';
@@ -340,12 +341,13 @@ async function handle(req,res){
     res.end(JSON.stringify(result));
   }catch(e){
     res.writeHead(e.status||400);
-    res.end(e.code?'Lỗi máy chủ. Kiểm tra kết nối và migration đến 014.':e.message);
+    res.end(e.code?'Lỗi máy chủ. Kiểm tra kết nối và migration đến 015.':e.message);
   }
 }
-const server=tls?httpsServer({
-  cert:await readFile(process.env.WEB_CERT),key:await readFile(process.env.WEB_KEY)
-},handle):createServer(handle);
+const identity=tls?readIdentity(process.env):null;
+const server=tls?httpsServer(identity,handle):createServer(handle);
+if(tls)setInterval(monitorIdentity(server,identity,()=>readIdentity(process.env),
+  ()=>console.warn('Chưa nạp được chứng chỉ mới, giữ chứng chỉ trước.')),60000).unref();
 let stop;
 if(!demo){
   await report(pool);
