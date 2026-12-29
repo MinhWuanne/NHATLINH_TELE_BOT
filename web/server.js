@@ -320,6 +320,8 @@ if(!demo){
     product_id BIGINT UNSIGNED NOT NULL,slot TINYINT UNSIGNED NOT NULL,
     jpeg MEDIUMBLOB NOT NULL,PRIMARY KEY(product_id,slot)
   ) ENGINE=InnoDB`);
+  const {ensureAnnouncementPreferences}=await import('../src/services/telegram-contact.service.js');
+  await ensureAnnouncementPreferences(pool);
   await ensureGuestInbox(pool);
   const clean=()=>pruneSupport(pool).catch(e=>console.warn('Chưa dọn được dữ liệu hỗ trợ',e.code));
   await clean();

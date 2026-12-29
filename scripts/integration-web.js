@@ -124,15 +124,28 @@ try{
   // Run the real scheduler against this disposable database with a fake Telegram transport.
   Object.assign(process.env,env);
   const {pool:workerPool}=await import('../src/db/pool.js');
-  const {grantMarketingConsent}=await import('../src/services/telegram-contact.service.js');
+  const {grantMarketingConsent,revokeMarketingConsent,upsertTelegramContact,hasMarketingConsent}=await import('../src/services/telegram-contact.service.js');
   const {startCampaignScheduler}=await import('../src/jobs/message-scheduler.js');
   try{
-    await grantMarketingConsent({id:301});
+    await upsertTelegramContact({id:301});
+    assert.equal(await hasMarketingConsent(301),true);
+    await revokeMarketingConsent({id:302});
+    await upsertTelegramContact({id:302});
+    assert.equal(await hasMarketingConsent(302),false);
     await grantMarketingConsent({id:302});
+    assert.equal(await hasMarketingConsent(302),true);
+    const legacy=await grantMarketingConsent({id:303});
+    await pool.execute('UPDATE telegram_contact_consents SET revoked_at=UTC_TIMESTAMP() WHERE contact_id=?',[legacy]);
+    assert.equal(await hasMarketingConsent(303),false);
+    await revokeMarketingConsent({id:304});
+    await upsertTelegramContact({id:305});
+    await pool.execute('UPDATE telegram_contacts SET is_blocked=1 WHERE telegram_user_id=305');
+    assert.equal(await hasMarketingConsent(305),false);
     assert.equal((await request('/audience',{id:list[0].id,private:true},a)).data.recipientCount,2);
     await request('/activate',{id:list[0].id,private:true,expectedCount:3},a,400);
     await request('/activate',{id:list[0].id,private:true,expectedCount:2},a);
     await pool.execute('UPDATE message_campaign_schedules SET scheduled_at=UTC_TIMESTAMP() WHERE campaign_id=?',[list[0].id]);
+    await revokeMarketingConsent({id:302});
     const photos=[];
     const stop=startCampaignScheduler({telegram:{
       async sendPhoto(chat,media,options){
@@ -141,17 +154,19 @@ try{
       }
     }});
     try{
-      for(let i=0;i<100&&photos.length<2;i++)await new Promise(r=>setTimeout(r,50));
+      for(let i=0;i<100&&photos.length<1;i++)await new Promise(r=>setTimeout(r,50));
     }finally{await stop()}
-    assert.deepEqual(photos.map(p=>p.chat).sort(),['301','302']);
+    assert.deepEqual(photos.map(p=>p.chat),['301']);
     assert.equal(photos[0].media.source.toString('base64'),photo);
-    assert.equal(photos[1].media,'cached');
+    await grantMarketingConsent({id:302});
     assert.ok(photos.every(p=>p.options.caption===draft.message));
     const [[stored]]=await pool.query('SELECT telegram_file_id FROM campaign_photos');
     assert.equal(stored.telegram_file_id,'cached');
     const [[result]]=await pool.query("SELECT COUNT(*) AS total FROM message_delivery_logs WHERE status='SENT'");
-    assert.equal(result.total,2);
-    console.log('Scheduled photo upload and file_id reuse for two recipients OK');
+    assert.equal(result.total,1);
+    const [[skipped]]=await pool.query("SELECT COUNT(*) AS total FROM message_delivery_logs WHERE status='SKIPPED'");
+    assert.equal(skipped.total,1);
+    console.log('Scheduled photo skips a late opt-out OK');
     const album=Array.from({length:10},(_,i)=>jpeg.encode({width:32,height:32,data:Buffer.alloc(4096,i*20)}).data.toString('base64'));
     const batch={...draft,photo:undefined,photos:album};
     await request('/draft',{...batch,photos:album.concat(photo)},b,400);

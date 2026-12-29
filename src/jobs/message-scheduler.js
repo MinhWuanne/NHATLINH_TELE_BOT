@@ -1,3 +1,4 @@
+import {eligibleForAnnouncements} from '../services/telegram-contact.service.js';
 import {broadcast,createBudget} from './broadcast.js';
 import {sendCampaign} from '../services/campaign-photo.js';
 import { randomUUID } from 'node:crypto';
@@ -113,12 +114,11 @@ async function processSchedule(bot,scheduleId,isStopped) {
       if(delivery.target_type==='PRIVATE') {
         const [[consent]]=await pool.execute(
           `SELECT 1 AS allowed FROM telegram_contacts c
-           JOIN telegram_contact_consents cc ON cc.contact_id=c.id
-           WHERE c.id=? AND c.is_blocked=0 AND cc.purpose='MARKETING' AND cc.revoked_at IS NULL LIMIT 1`,
+           WHERE c.id=? AND ${eligibleForAnnouncements} LIMIT 1`,
           [delivery.contact_id]
         );
         if(!consent) {
-          await pool.execute("UPDATE message_delivery_logs SET status='SKIPPED',next_retry_at=NULL,last_error='Marketing consent revoked or contact blocked' WHERE id=? AND status='SENDING'",[delivery.id]);
+          await pool.execute("UPDATE message_delivery_logs SET status='SKIPPED',next_retry_at=NULL,last_error='Announcements disabled or contact blocked' WHERE id=? AND status='SENDING'",[delivery.id]);
           return;
         }
       }

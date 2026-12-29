@@ -1,3 +1,4 @@
+import {eligibleForAnnouncements} from './telegram-contact.service.js';
 import { pool } from '../db/pool.js';
 import { buildCampaignOccurrences, assertFirstOccurrenceIsFuture } from './campaign-schedule.js';
 
@@ -82,10 +83,7 @@ export async function activateCampaign(campaignId, options, adminTelegramId) {
         `INSERT IGNORE INTO message_campaign_recipients(campaign_id,target_type,contact_id,telegram_chat_id)
          SELECT ?, 'PRIVATE', c.id, c.telegram_user_id
          FROM telegram_contacts c
-         WHERE c.is_blocked=0 AND EXISTS(
-           SELECT 1 FROM telegram_contact_consents cc
-           WHERE cc.contact_id=c.id AND cc.purpose='MARKETING' AND cc.revoked_at IS NULL
-         )`,
+         WHERE ${eligibleForAnnouncements}`,
         [campaignId]
       );
     }
@@ -270,10 +268,7 @@ export async function getCampaignActivationPreview(campaignId, options = {}) {
     const [[row]] = await pool.execute(
       `SELECT COUNT(DISTINCT c.id) AS total
        FROM telegram_contacts c
-       WHERE c.is_blocked=0 AND EXISTS(
-         SELECT 1 FROM telegram_contact_consents cc
-         WHERE cc.contact_id=c.id AND cc.purpose='MARKETING' AND cc.revoked_at IS NULL
-       )`
+       WHERE ${eligibleForAnnouncements}`
     );
     privateCount = Number(row.total || 0);
   }

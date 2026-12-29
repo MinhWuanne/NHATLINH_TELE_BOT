@@ -87,3 +87,9 @@ Khởi động lại Web Admin bằng `npm run web` trước khi bật bot. Lầ
 Quản trị viên mở **Chiến dịch** trên Admin Bot hoặc /campaigns để xem lịch, xác nhận người nhận và đọc báo cáo. Lệnh /campaign_activate chỉ hướng dẫn mở giao diện. Tạm dừng giữ các lần gửi lại và lịch chưa chạy. Đợt đã bắt đầu vẫn gửi tiếp. Khi tiếp tục, lịch trễ hơn 60 giây được bỏ qua.
 
 Một tiến trình gửi tối đa 10 yêu cầu đồng thời, dự trù 25 tin/giây kể cả từng ảnh trong album. Telegram có thể yêu cầu chờ thêm. Không cam kết giờ hiển thị trên thiết bị. Thử trước với nhóm thử riêng, không chọn toàn bộ khách khi kiểm tra.
+
+## Thông báo riêng mặc định bật
+
+Khách đã mở bot bằng /start có thể nhận thông báo khi quản trị viên chọn gửi riêng. Khách dùng /stop để tắt và /consent để bật lại. /start không thay đổi lựa chọn đã lưu. Hệ thống loại khách đã tắt hoặc bị chặn khi xem trước, chốt danh sách và gửi. Lịch đã kích hoạt giữ danh sách cũ.
+
+Khởi động lại Web Admin để tự tạo bảng telegram_announcement_opt_outs. Giữ bảng này khi sao lưu. Bản cũ có thể không lưu /stop nếu khách chưa từng đăng ký. Rà soát các yêu cầu từ chối còn lưu ngoài hệ thống trước khi gửi diện rộng.

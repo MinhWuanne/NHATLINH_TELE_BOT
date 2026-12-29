@@ -17,7 +17,7 @@ import {
 import { contactGet } from '../services/admin.service.js';
 import { registerMemberAccessRequest, establishMemberSession, getAuthorizedMember, getMemberAccountForTelegram, verifyMemberLogin, getMemberProfile, listMemberAccessHistory, endMemberSession } from '../services/member-auth.service.js';
 import { handleGroupUpdate } from '../services/telegram-group.service.js';
-import { upsertTelegramContact, grantMarketingConsent, revokeMarketingConsent } from '../services/telegram-contact.service.js';
+import { upsertTelegramContact, hasMarketingConsent, grantMarketingConsent, revokeMarketingConsent } from '../services/telegram-contact.service.js';
 
 const pageSize=Math.min(5,env.productsPerPage);
 export const clientBot = new Telegraf(env.clientBotToken);
@@ -225,30 +225,33 @@ clientBot.command('consent',async ctx=>{
 });
 clientBot.command('stop',async ctx=>{
   await revokeMarketingConsent(ctx.from);
-  return ctx.reply(tr(ctx,'🔕 Bạn đã tắt thông báo.','🔕 Announcements are off.'));
+  return ctx.reply(tr(ctx,'🔕 Bạn đã tắt thông báo. Gửi /consent để bật lại.','🔕 Announcements are off. Send /consent to resume.'));
 });
 screen('help','help',ctx=>renderScreen(ctx,help(ctx),Markup.inlineKeyboard([homeButton(ctx),switchButton(ctx)])));
 
 clientBot.start(async ctx=>{
   await upsertTelegramContact(ctx.from);
   await markStart(pool,ctx.from.id);
+  const preference=await hasMarketingConsent(ctx.from.id)
+    ?tr(ctx,'\n\n🔔 Thông báo đang bật. Gửi /stop để tắt.','\n\n🔔 Announcements are on. Use /stop to unsubscribe.')
+    :tr(ctx,'\n\n🔕 Thông báo đang tắt. Gửi /consent để bật lại.','\n\n🔕 Announcements are off. Use /consent to resume.');
   authFlows.delete(ctx.from.id);
   pendingCategorySearch.delete(ctx.from.id);
   const account=await getAuthorizedMember(ctx.from.id);
   if(account){
     await routeCustomer(pool,account.id,ctx.from.id,{exit:true});
     await userId(ctx);
-    return ctx.reply(welcome(ctx,account.username),homeOptions(ctx));
+    return ctx.reply(welcome(ctx,account.username)+preference,homeOptions(ctx));
   }
   const request=await registerMemberAccessRequest(ctx.from);
   if(request.status==='approved'){
     if(!request.active)return ctx.reply(tr(ctx,'🔒 Tài khoản bị khóa. Hãy liên hệ quản trị viên.','🔒 Account disabled. Please contact an administrator.'),Markup.inlineKeyboard([switchButton(ctx)]));
-    return ctx.reply(tr(ctx,'🔐 Đã cấp quyền. Đăng nhập để tiếp tục.','🔐 Access granted. Sign in to continue.'),loginKeyboard(ctx));
+    return ctx.reply(tr(ctx,'🔐 Đã cấp quyền. Đăng nhập để tiếp tục.','🔐 Access granted. Sign in to continue.')+preference,loginKeyboard(ctx));
   }
   const name=[ctx.from.first_name,ctx.from.last_name].filter(Boolean).join(' ');
   return ctx.reply(tr(ctx,'👋 Nhật Linh · Đăng ký truy cập\n\nĐã gửi yêu cầu cho quản trị viên. Nhân viên có thể nhắn cho bạn tại đây. Đăng nhập sau khi được cấp tài khoản để tra cứu sản phẩm.',
     '👋 Nhật Linh · Request access\n\nYour request has been sent. Staff can message you here. Sign in after approval to browse products.')+
-    '\n\n'+name+(ctx.from.username?' · @'+ctx.from.username:'')+'\nTelegram ID · '+ctx.from.id,Markup.inlineKeyboard([switchButton(ctx)]));
+    '\n\n'+name+(ctx.from.username?' · @'+ctx.from.username:'')+'\nTelegram ID · '+ctx.from.id+preference,Markup.inlineKeyboard([switchButton(ctx)]));
 });
 
 screen('search','search',ctx=>{

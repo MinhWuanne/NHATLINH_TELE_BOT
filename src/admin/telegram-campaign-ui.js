@@ -147,7 +147,7 @@ export function registerTelegramCampaignUi({
       )
     ]);
     rows.push([Markup.button.callback(
-      flow.includeConsentedPrivate ? '☑️ Khách đã đồng ý nhận tin' : '⬜ Khách đã đồng ý nhận tin',
+      flow.includeConsentedPrivate ? '☑️ Khách chưa tắt thông báo' : '⬜ Khách chưa tắt thông báo',
       'admin:campaign:recipient:private'
     )]);
     rows.push([Markup.button.callback('➡️ Xem trước người nhận', 'admin:campaign:activate:preview:' + campaignId)]);
@@ -157,7 +157,7 @@ export function registerTelegramCampaignUi({
       ctx,
       '🚀 CHỌN NGƯỜI NHẬN · CHIẾN DỊCH #' + campaignId +
         '\n\nNhóm đã chọn: ' + (selectedNames.join(', ') || 'Chưa chọn') +
-        '\nKhách riêng tư: ' + (flow.includeConsentedPrivate ? 'Có, chỉ người đã đồng ý marketing' : 'Không') +
+        '\nKhách riêng tư: ' + (flow.includeConsentedPrivate ? 'Có, trừ khách đã tắt thông báo' : 'Không') +
         '\n\nNhóm đủ điều kiện: ' + eligibleGroups.length + ' · Đang chặn nhận chiến dịch: ' + blockedGroups + '. Nhóm bị chặn không thể được chọn.',
       Markup.inlineKeyboard(rows)
     );
@@ -335,7 +335,7 @@ export function registerTelegramCampaignUi({
         ctx,
         '⚠️ XÁC NHẬN KÍCH HOẠT CHIẾN DỊCH #' + ctx.match[1] +
           '\n\nNhóm nhận tin:\n' + groupLines +
-          '\n\nKhách riêng tư đã đồng ý marketing: ' + preview.privateCount +
+          '\n\nKhách nhận thông báo riêng: ' + preview.privateCount +
           '\nTổng người nhận: ' + preview.recipientCount +
           '\nSố đợt gửi: ' + preview.occurrenceCount +
           '\nTổng số tin dự kiến: ' + preview.expectedMessages +
