@@ -16,6 +16,8 @@ Mở URL có khóa in trong cửa sổ, vào Hệ thống. Demo chỉ dùng loop
 
 Mặc định giữ WEB_BIND=127.0.0.1, WEB_NETWORKS=127.0.0.1/32, WEB_ACCESS=BOTH. Chỉ máy này vào được. Chế độ chỉ IP hoặc chỉ thiết bị đã bị chặn. Telegram vẫn cần Internet đi ra. Không tạo tunnel, proxy, chuyển tiếp cổng hay mở MySQL ra LAN.
 
+Super Admin xem ngay địa chỉ IP và dải mạng từng card mạng trong Hệ thống → Mạng trên máy chủ. Có thể dùng `npm.cmd run network:check` nếu Windows không cho chạy tập lệnh PowerShell. Để so sánh, dùng một máy khác, lần lượt vào hai Wi-Fi và xem IPv4 cùng Subnet Mask bằng `ipconfig`. Không đổi Wi-Fi máy chủ đang chạy bot.
+
 Chạy `powershell.exe -File .\deploy\Check-Network.ps1` trên máy thử lần lượt trong AAA và BBB. So sánh cột Subnet. Script chỉ đọc cấu hình. Nếu cần kiểm tra sau khi bật LAN, thêm `-Server 192.168.1.10 -Port 4179` với địa chỉ và cổng thật. Mục tiêu là TcpTestSucceeded=True từ AAA và False từ BBB. Không cần cài mã nguồn trên máy nhân viên, có thể thử ngay bằng trình duyệt.
 
 1. Kết nối máy chủ và một máy thử vào Wi-Fi AAA. Dùng ipconfig ghi IPv4 và subnet mask. Chuyển máy thử sang BBB và kiểm tra lại. Khác tên Wi-Fi chưa đủ. Nếu cùng subnet, yêu cầu quản trị mạng tách VLAN hoặc bật Guest Wi-Fi chặn truy cập vào LAN. Chặn cả lưu lượng từ BBB tới máy chủ trên router, không NAT BBB thành IP thuộc AAA. Cho phép máy nhân viên trên AAA liên lạc với máy chủ. Đảm bảo máy chủ không tự nối Wi-Fi khác trùng IP.
@@ -49,6 +51,10 @@ Chạy `powershell.exe -File .\deploy\Install-Office.ps1 -AutoStart` dưới tà
 Khi bảo trì, tạm dừng bot trên Web Admin, chờ trạng thái đã dừng và không có bản sao đang ghi. Chạy `Stop-ScheduledTask -TaskName NhatLinh-Web` rồi kiểm tra cổng đã đóng. Gỡ task bằng `Unregister-ScheduledTask -TaskName NhatLinh-Web`. Không đặt hai máy khác nhau cùng chạy bot từ hai bản sao database.
 
 ## NL-04 · Sao lưu và khôi phục
+
+**Cách nhanh cho XAMPP trên Windows**. Khi chưa đặt NL_BACKUP_DIR, đăng nhập Super Admin, vào Hệ thống → Sao lưu dữ liệu, kiểm tra đường dẫn và chọn Bật sao lưu tự động. Web Admin tự tìm mysqldump.exe và mysql.exe trong C:/xampp/mysql/bin nếu chưa chỉ định. Bản đầu phải tạo thành công mới ghi lịch chạy hằng ngày. Tắt lịch không xóa bản sao cũ. Dữ liệu và lịch nằm trong thư mục NhatLinh-Backups của tài khoản hệ điều hành chạy Web Admin, chia theo tên cơ sở dữ liệu. Khi đổi tài khoản chạy tác vụ Windows, kiểm tra lại lịch và quyền thư mục. Nếu cần lưu sang ổ D hoặc nơi riêng thì cấu hình như dưới, khi đó lịch do .env quản lý.
+
+Bản sao lưu trên cùng ổ đĩa không bảo vệ khỏi hỏng ổ. Dùng thư mục riêng và sao chép định kỳ sang ổ độc lập có bảo vệ.
 
 Đặt thư mục riêng ngoài mã nguồn, ưu tiên ổ khác được mã hóa và giới hạn quyền cho tài khoản dịch vụ. Ví dụ dưới dùng bộ công cụ XAMPP, đổi sang đường dẫn thực tế và công cụ tương thích phiên bản server.
 

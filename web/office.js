@@ -18,3 +18,19 @@ export function officePolicy(address,spec,mode,interfaces){
     throw Error('WEB_BIND và WEB_NETWORKS phải trùng IPv4 và subnet trên card mạng công ty.');
   return ip=>isIPv4(ip)&&privateNet.check(ip)&&allowed(ip);
 }
+
+export function officeAddresses(interfaces){
+  const rows=[];
+  for(const [name,addresses] of Object.entries(interfaces)){
+    for(const nic of addresses){
+      if(nic.internal||!isIPv4(nic.address)||nic.address.startsWith('127.')||!nic.cidr||!isIPv4(nic.netmask))continue;
+      const mask=nic.netmask.split('.');
+      const base=nic.address.split('.').map((byte,i)=>Number(byte)&Number(mask[i])).join('.');
+      const subnet=base+'/'+nic.cidr.split('/')[1];
+      try{officePolicy(nic.address,subnet,'BOTH',interfaces)}
+      catch{continue}
+      rows.push({name,address:nic.address,subnet});
+    }
+  }
+  return rows;
+}

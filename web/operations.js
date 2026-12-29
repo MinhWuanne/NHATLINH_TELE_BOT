@@ -1,3 +1,4 @@
+import {officeAddresses} from './office.js';
 import os from 'node:os';
 import {statfs,readFile} from 'node:fs/promises';
 import {execFile} from 'node:child_process';
@@ -28,12 +29,12 @@ setInterval(()=>{
   prev=next;
 },3000).unref();
 
-export async function metrics({demo,pool,backup,origin,net,bots}){
+export async function metrics({demo,pool,backup,origin,net,bots,owner=false}){
   const fs=await statfs('.').catch(()=>null);
   const start=performance.now();
   if(!demo)await pool.query('SELECT 1');
   return {db:demo?null:Math.ceil(performance.now()-start),time:Date.now(),app:process.uptime(),uptime:os.uptime(),
     release:await release,cpu:usage,ram:[os.totalmem()-os.freemem(),os.totalmem()],
     disk:fs?[(fs.blocks-fs.bavail)*fs.bsize,fs.blocks*fs.bsize]:null,
-    origin,net,backup:backup.status(),poll:bots.activity?.()||{},scheduled:process.env.NL_SCHEDULED==='1'};
+    origin,net,backup:backup.status(owner),interfaces:owner?officeAddresses(os.networkInterfaces()):[],poll:bots.activity?.()||{},scheduled:process.env.NL_SCHEDULED==='1'};
 }

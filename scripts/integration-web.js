@@ -108,6 +108,8 @@ try{
   await request('/operations',{},b,403);
   assert.ok((await request('/operations',{},m)).data.ram[1]>0);
   await request('/backup',{},m,403);
+  await request('/backup',{daily:true},m,403);
+  assert.equal((await request('/operations',{},m)).data.backup.folder,undefined);
   await request('/restart',{},m,403);
   await request('/invite',{id:77,role:'STAFF'},m,403);
   await request('/invite',{id:77,role:'OWNER'},a,403);
@@ -550,12 +552,16 @@ try{
     const dir=await mkdtemp(join(tmpdir(),'nl-copy-'));
     const target='nl_restore_'+randomBytes(8).toString('hex');
     try{
-      process.env.NL_BACKUP_DIR=dir;
-      const backup=backups({host:env.DB_HOST,user:env.DB_USER,password:env.DB_PASSWORD,port,database},pool);
-      const snap=await backup.run(1);
+      delete process.env.NL_BACKUP_DIR;
+      const backup=backups({host:env.DB_HOST,user:env.DB_USER,password:env.DB_PASSWORD,port,database},pool,dir);
+      await backup.init();
+      await backup.setDaily(true,1);
+      assert.equal(backup.status().enabled,true);
+      const snap=backup.status().last;
+      await backup.setDaily(false,1);
       assert.ok(snap.size>0);
-      const [name]=await readdir(join(dir,database));
-      const restore=spawn(process.execPath,['scripts/restore.js',join(dir,database,name),target],{env,stdio:'inherit'});
+      const [name]=await readdir(join(dir,'NhatLinh-Backups',database));
+      const restore=spawn(process.execPath,['scripts/restore.js',join(dir,'NhatLinh-Backups',database,name),target],{env,stdio:'inherit'});
       assert.equal((await once(restore,'exit'))[0],0);
       const [[copy]]=await pool.query('SELECT COUNT(*) AS n FROM '+target+'.products');
       assert.equal(copy.n,(await pool.query('SELECT COUNT(*) AS n FROM products'))[0][0].n);

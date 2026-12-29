@@ -77,10 +77,14 @@ async function supportTelegram(){
   return telegram;
 }
 async function api(path,d,user){
-  if(path==='/operations')return metrics({demo,pool,backup,origin,net,bots});
+  if(path==='/operations')return metrics({demo,pool,backup,origin,net,bots,owner:user.role==='OWNER'});
   if(path==='/check-version'&&!demo)return checkVersion();
   if(path==='/backup'){
     if(demo)throw Error('Bản thử không sao lưu dữ liệu.');
+    if(Object.hasOwn(d,'daily')){
+      await backup.setDaily(d.daily,user.id);
+      return backup.status(true);
+    }
     return backup.run(user.id);
   }
   if(path==='/restart'){
@@ -358,6 +362,7 @@ if(!demo){
   await ensureAnnouncementPreferences(pool);
   await ensureIntroSettings(pool);
   await ensureInvites(pool);
+  await backup.init();
   await ensureGuestInbox(pool);
   const clean=()=>pruneSupport(pool).catch(e=>console.warn('Chưa dọn được dữ liệu hỗ trợ',e.code));
   await clean();

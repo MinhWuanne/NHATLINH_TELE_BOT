@@ -146,3 +146,9 @@ td .buttons{margin:0}
 .sysActs:not(:empty){margin-top:18px}
 @media(max-width:850px){.sysGrid{grid-template-columns:1fr;gap:0}}
 @media(max-width:600px){.sysMeters{grid-template-columns:1fr;gap:6px}.sysMeter{grid-template-columns:1fr auto;align-items:center}.sysMeter strong{font-size:19px}}
+
+.officeSetup{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:14px;margin:0 0 16px}
+.officeSetup>div{padding:16px;background:#f6f9fb;border:1px solid #dfe7e6;border-radius:12px;overflow-wrap:anywhere}
+.officeSetup h3{margin:0;font-size:15px}
+.officeSetup p{margin:7px 0;font-variant-numeric:tabular-nums}
+.sysActs button[hidden]{display:none}

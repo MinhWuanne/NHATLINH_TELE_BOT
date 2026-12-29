@@ -12,11 +12,15 @@ function meter(title,pct,detail){
 export function renderSystem({host,api,esc,note,owner,demo,health}){
   host.innerHTML='<section class="panel"><div class="sysRead" aria-live="polite">Đang đọc máy chủ…</div><div class="buttons sysActs"></div></section>';
   const view=host.firstChild.firstChild,actions=host.querySelector('.sysActs');
-  if(owner)actions.innerHTML='<button data-op="backup">Sao lưu ngay</button><button data-op="restart">Khởi động lại hai bot</button><button data-op="check-version">Kiểm tra cập nhật</button><button data-op="history">Xem nhật ký</button><button data-op="accounts">Quản lý thiết bị</button>';
+  if(owner)actions.innerHTML='<button class="primary" data-op="daily" hidden>Bật sao lưu tự động</button><button data-op="backup">Sao lưu ngay</button><button data-op="restart">Khởi động lại hai bot</button><button data-op="check-version">Kiểm tra cập nhật</button><button data-op="history">Xem nhật ký</button><button data-op="accounts">Quản lý thiết bị</button>';
   let active=false,busy=false,last;
   const disable=()=>actions.querySelectorAll('button').forEach(b=>{
     const op=b.dataset.op;
-    b.disabled=busy||!last||demo||(op==='backup'&&(!last.backup.enabled||last.backup.busy))||
+    if(op==='daily'){
+      b.hidden=!last?.backup.canToggle;
+      b.textContent=last?.backup.enabled?'Tắt sao lưu tự động':'Bật sao lưu tự động';
+    }
+    b.disabled=busy||!last||demo||(op==='daily'&&last.backup.busy)||(op==='backup'&&(!last.backup.enabled||last.backup.busy))||
       (op==='restart'&&!last.poll.client&&!last.poll.admin);
   });
   async function refresh(){
@@ -44,6 +48,12 @@ export function renderSystem({host,api,esc,note,owner,demo,health}){
         line('Chạy qua tác vụ Windows',x.scheduled?'Có':'Chưa ghi nhận',x.scheduled)+
         line('Sao lưu lúc 02:00',b.busy?'Đang sao lưu':b.enabled?'Bật · giữ 14 bản':'Chưa cấu hình',b.enabled&&!b.error)+
         line('Bản gần nhất',b.last?dt(b.last.time)+' · '+Math.ceil(b.last.size/1024)+' KB':'Chưa có',b.last&&x.time-b.last.time<90000000)+'</div></div>'+
+        (owner&&!demo?'<div class="officeSetup"><div><h3>Mạng trên máy chủ</h3>'+
+          (x.interfaces.map(n=>'<p><b>'+esc(n.name)+'</b> · '+esc(n.address)+'<br><small>Dải mạng '+esc(n.subnet)+'</small></p>').join('')||'Chưa tìm thấy IPv4 nội bộ.')+
+          '<small>Địa chỉ trên card mạng không tự mở quyền truy cập.</small></div>'+
+          '<div><h3>Sao lưu dữ liệu</h3><p>'+esc(b.folder||'Chưa có thư mục hợp lệ')+'</p><small>'+
+          (b.configured?'Lịch do NL_BACKUP_DIR quản lý.':b.canToggle?'Lưu trên máy chủ lúc 02:00 giờ Việt Nam. Giữ 14 bản gần nhất.':'Kiểm tra cấu hình MySQL cục bộ.')+
+          '</small></div></div>':'')+
         (b.error?'<p class="danger">'+esc(b.error)+'</p>':'')+
         '<small>'+(local?'Đồng nghiệp chưa thể mở địa chỉ này từ máy khác.':'Chỉ cho phép mạng đã khai báo và trình duyệt đã ghép. Tách Wi-Fi khách trên router.')+' Trạng thái bot dựa trên phản hồi Telegram tại máy này.</small>';
     }catch{last=null;view.textContent='Không đọc được trạng thái. Kiểm tra kết nối Web Admin và MySQL.'}
@@ -53,6 +63,18 @@ export function renderSystem({host,api,esc,note,owner,demo,health}){
     const op=e.target.dataset.op;
     if(!op||busy||demo)return;
     if(op==='history'||op==='accounts'){document.getElementById(op)?.scrollIntoView();return}
+    if(op==='daily'){
+      const daily=!last.backup.enabled;
+      const info=daily?'Tạo bản sao đầu tiên và bật lịch 02:00 hằng ngày? Bản SQL nén chứa dữ liệu khách hàng, chưa mã hóa. Chỉ tiếp tục nếu thư mục này riêng tư.':'Tắt lịch tự động? Các bản đã lưu vẫn được giữ lại.';
+      if(!confirm(info+'\n'+last.backup.folder))return;
+      busy=true;disable();
+      try{
+        const result=await api('backup',{daily});
+        note(result.enabled?'Đã tạo bản sao và bật lịch 02:00.':'Đã tắt lịch sao lưu.');
+      }catch(err){note(err.message)}
+      finally{busy=false;disable();await refresh()}
+      return;
+    }
     if(op==='check-version'){
       busy=true;disable();
       try{

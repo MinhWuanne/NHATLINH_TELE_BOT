@@ -12,6 +12,7 @@
     "test": "node --test",
     "migrate:telegram": "node scripts/run-migration-006.js",
     "web": "node web/server.js",
+    "network:check": "node scripts/check-network.js",
     "restore:new": "node scripts/restore.js",
     "demo": "node web/server.js --demo",
     "misa": "node web/misa.js",
