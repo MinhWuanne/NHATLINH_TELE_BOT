@@ -399,7 +399,7 @@ function inboxPage(){
         <label for="who">Phiên khách hàng</label>
         <input type="search" id="who" placeholder="Tên, từ khóa hoặc sản phẩm">
         <select id="queue" aria-label="Lọc cuộc trò chuyện">
-          <option value="">Tất cả</option><option value="home">Vừa mở menu</option><option value="recent">Vừa tương tác</option>
+          <option value="">Tất cả</option><option value="available">Có thể nhắn</option><option value="home">Vừa mở menu</option><option value="recent">Vừa tương tác</option>
           <option value="missed">Không có kết quả</option><option value="wait">Chờ phản hồi</option><option value="mine">Tôi phụ trách</option>
         </select>
         <div id="threads"></div>
@@ -469,23 +469,29 @@ function inboxPage(){
   const mine=t=>t.agent===data.user.id;
   const waiting=t=>t.delivery==='RECEIVED';
   const label=t=>!t.signed_in?'Đã đăng xuất':mine(t)?'Tôi phụ trách':t.agent?'NV '+t.agent:
-    t.missed?'Không có kết quả':waiting(t)?'Chờ phản hồi':t.recent&&t.activity==='HOME'?'Vừa mở menu':t.recent?'Vừa tương tác':'Lịch sử';
+    t.missed?'Không có kết quả':waiting(t)?'Chờ phản hồi':t.recent&&t.activity==='HOME'?'Vừa mở menu':t.recent?'Vừa tương tác':t.available?'Có thể nhắn':'Lịch sử';
   function age(t){
     const s=t.seconds_ago;
     if(s===null||s===undefined)return '';
+    if(s>=86400)return Math.floor(s/86400)+' ngày trước';
     return s<60?'Vừa xong':s<3600?Math.floor(s/60)+' phút trước':Math.floor(s/3600)+' giờ trước';
   }
   function renderList(){
     const q=$('#who').value.trim().toLowerCase(),filter=$('#queue').value;
+    const queues={
+      available:t=>t.available&&(!t.agent||mine(t)),
+      home:t=>t.recent&&t.activity==='HOME'&&!t.agent,
+      recent:t=>t.recent,missed:t=>t.missed,wait:waiting,mine
+    };
     const visible=threads.filter(t=>[t.username,t.keyword,t.product,t.sku].some(v=>String(v??'').toLowerCase().includes(q))&&
-      (!filter||(filter==='home'?t.recent&&t.activity==='HOME'&&!t.agent:filter==='recent'?t.recent:filter==='missed'?t.missed:filter==='wait'?waiting(t):mine(t))));
+      (!filter||queues[filter](t)));
     $('#threads').innerHTML=visible.map(t=>
       '<button class="thread '+(t.id===selected?.id?'on':'')+'" data-thread="'+t.id+'">'+
       '<b>'+esc(t.username)+'</b><small>'+esc(age(t))+'</small>'+
       '<span class="pill '+(waiting(t)||t.missed?'out':t.recent||t.agent?'ok':'')+'">'+esc(label(t))+'</span>'+
       (waiting(t)&&t.agent?'<small class="newMsg">Tin mới</small>':'')+
       '<span class="threadPreview">'+esc(t.missed?t.keyword:waiting(t)?t.preview||'Ảnh':t.keyword||t.preview||t.product)+'</span></button>').join('')||
-      '<p>'+(threads.length?'Không có phiên phù hợp.':'Chưa có hoạt động trong 24 giờ qua hoặc tin hỗ trợ gần đây.')+'</p>';
+      '<p>'+(threads.length?'Không có phiên phù hợp.':'Chưa có thành viên đăng nhập hoặc tin nhắn gần đây.')+'</p>';
   }
   $('#who').oninput=renderList;
   $('#queue').onchange=renderList;
@@ -504,7 +510,7 @@ function inboxPage(){
       selected=t;threads=r.threads;showMissed(threads.filter(item=>item.missed).length);renderList();
       $('#syncState').textContent='Cập nhật lúc '+new Date().toLocaleTimeString('vi-VN');
       $('#person').textContent=t?t.username+(t.lang==='en'?' · EN':' · VI'):'Chọn cuộc trò chuyện';
-      const action={HOME:'Vừa mở menu',BROWSE:'Đang duyệt',SEARCH:'Tìm sản phẩm',PRODUCT:'Tra cứu sản phẩm',SUPPORT:'Nhắn hỗ trợ'};
+      const action={HOME:'Trang chủ',BROWSE:'Đang duyệt',SEARCH:'Tìm sản phẩm',PRODUCT:'Tra cứu sản phẩm',SUPPORT:'Nhắn hỗ trợ'};
       $('#presence').textContent=t?[label(t),action[t.activity],age(t)].filter(Boolean).join(' · '):'';
       $('#context').hidden=!t?.product&&!t?.missed;
       $('#context').classList.toggle('missing',!!t?.missed);

@@ -16,8 +16,7 @@ async function withMember(pool,id,fn){
         ON s.account_id=a.id AND s.telegram_user_id=a.telegram_user_id
       WHERE a.id=? AND a.is_active=1 AND s.revoked_at IS NULL FOR UPDATE`,[id]);
     if(!member)throw Error('Khách chưa đăng nhập hoặc tài khoản đã bị khóa.');
-    const [[state]]=await c.execute(`SELECT *, ${active} AS live,
-      activity_at>CURRENT_TIMESTAMP-INTERVAL ${LIVE_MINUTES} MINUTE AS recent
+    const [[state]]=await c.execute(`SELECT *, ${active} AS live
       FROM support_sessions WHERE account_id=? AND chat_id=? FOR UPDATE`,[id,member.chat]);
     const result=await fn(c,member.chat,state);
     await c.commit();
@@ -148,14 +147,15 @@ export async function inbox(pool,id,known){
     LEFT JOIN support_messages m ON m.id=(SELECT x.id FROM support_messages x
       WHERE x.account_id=a.id AND x.chat_id=a.telegram_user_id
       AND x.created_at>=CURRENT_TIMESTAMP-INTERVAL ${HISTORY_DAYS} DAY ORDER BY x.id DESC LIMIT 1)
-    WHERE (s.account_id IS NOT NULL AND t.activity_at>CURRENT_TIMESTAMP-INTERVAL 1 DAY)
+    WHERE (s.account_id IS NOT NULL AND a.is_active=1)
       OR m.id IS NOT NULL
     ORDER BY agent IS NOT NULL DESC,IFNULL(m.delivery='RECEIVED',0) DESC,
       GREATEST(COALESCE(t.activity_at,'1970-01-01'),COALESCE(m.created_at,'1970-01-01')) DESC,a.id`);
   for(const t of threads){
     t.recent=!!(t.signed_in&&t.seconds_ago!==null&&t.seconds_ago<LIVE_MINUTES*60);
     t.missed=!!t.needs_help&&t.lookup_id===t.context_id;
-    t.available=!!(t.signed_in&&(t.recent||t.latest));
+    // Recency only affects the inbox filters. A valid member session allows first contact.
+    t.available=!!t.signed_in;
   }
   threads.sort((a,b)=>Number(b.missed)-Number(a.missed));
   const selected=threads.find(x=>x.id===id)||(!id?threads[0]:undefined);
@@ -181,7 +181,6 @@ export async function reply(pool,send,actor,input,sendPhoto){
     const [[thread]]=await c.execute(`SELECT id FROM support_messages
       WHERE account_id=? AND chat_id=? AND created_at>=CURRENT_TIMESTAMP-INTERVAL ${HISTORY_DAYS} DAY
       ORDER BY id DESC LIMIT 1`,[id,chat]);
-    if(!thread&&!state?.recent)throw Error('Khách không còn hoạt động gần đây.');
     if((thread?.id??null)!==last)throw Error('Hội thoại đã thay đổi. Kiểm tra tin mới trước khi gửi.');
     if(!state)await snapshot(c,id,chat,'SUPPORT');
     const [result]=await c.execute("INSERT INTO support_messages(account_id,chat_id,operator_id,body,delivery) VALUES(?,?,?,?,'SENDING')",[id,chat,actor,text]);

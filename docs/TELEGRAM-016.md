@@ -14,7 +14,7 @@ Sau khi đăng nhập, gửi `/start` và bấm **Danh mục**. Chọn loại th
 
 ## Nhân viên nhắn trước
 
-Quản lý hoặc Super Admin mở **Hộp thư → Vừa mở menu**, chọn thành viên đã đăng nhập vừa gửi `/start`, nhập lời chào rồi bấm **Nhắn bằng bot**. Có thể dùng **Vừa tương tác** cho khách đã chuyển sang màn hình khác. Bot khách phải đang chạy. Khách chưa đăng nhập, chưa được duyệt hoặc đã bị khóa vẫn theo luồng xác thực cũ.
+Quản lý hoặc Super Admin mở **Hộp thư → Có thể nhắn**, tìm tên thành viên, chọn đúng khách, nhập lời chào rồi bấm **Nhắn bằng bot**. Thành viên còn đăng nhập có thể nhận tin đầu tiên kể cả khi đã mở menu hơn 15 phút trước hoặc lịch sử tra cứu đã được dọn. Bộ lọc **Vừa mở menu** chỉ hiển thị các lượt mở gần đây. Trang chủ của khách có ba hàng nút. Thông tin về lịch sử tra cứu nằm trong **Hướng dẫn**. Bot khách phải đang chạy. Khách chưa đăng nhập, chưa được duyệt hoặc đã bị khóa vẫn theo luồng xác thực cũ.
 
 Khách nhận nội dung tin hoặc ảnh từ chính bot. Trong phiên này tin chữ và ảnh của khách vào Hộp thư, không chạy tìm kiếm. Khách không cần bấm nút hỗ trợ. Một người phụ trách tại một thời điểm. Nhân viên bấm **Trả lại cho bot** khi xong. Khách cũng có thể dùng `/start`, `/search`, `/categories` hoặc `/endchat`. Sau 15 phút không hoạt động, nếu khách gửi tin vào phiên hết hạn thì bot báo tin đó chưa được chuyển. Không yêu cầu khách gửi mật khẩu hoặc OTP.
 

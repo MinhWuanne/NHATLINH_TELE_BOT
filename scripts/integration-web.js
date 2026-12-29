@@ -318,7 +318,11 @@ try{
     await request('/reply',{id},b,403);
     await request('/reply',{id},m,400); // paused
     await updateBot(205,'/start');
+    assert.equal(calls.at(-1).args.reply_markup.inline_keyboard.flat().length,6);
+    assert.doesNotMatch(calls.at(-1).args.text,/24 giờ|24 hours/);
+    await pool.execute('UPDATE support_sessions SET activity_at=CURRENT_TIMESTAMP-INTERVAL 17 MINUTE WHERE account_id=?',[id]);
     const opened=await inbox(pool,id);
+    assert.equal(opened.selected.recent,false);
     assert.equal(opened.selected.activity,'HOME');
     assert.ok(opened.selected.available);
     const sent=[];
@@ -327,6 +331,14 @@ try{
       return {message_id:500+sent.length};
     };
     const start={id,last:null,liveId:null,body:'Chào bạn'};
+    // A signed-in member remains reachable even once old browsing snapshots are pruned.
+    await pool.execute('UPDATE support_sessions SET activity_at=CURRENT_TIMESTAMP-INTERVAL 25 HOUR WHERE account_id=?',[id]);
+    await pruneSupport(pool);
+    const quiet=(await request('/inbox',{id},m)).data;
+    assert.equal(quiet.selected.seconds_ago,null);
+    assert.equal(quiet.selected.available,true);
+    assert.equal(quiet.messages.length,0);
+    await assert.rejects(reply(pool,send,2,start),/không có quyền/);
     const attempts=await Promise.allSettled([1,3].map(actor=>reply(workerPool,send,actor,start)));
     assert.equal(attempts.filter(x=>x.status==='fulfilled').length,1);
     const first=(await inbox(pool,id)).selected,agent=first.agent,other=agent===1?3:1;

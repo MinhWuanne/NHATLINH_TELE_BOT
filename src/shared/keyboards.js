@@ -6,8 +6,7 @@ export const clientHomeKeyboard = ctx => {
   return Markup.inlineKeyboard([
     [key('Tìm sản phẩm','Search','search'),key('Danh mục','Categories','categories')],
     [key('Đã lưu','Saved','favorites'),key('Tài khoản','Account','profile')],
-    [key('Hướng dẫn','Help','help'),Markup.button.callback(switchLabel(ctx),switchData(ctx))],
-    [key('Nhắn cho Nhật Linh','Message Nhật Linh','support')]
+    [key('Hướng dẫn','Help','help'),Markup.button.callback(switchLabel(ctx),switchData(ctx))]
   ]);
 };
 
