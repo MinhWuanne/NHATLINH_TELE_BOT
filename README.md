@@ -1,3 +1,5 @@
+**Bản Web Admin nội bộ NL-01 đến NL-06** · [Xem trước, giới hạn Wi-Fi, mời nhân viên, tự khởi động và phục hồi dữ liệu](docs/VAN-HANH-LAN.md). Chỉ hỗ trợ WEB_ACCESS=BOTH. Các hướng dẫn cũ về DEVICE, NETWORK và truy cập từ xa không áp dụng cho bản này.
+
 # Nhật Linh Web Admin
 
 **Người tiếp quản bắt đầu tại [Bàn giao dự án](docs/BAN-GIAO.md)** để nắm phạm vi Telegram, luồng Excel và AMIS, giới hạn hạ tầng miễn phí và tiêu chí nghiệm thu. Ngân sách 0 đồng, không dùng tên miền riêng. Web Admin là kênh chính, Admin Bot là kênh phụ. MySQL hiện ở localhost. Chưa có máy chạy 24/7.
