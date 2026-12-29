@@ -1,5 +1,4 @@
-import {languageOf} from './client-language.js';
-import {choosePhoto,prepareReply,saveReference,photoIntro} from './support-photo.js';
+import {choosePhoto,prepareReply,saveReference} from './support-photo.js';
 
 // Keep one snapshot, never a transcript of bot activity. All live transitions
 // serialize on the same member row, including when two web nodes are running.
@@ -174,7 +173,7 @@ export async function inbox(pool,id,known){
 export async function reply(pool,send,actor,input,sendPhoto){
   const {id,last,liveId}=input;
   const {text,bytes}=prepareReply(input);
-  const {chat,row,session,lang}=await withMember(pool,id,async(c,chat,state)=>{
+  const {chat,row,session}=await withMember(pool,id,async(c,chat,state)=>{
     const [[operator]]=await c.execute("SELECT id FROM web_operators WHERE id=? AND active=1 AND role IN ('MANAGER','OWNER') LOCK IN SHARE MODE",[actor]);
     if(!operator)throw Error('Bạn không có quyền hỗ trợ.');
     if(state?.live&&state.operator_id!==actor)throw Error('Đã có người khác hỗ trợ khách này.');
@@ -189,19 +188,14 @@ export async function reply(pool,send,actor,input,sendPhoto){
     const session=liveId??result.insertId;
     await c.execute(`UPDATE support_sessions SET operator_id=?,live_id=?,
       live_until=CURRENT_TIMESTAMP+INTERVAL ${LIVE_MINUTES} MINUTE WHERE account_id=?`,[actor,session,id]);
-    return {chat,row:result.insertId,session,lang:await languageOf(c,chat)};
+    return {chat,row:result.insertId,session};
   });
   // Do not hold a DB connection over Telegram I/O or retry an ambiguous send.
   try{
-    const en=lang==='en';
-    const caption=[liveId?'':photoIntro(lang),text].filter(Boolean).join('\n\n');
-    const intro=liveId?'':en?'\nLive chat is on. Reply here without sharing passwords. Use /endchat to search again. Chat closes after 15 minutes of inactivity.\n':'\nBạn đang chat trực tiếp. Nhắn tiếp tại đây, không gửi mật khẩu. Gửi /endchat để tra cứu lại. Phiên tự kết thúc sau '+LIVE_MINUTES+' phút không có tin nhắn.\n';
-    const options={
-      reply_markup:{inline_keyboard:[[{text:en?'End chat and search':'Kết thúc và tra cứu',callback_data:'client:endchat:'+session}]]}
-    };
+    // Use the client bot's own identity. Navigation stays in the menu, outside the conversation.
     const sent=bytes
-      ?await sendPhoto(String(chat),{source:bytes,filename:'nhat-linh.jpg'},{...options,caption})
-      :await send(String(chat),(en?'💬 Nhật Linh · Support\n':'💬 Nhật Linh · Hỗ trợ\n')+intro+'\n'+text,options);
+      ?await sendPhoto(String(chat),{source:bytes,filename:'nhat-linh.jpg'},{caption:text})
+      :await send(String(chat),text);
     const c=await pool.getConnection();
     try{
       await c.beginTransaction();

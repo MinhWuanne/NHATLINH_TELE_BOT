@@ -5,10 +5,11 @@ import {prepareReply,choosePhoto,readChatPhoto} from '../src/services/support-ph
 import {sendCampaign,parseAlbum} from '../src/services/campaign-photo.js';
 
 const photo=jpeg.encode({width:32,height:32,data:Buffer.alloc(4096,80)}).data.toString('base64');
-test('Photo chat accepts optional text and reserves space for handover instructions',()=>{
-  assert.ok(prepareReply({photo}).caption.includes('/endchat'));
+test('Photo chat preserves the original caption, even on first contact',()=>{
+  assert.equal(prepareReply({photo}).caption,'');
+  assert.equal(prepareReply({photo,body:'Ảnh đây ạ'}).caption,'Ảnh đây ạ');
   assert.ok(Array.from(prepareReply({photo,body:'a'.repeat(900)}).caption).length<=1024);
-  assert.throws(()=>prepareReply({photo,body:'a'.repeat(901)}));
+  assert.throws(()=>prepareReply({photo,body:'a'.repeat(1025)}));
   assert.equal(prepareReply({photo,body:'a'.repeat(1024),liveId:2}).caption.length,1024);
   assert.throws(()=>prepareReply({photo,body:'a'.repeat(1025),liveId:2}));
   assert.throws(()=>prepareReply({photo:'fake'}));

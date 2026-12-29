@@ -1,3 +1,4 @@
+import { publicCategory,filterFamily } from '../shared/catalog-profile.js';
 import { productSearchFields } from './product-search-fields.js';
 import { pool } from '../db/pool.js';
 import { env } from '../config/env.js';
@@ -12,6 +13,19 @@ const productColumns = `p.id, p.name, p.sku, p.model, b.name AS brand_name,
   CASE WHEN ib.is_initialized = 1
     THEN GREATEST(ib.quantity_on_hand - ib.quantity_reserved, 0)
     ELSE NULL END AS quantity_available`;
+
+// Query fresh on each tap so stock updates and hidden products take effect immediately.
+export async function browseProducts() {
+  const [rows] = await pool.execute(
+    `SELECT ${productColumns},p.short_description,p.show_specs,c.name AS category_name
+     FROM products p JOIN categories c ON c.id=p.category_id
+     LEFT JOIN brands b ON b.id=p.brand_id
+     ${inventoryJoin}
+     WHERE p.is_active=1 AND c.is_active=1 ORDER BY p.name,p.id`,
+    [warehouseCode]
+  );
+  return rows;
+}
 
 export async function getTopCategories() {
   const [rows] = await pool.execute(
@@ -65,7 +79,7 @@ async function searchRows(query, categoryId = null) {
 
   const [rows] = await pool.execute(
     `${categoryCte}
-     SELECT ${productColumns}, p.search_text,p.short_description,c.name AS category_name,
+     SELECT ${productColumns}, p.search_text,p.short_description,p.show_specs,c.name AS category_name,
        ${productSearchFields}
      FROM products p
      LEFT JOIN brands b ON b.id = p.brand_id
@@ -76,7 +90,9 @@ async function searchRows(query, categoryId = null) {
     params
   );
 
-  return buildProductSearch(rows)(query);
+  if(categoryId)return buildProductSearch(rows)(query);
+  const enriched=rows.map(row=>({...row,category_name:row.category_name+' '+publicCategory(row)}));
+  return filterFamily(buildProductSearch(enriched)(query),query);
 }
 
 export async function searchProducts(query, limit = 5, offset = 0) {

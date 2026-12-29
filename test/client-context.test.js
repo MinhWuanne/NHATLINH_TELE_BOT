@@ -13,14 +13,14 @@ test('Five complete names and SKU lines fit a Telegram message and map to the ri
   for(const [i,p] of products.entries()){
     assert.ok(text.includes(p.name));
     assert.equal(rows[0][i].text,String(i+1));
-    assert.equal(rows[0][i].callback_data,'client:product:'+p.id);
+    assert.equal(rows[0][i].callback_data,'client:product:'+p.id+':searchpage:2');
   }
   assert.equal(rows[1][0].callback_data,'client:searchpage:1');
   assert.equal(rows[1].at(-1).callback_data,'client:searchpage:3');
 });
 test('Language choice changes the private keyboard, welcome and availability labels',()=>{
-  assert.equal(homeOptions(vi).reply_markup.inline_keyboard.at(-1).at(-1).callback_data,'client:lang:en');
-  assert.equal(homeOptions(en).reply_markup.inline_keyboard.at(-1).at(-1).callback_data,'client:lang:vi');
+  assert.equal(homeOptions(vi).reply_markup.inline_keyboard.at(-2).at(-1).callback_data,'client:lang:en');
+  assert.equal(homeOptions(en).reply_markup.inline_keyboard.at(-2).at(-1).callback_data,'client:lang:vi');
   assert.ok(welcome(en,'<A>').includes('Hello, &lt;A&gt;'));
   assert.match(stockLabel({},'en'),/not updated/);
   assert.match(stockLabel({is_initialized:1,quantity_available:0},'en'),/Out of stock/);

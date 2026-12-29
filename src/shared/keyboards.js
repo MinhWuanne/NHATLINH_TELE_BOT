@@ -1,12 +1,15 @@
 import {switchData,switchLabel,tr} from '../services/client-language.js';
 import { Markup } from 'telegraf';
 
-export const clientHomeKeyboard = ctx => Markup.inlineKeyboard([
-  [Markup.button.callback(tr(ctx,'🔎 Tìm sản phẩm','🔎 Search'),'client:search'),Markup.button.callback(tr(ctx,'▦ Danh mục','▦ Categories'),'client:categories')],
-  [Markup.button.callback(tr(ctx,'⭐ Đã lưu','⭐ Saved'),'client:favorites'),Markup.button.callback(tr(ctx,'👤 Tài khoản','👤 Account'),'client:profile')],
-  [Markup.button.callback(tr(ctx,'💬 Nhắn cho Nhật Linh','💬 Chat with Nhật Linh'),'client:support')],
-  [Markup.button.callback(tr(ctx,'Hướng dẫn','Help'),'client:help'),Markup.button.callback(switchLabel(ctx),switchData(ctx))]
-]);
+export const clientHomeKeyboard = ctx => {
+  const key=(vi,en,id)=>Markup.button.callback(tr(ctx,vi,en),'client:'+id);
+  return Markup.inlineKeyboard([
+    [key('Tìm sản phẩm','Search','search'),key('Danh mục','Categories','categories')],
+    [key('Đã lưu','Saved','favorites'),key('Tài khoản','Account','profile')],
+    [key('Hướng dẫn','Help','help'),Markup.button.callback(switchLabel(ctx),switchData(ctx))],
+    [key('Nhắn cho Nhật Linh','Message Nhật Linh','support')]
+  ]);
+};
 
 export const adminHomeKeyboard = () => Markup.inlineKeyboard([
   [Markup.button.callback('📦 Sản phẩm', 'admin:products'), Markup.button.callback('📂 Danh mục', 'admin:categories')],
