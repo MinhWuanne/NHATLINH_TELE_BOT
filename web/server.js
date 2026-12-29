@@ -1,5 +1,5 @@
 import {networkInterfaces} from 'node:os';
-import {officePolicy} from './office.js';
+import {officePolicy,officeEndpoint} from './office.js';
 import {backups} from './backup.js';
 import {metrics,checkVersion} from './operations.js';
 import {ensureIntroSettings,cleanContacts,readContacts,saveContacts} from '../src/services/intro-settings.js';
@@ -50,8 +50,7 @@ const auth=demo?null:access(pool,mode);
 const address=demo?'127.0.0.1':process.env.WEB_BIND||'127.0.0.1';
 const tls=address!=='127.0.0.1';
 const port=Number(process.env.WEB_PORT||4178);
-const host=address+':'+port;
-const origin=(tls?'https':'http')+'://'+host;
+const {host,origin}=officeEndpoint(address,port,demo?'':process.env.WEB_HOSTNAME);
 if(!demo&&mode==='NETWORK'&&!tls)throw Error('Truy cập qua localhost cần ghép trình duyệt.');
 if(tls&&(!process.env.WEB_CERT||!process.env.WEB_KEY||!process.env.WEB_NETWORKS||address==='0.0.0.0'))
   throw Error('Cần IP cụ thể, chứng chỉ TLS và WEB_NETWORKS.');

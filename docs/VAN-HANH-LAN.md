@@ -22,7 +22,9 @@ Chạy `powershell.exe -File .\deploy\Check-Network.ps1` trên máy thử lần 
 
 1. Kết nối máy chủ và một máy thử vào Wi-Fi AAA. Dùng ipconfig ghi IPv4 và subnet mask. Chuyển máy thử sang BBB và kiểm tra lại. Khác tên Wi-Fi chưa đủ. Nếu cùng subnet, yêu cầu quản trị mạng tách VLAN hoặc bật Guest Wi-Fi chặn truy cập vào LAN. Chặn cả lưu lượng từ BBB tới máy chủ trên router, không NAT BBB thành IP thuộc AAA. Cho phép máy nhân viên trên AAA liên lạc với máy chủ. Đảm bảo máy chủ không tự nối Wi-Fi khác trùng IP.
 2. Đặt IP cố định qua DHCP reservation cho máy chủ. Tốt nhất cắm dây vào VLAN của AAA. Tạo mã ghép cho chính Super Admin ngay trước khi đổi địa chỉ vì cookie localhost không theo sang IP mới. Có thể cấp lại từ máy chủ bằng `npm.cmd run web:admin -- pair ID_TELEGRAM`.
-3. Nhờ IT cấp chứng chỉ TLS dạng PEM có IP SAN đúng IPv4 máy chủ, khóa riêng PEM giữ trên máy chủ. Trình duyệt cần tin cậy CA nội bộ. Không bỏ qua lỗi chứng chỉ hoặc gửi khóa riêng cho nhân viên. Chỉ khi đã xác nhận AAA độc lập mới thay các dòng sau trong .env. Đây là ví dụ cho subnet /24 (255.255.255.0), không dùng nguyên nếu mạng thực tế khác.
+3. Nếu dùng tên miền, đặt WEB_HOSTNAME trong .env (ví dụ `admin.example.com`, không kèm giao thức hay cổng). DNS trên máy đồng nghiệp phải trả về đúng WEB_BIND. Dùng chứng chỉ PEM có DNS SAN tương ứng, kèm chuỗi trung gian và khóa riêng trên máy chủ. Có thể xác minh tên miền qua DNS-01 mà không mở cổng Internet. Sau khi khởi động lại, dùng `https://admin.example.com:4179` nếu WEB_PORT=4179. Ghép lại trình duyệt khi đổi địa chỉ. Giới hạn mạng và duyệt thiết bị vẫn áp dụng.
+
+Nếu dùng IP, để trống WEB_HOSTNAME. Nhờ IT cấp chứng chỉ TLS dạng PEM có IP SAN đúng IPv4 máy chủ, khóa riêng PEM giữ trên máy chủ. Trình duyệt cần tin cậy CA nội bộ. Không bỏ qua lỗi chứng chỉ hoặc gửi khóa riêng cho nhân viên. Chỉ khi đã xác nhận AAA độc lập mới thay các dòng sau trong .env. Đây là ví dụ cho subnet /24 (255.255.255.0), không dùng nguyên nếu mạng thực tế khác.
 
 ```dotenv
 WEB_BIND=192.168.1.10
@@ -81,3 +83,25 @@ Chạy `powershell.exe -File .\deploy\Package.ps1` tại bản Git đã commit. 
 ## NL-06 · Theo dõi
 
 Quản lý và Super Admin xem CPU, RAM toàn máy, ổ chứa ứng dụng, thời gian chạy, phản hồi MySQL và lần nhận kết quả polling của từng bot trên máy hiện tại. Cập nhật mỗi 10 giây khi tab đang mở. Phần Nguồn chạy cho biết máy nào thực sự giữ quyền. Super Admin có thể khởi động lại hai bot đang chạy tại máy này, sao lưu, kiểm tra phiên bản GitHub và xem nhật ký. Kiểm tra phiên bản chỉ so sánh commit nhánh hiện tại với origin khi máy có Git và quyền đọc, không tự cập nhật. Bản ZIP hiển thị mã bản phát hành. Chưa có cảnh báo độc lập khi cả máy chủ mất điện.
+
+## DuckDNS và HTTPS cho máy chủ Windows
+
+1. Đăng nhập https://www.duckdns.org/ và tạo tên riêng. Đặt current IP bằng IPv4 nội bộ cố định của máy chủ. Không bật trình cập nhật IP công cộng. Tên và IP trong DNS có thể tra cứu công khai. Không chuyển tiếp cổng.
+2. Chạy `Resolve-DnsName ten-da-chon.duckdns.org -Type A` trên cả hai máy. Dừng nếu không trả về đúng IPv4 nội bộ. Khi router chặn kết quả IP riêng, nhờ IT đặt bản ghi trong DNS nội bộ. Xác nhận Wi-Fi khách bị cách ly trước khi mở LAN.
+3. Trong PowerShell trên máy chủ, dùng tài khoản chạy Web Admin. Đọc điều khoản Let's Encrypt trước khi chạy lệnh có -AcceptTOS. Chỉ nhập token tại lời nhắc ẩn.
+
+```powershell
+Install-Module Posh-ACME -Scope CurrentUser -RequiredVersion (Find-Module Posh-ACME -MaximumVersion 4.99.99).Version
+Import-Module Posh-ACME -MaximumVersion 4.99.99
+Set-PAServer LE_PROD
+$sub = Read-Host 'DuckDNS name without .duckdns.org'
+$pa = @{ DuckDomain = $sub
+         DuckToken = Read-Host 'DuckDNS token' -AsSecureString }
+$cert = New-PACertificate "$sub.duckdns.org" -Plugin DuckDNS -PluginArgs $pa -UseSerialValidation -AcceptTOS
+$cert | Select-Object FullChainFile, KeyFile, NotAfter
+```
+
+4. WEB_HOSTNAME là tên đầy đủ có .duckdns.org. WEB_CERT dùng FullChainFile, WEB_KEY dùng KeyFile. Giữ tệp khóa và thông tin Posh-ACME riêng cho tài khoản máy chủ. Không đưa lên Git. Thực hiện kiểm tra và cấu hình LAN ở phần trên.
+5. Đặt lịch chạy `Submit-Renewal` hằng ngày bằng cùng tài khoản và phiên bản module. Kiểm tra kết quả, khởi động lại Web Admin sau khi gia hạn thành công để nạp chứng chỉ mới. Việc cài module chưa tạo lịch gia hạn.
+
+Tham khảo https://poshac.me/docs/v4/Plugins/DuckDNS/ và https://letsencrypt.org/docs/challenge-types/

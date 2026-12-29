@@ -10,18 +10,19 @@ if(-not (Test-Path 'node_modules\dotenv')){throw 'Run npm.cmd ci first.'}
 $preflight=@'
 import 'dotenv/config';
 import {networkInterfaces} from 'node:os';
-import {officePolicy} from './web/office.js';
+import {officePolicy,officeEndpoint} from './web/office.js';
 import {readFileSync} from 'node:fs';
 import {createSecureContext} from 'node:tls';
 import {X509Certificate} from 'node:crypto';
 const e=process.env,ip=e.WEB_BIND||'127.0.0.1',port=Number(e.WEB_PORT||4178),net=e.WEB_NETWORKS||'127.0.0.1/32';
 const valid=officePolicy(ip,net,e.WEB_ACCESS||'BOTH',networkInterfaces());
 if(!valid(ip)||!Number.isInteger(port)||port<1||port>65535||e.BOT_ONLY==='1')throw Error('Invalid Web configuration');
+const {name}=officeEndpoint(ip,port,e.WEB_HOSTNAME);
 if(ip!=='127.0.0.1'){
   const cert=readFileSync(e.WEB_CERT),key=readFileSync(e.WEB_KEY);
   createSecureContext({cert,key});
   const x=new X509Certificate(cert);
-  if(!x.checkIP(ip)||Date.parse(x.validTo)<=Date.now()||Date.parse(x.validFrom)>Date.now())throw Error('Check IP SAN or expiry');
+  if(!(name?x.checkHost(name,{subject:'never'}):x.checkIP(ip))||Date.parse(x.validTo)<=Date.now()||Date.parse(x.validFrom)>Date.now())throw Error('Check DNS/IP SAN or expiry');
 }
 console.log(JSON.stringify({ip,port,net}));
 '@

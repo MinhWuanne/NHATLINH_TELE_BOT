@@ -34,3 +34,13 @@ export function officeAddresses(interfaces){
   }
   return rows;
 }
+
+export function officeEndpoint(ip,port,hostname=''){
+  const local=ip==='127.0.0.1';
+  const name=hostname.trim().toLowerCase();
+  if(name&&(local||name.length>253||!name.includes('.')||!/[a-z]$/.test(name)||
+    name.split('.').some(label=>!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))))
+    throw Error('Invalid WEB_HOSTNAME for LAN HTTPS');
+  const url=new URL((local?'http':'https')+'://'+(name||ip)+':'+port);
+  return {host:url.host,origin:url.origin,name};
+}
