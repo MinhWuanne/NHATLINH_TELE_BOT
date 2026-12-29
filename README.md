@@ -99,3 +99,9 @@ Khởi động lại Web Admin để tự tạo bảng telegram_announcement_opt
 Chọn sản phẩm → Soạn thông báo. Kiểm tra tên sản phẩm và sửa nội dung tiếng Việt và tiếng Anh nếu cần. Các dòng Telegram, WhatsApp, WeChat, Team để trống sẽ được ẩn. Dùng **Ghi nhớ liên hệ** hoặc lưu nháp để lưu cho riêng tài khoản Web Admin. Xóa giá trị rồi ghi nhớ để bỏ liên hệ. Bản nháp đã lưu giữ nguyên nội dung.
 
 Tin riêng theo ngôn ngữ khách chọn trên bot khi xử lý đợt gửi. Nhóm và khách chưa chọn ngôn ngữ nhận bản tiếng Việt. Lịch cũ chỉ có một bản vẫn dùng nội dung gốc. Khởi động Web Admin với quyền tạo bảng campaign_english và web_quote_contacts.
+
+## Dịch tự động trong Web Admin
+
+Mở Web Admin bằng Chrome trên máy tính qua địa chỉ 127.0.0.1, localhost hoặc HTTPS. Trong **Soạn tin giới thiệu**, nếu có nút **Tải gói dịch**, bấm một lần và chờ tải xong. Nhập tiếng Việt rồi dừng khoảng 0,65 giây. Bản English sẽ cập nhật. Mẫu chuẩn và tên hàng đã chọn dùng bản dịch danh mục. Các câu mới dùng Translator API trên máy, không yêu cầu khóa API. Kiểm tra lại mã hàng, thương hiệu và thông số trước khi lưu.
+
+Sửa English sẽ tắt tự dịch. **Dịch lại** yêu cầu xác nhận trước khi thay bản đã chỉnh tay. Nếu trình duyệt không có gói dịch, dùng mẫu và sửa English thủ công. Liên hệ được ghép sau khi dịch.

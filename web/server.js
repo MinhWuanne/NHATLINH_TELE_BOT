@@ -60,7 +60,7 @@ const demoReport=()=>({...bots.state(),generation:version,selected:demoTarget,
     name,ready:true,status:bots.state().desired&&name===demoTarget?'RUNNING':'STOPPED',seen:new Date().toISOString()
   }))});
 let demoQuote={};
-const files={'/intro.js':'intro.js','/product-label.js':'../src/client/product-label.js','/':'index.html','/app.js':'app.js','/search.js':'../src/shared/search.js','/style.css':'style.css'};
+const files={'/translate.js':'translate.js','/intro.js':'intro.js','/product-label.js':'../src/client/product-label.js','/':'index.html','/app.js':'app.js','/search.js':'../src/shared/search.js','/style.css':'style.css'};
 async function supportTelegram(){
   const status=await report(pool);
   if(!status.desired||status.status!=='RUNNING')throw Error('Cần bật bot và đợi kết nối trước khi trả lời.');
@@ -275,7 +275,7 @@ async function handle(req,res){
   try{
     if(req.headers.host!==host||(!demo&&mode!=='DEVICE'&&!allowed(req.socket.remoteAddress)))deny();
     if(req.method==='GET'&&Object.hasOwn(files,req.url)){
-      res.setHeader('Content-Type',({'/intro.js':'text/javascript','/product-label.js':'text/javascript','/':'text/html','/app.js':'text/javascript','/search.js':'text/javascript','/style.css':'text/css'})[req.url]+'; charset=utf-8');
+      res.setHeader('Content-Type',({'/translate.js':'text/javascript','/intro.js':'text/javascript','/product-label.js':'text/javascript','/':'text/html','/app.js':'text/javascript','/search.js':'text/javascript','/style.css':'text/css'})[req.url]+'; charset=utf-8');
       return res.end(await readFile(new URL(files[req.url],import.meta.url)));
     }
     if(req.method!=='POST'||req.headers.origin!==origin||req.headers['x-nl']!=='admin')deny();

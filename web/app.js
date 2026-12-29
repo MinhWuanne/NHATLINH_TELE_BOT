@@ -1,3 +1,4 @@
+import {wireTranslation} from './translate.js';
 import {channels,intro,compose} from './intro.js';
 import {productName} from './product-label.js';
 import {buildProductSearch} from './search.js';
@@ -246,13 +247,21 @@ function notify(){
     </div>
     <div id="tray" class="photoTray" hidden></div>
     <label>Tiếng Việt<textarea id="message" rows="7"></textarea></label>
-    <label>English<textarea id="messageEn" rows="7"></textarea></label>
+    <div class="translateBar">
+      <label for="messageEn">English</label>
+      <label class="autoLabel"><input id="autoEn" type="checkbox" checked> Tự dịch Việt → Anh</label>
+      <button type="button" id="translateAgain">Dịch lại</button>
+    </div>
+    <small role="status" id="translationState"></small>
+    <textarea id="messageEn" lang="en" rows="7" aria-describedby="translationState"></textarea>
     <small>Kiểm tra tên sản phẩm ở cả hai bản. Khách nhận tin theo ngôn ngữ trên bot. Nhóm nhận tiếng Việt.</small>
-    <h3>Liên hệ nhận báo giá</h3>
+    <section class="quoteSection"><h3>Liên hệ nhận báo giá</h3>
     <small>Để trống để ẩn. Thông tin được nhớ cho tài khoản của bạn khi lưu nháp.</small>
-    ${channels.map(k=>'<label>'+k+'<input id="quote'+k+'" maxlength="160" value="'+esc(data.quoteContacts?.[k])+'"></label>').join('')}
-    <button id="rememberQuote">Ghi nhớ liên hệ</button>
-    <div id="captionInfo"><small>Kiểm tra nội dung và ảnh, không ghi giá bán.</small><small id="charCount" aria-live="polite"></small></div>
+    <div class="quoteFields">${channels.map(k=>'<label>'+k+'<input id="quote'+k+'" maxlength="160" value="'+esc(data.quoteContacts?.[k])+'"></label>').join('')}
+    </div>
+    <button id="rememberQuote">Ghi nhớ liên hệ</button></section>
+    <div id="captionInfo"><small>Kiểm tra nội dung và ảnh, không ghi giá bán.</small><small id="charCount"></small></div>
+    <div id="draftWarning" hidden role="status"></div>
     <label>Giờ gửi tại Việt Nam<input id="when" type="datetime-local"></label>
     <button class="primary" id="draft">Lưu bản nháp</button>
   </section><section class="panel"><h2>Khách sẽ thấy</h2>
@@ -274,19 +283,29 @@ function notify(){
     const quoteContacts=contacts();
     return {quoteContacts,message:compose(msg.value,quoteContacts,'vi'),messageEn:compose(en.value,quoteContacts,'en')};
   }
+  let translating=false;
   function display(){
     const {message,messageEn}=messages();
     const vi=Array.from(message).length,english=Array.from(messageEn).length,limit=hasPhotos?1024:4096;
     const missing=message.includes('[Tên sản phẩm]')||messageEn.includes('[Product name]')||!msg.value.trim()||!en.value.trim();
     $('#bubble').textContent=preview.value==='en'?messageEn:message;
-    $('#charCount').textContent=missing?'Nhập nội dung và thay tên sản phẩm ở cả hai bản.':'VI '+vi+' / '+limit+' · EN '+english+' / '+limit;
-    $('#charCount').classList.toggle('danger',missing||Math.max(vi,english)>limit);
-    save.disabled=processing||saving||missing||Math.max(vi,english)>limit;
+    $('#charCount').textContent='VI '+vi+' / '+limit+' · EN '+english+' / '+limit;
+    const over=Math.max(vi,english)>limit;
+    const warn=$('#draftWarning');
+    warn.textContent=over?'Nội dung quá dài. Hãy rút gọn '+(vi>limit?'bản tiếng Việt':'bản tiếng Anh')+'.':
+      !msg.value.trim()||msg.value.includes('[Tên sản phẩm]')?'Thay [Tên sản phẩm] bằng tên hàng trong ô tiếng Việt.':
+      translating?'Chờ bản dịch hoặc tắt tự dịch để kiểm tra tiếng Anh thủ công.':
+      missing?'Kiểm tra nội dung và tên sản phẩm trong ô English.':'';
+    warn.hidden=!warn.textContent;
+    save.disabled=processing||saving||translating||missing||over;
     remember.disabled=saving;
   }
   for(const k of channels)$('#quote'+k).oninput=display;
   preview.onchange=display;
-  en.oninput=()=>{preview.value='en';display()};
+  wireTranslation({msg,en,preview,auto:$('#autoEn'),again:$('#translateAgain'),status:$('#translationState'),
+    products:names.map((name,i)=>[name,namesEn[i]]),
+    display:busy=>{translating=busy;display()}});
+
   bind('#rememberQuote',async()=>{
     saving=true;display();
     try{
@@ -299,7 +318,7 @@ function notify(){
     $('#albumPreview').innerHTML=images.map((url,i)=>'<img '+(i?'':'id="photoPreview"')+' src="'+url+'" alt="Ảnh '+(i+1)+'">').join('');
     display();
   }});
-  msg.oninput=()=>{preview.value='vi';display()};
+
   bind('#draft',async()=>{
     if(save.disabled)return;
     saving=true;display();
