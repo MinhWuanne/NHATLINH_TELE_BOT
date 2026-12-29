@@ -1,0 +1,20 @@
+import {isIPv4,BlockList} from 'node:net';
+import {network} from './access.js';
+
+// Only one directly attached private IPv4 subnet. Never trust proxy headers.
+export function officePolicy(address,spec,mode,interfaces){
+  if(mode!=='BOTH')throw Error('Web nội bộ cần WEB_ACCESS=BOTH.');
+  const allowed=network(spec);
+  if(address==='127.0.0.1')return ip=>ip===address&&allowed(ip);
+  const [base,mask,extra]=spec.split('/');
+  if(!isIPv4(address)||!isIPv4(base)||extra!==undefined||!/^\d+$/.test(mask)||+mask>30||
+    !allowed(address))throw Error('Cần một dải mạng LAN chứa WEB_BIND.');
+  const privateNet=new BlockList();
+  privateNet.addSubnet('10.0.0.0',8);
+  privateNet.addSubnet('172.16.0.0',12);
+  privateNet.addSubnet('192.168.0.0',16);
+  const nic=Object.values(interfaces).flat().find(x=>!x.internal&&x.address===address&&x.cidr?.endsWith('/'+Number(mask)));
+  if(!nic||!privateNet.check(address)||Number(mask)<(address.startsWith('10.')?8:address.startsWith('172.')?12:16))
+    throw Error('WEB_BIND và WEB_NETWORKS phải trùng IPv4 và subnet trên card mạng công ty.');
+  return ip=>isIPv4(ip)&&privateNet.check(ip)&&allowed(ip);
+}

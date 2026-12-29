@@ -1,3 +1,7 @@
+import {networkInterfaces} from 'node:os';
+import {officePolicy} from './office.js';
+import {backups} from './backup.js';
+import {metrics} from './operations.js';
 import {ensureIntroSettings,cleanContacts,readContacts,saveContacts} from '../src/services/intro-settings.js';
 import {ensureGuestInbox,pendingGuests,guestId} from '../src/services/guest-inbox.js';
 import {languageOf} from '../src/services/client-language.js';
@@ -5,7 +9,7 @@ import {prepareReply,readChatPhoto} from '../src/services/support-photo.js';
 import {parseAlbum} from '../src/services/campaign-photo.js';
 import {Telegram} from 'telegraf';
 import {inbox,reply,deleteMember,release,pruneSupport,HISTORY_DAYS,countMissed} from '../src/services/support.js';
-import {access,deny,log,network,permitted} from './access.js';
+import {access,deny,log,ensureInvites,permitted} from './access.js';
 import {change,coordinator,probeTelegram,report} from './routing.js';
 import {createServer as httpsServer} from 'node:https';
 import {supervisor} from './supervisor.js';
@@ -41,7 +45,7 @@ const demoLive=new Map(),demoChatPhotos=new Map();
 const members=demo?null:await import('../src/services/member-auth.service.js');
 const pool=demo?null:(await import('../src/db/pool.js')).pool;
 const config=demo?null:(await import('../src/config/env.js')).env;
-const mode=process.env.WEB_ACCESS||'BOTH';
+const mode=demo?'BOTH':process.env.WEB_ACCESS||'BOTH';
 const auth=demo?null:access(pool,mode);
 const address=demo?'127.0.0.1':process.env.WEB_BIND||'127.0.0.1';
 const tls=address!=='127.0.0.1';
@@ -51,7 +55,9 @@ const origin=(tls?'https':'http')+'://'+host;
 if(!demo&&mode==='NETWORK'&&!tls)throw Error('Truy cập qua localhost cần ghép trình duyệt.');
 if(tls&&(!process.env.WEB_CERT||!process.env.WEB_KEY||!process.env.WEB_NETWORKS||address==='0.0.0.0'))
   throw Error('Cần IP cụ thể, chứng chỉ TLS và WEB_NETWORKS.');
-const allowed=network(demo?'127.0.0.1':process.env.WEB_NETWORKS||'127.0.0.1');
+const net=demo?'127.0.0.1/32':process.env.WEB_NETWORKS||'127.0.0.1/32';
+const allowed=officePolicy(address,net,mode,networkInterfaces());
+const backup=backups(config?.db,pool);
 const runner=demo?null:coordinator(pool,bots,process.env.BOT_SOURCE||'personal',
   ()=>probeTelegram([config.clientBotToken,config.adminBotToken]));
 let demoTarget='personal',version=1;
@@ -60,7 +66,7 @@ const demoReport=()=>({...bots.state(),generation:version,selected:demoTarget,
     name,ready:true,status:bots.state().desired&&name===demoTarget?'RUNNING':'STOPPED',seen:new Date().toISOString()
   }))});
 let demoQuote={};
-const files={'/translate.js':'translate.js','/intro.js':'intro.js','/product-label.js':'../src/client/product-label.js','/':'index.html','/app.js':'app.js','/search.js':'../src/shared/search.js','/style.css':'style.css'};
+const files={'/system-ui.js':'system-ui.js','/translate.js':'translate.js','/intro.js':'intro.js','/product-label.js':'../src/client/product-label.js','/':'index.html','/app.js':'app.js','/search.js':'../src/shared/search.js','/style.css':'style.css'};
 async function supportTelegram(){
   const status=await report(pool);
   if(!status.desired||status.status!=='RUNNING')throw Error('Cần bật bot và đợi kết nối trước khi trả lời.');
@@ -71,6 +77,20 @@ async function supportTelegram(){
   return telegram;
 }
 async function api(path,d,user){
+  if(path==='/operations')return metrics({demo,pool,backup,origin,net,bots});
+  if(path==='/backup'){
+    if(demo)throw Error('Bản thử không sao lưu dữ liệu.');
+    return backup.run(user.id);
+  }
+  if(path==='/restart'){
+    if(demo)throw Error('Bản thử không khởi động bot.');
+    const current=await report(pool);
+    if(!current.desired||current.active!==(process.env.BOT_SOURCE||'personal')||!bots.state().desired)
+      throw Error('Chỉ khởi động lại bot đang hoạt động trên máy này.');
+    await log(pool,user.id,'bot.restart',current.active);
+    bots.stop();
+    return {};
+  }
   if(path==='/photo'){
     if(!Number.isSafeInteger(d.id)||d.id<1)throw Error('Mã thông báo không hợp lệ.');
     const slot=d.slot??1;
@@ -273,9 +293,9 @@ async function handle(req,res){
   res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
   res.setHeader('Referrer-Policy','no-referrer');
   try{
-    if(req.headers.host!==host||(!demo&&mode!=='DEVICE'&&!allowed(req.socket.remoteAddress)))deny();
+    if(req.headers.host!==host||!allowed(req.socket.remoteAddress))deny();
     if(req.method==='GET'&&Object.hasOwn(files,req.url)){
-      res.setHeader('Content-Type',({'/translate.js':'text/javascript','/intro.js':'text/javascript','/product-label.js':'text/javascript','/':'text/html','/app.js':'text/javascript','/search.js':'text/javascript','/style.css':'text/css'})[req.url]+'; charset=utf-8');
+      res.setHeader('Content-Type',({'/system-ui.js':'text/javascript','/translate.js':'text/javascript','/intro.js':'text/javascript','/product-label.js':'text/javascript','/':'text/html','/app.js':'text/javascript','/search.js':'text/javascript','/style.css':'text/css'})[req.url]+'; charset=utf-8');
       return res.end(await readFile(new URL(files[req.url],import.meta.url)));
     }
     if(req.method!=='POST'||req.headers.origin!==origin||req.headers['x-nl']!=='admin')deny();
@@ -336,6 +356,7 @@ if(!demo){
   const {ensureAnnouncementPreferences}=await import('../src/services/telegram-contact.service.js');
   await ensureAnnouncementPreferences(pool);
   await ensureIntroSettings(pool);
+  await ensureInvites(pool);
   await ensureGuestInbox(pool);
   const clean=()=>pruneSupport(pool).catch(e=>console.warn('Chưa dọn được dữ liệu hỗ trợ',e.code));
   await clean();
@@ -346,6 +367,7 @@ if(!demo&&process.env.BOT_ONLY==='1'){
   console.log('Bot node only. Web server disabled.');
 }else server.listen(port,address,()=>{
   stop=runner?.start();
+  if(!demo)backup.start();
   console.log(demo?'Dữ liệu mẫu '+origin+'/#'+key:'Web Admin '+origin);
 });
 function close(){
@@ -353,7 +375,7 @@ function close(){
   if(server.listening)server.close();
   bots.stop();
   const wait=setInterval(()=>{
-    if(bots.state().status==='STOPPED'){clearInterval(wait);process.exit(0)}
+    if(bots.state().status==='STOPPED'&&!backup.status().busy){clearInterval(wait);process.exit(0)}
   },150);
 }
 process.once('SIGTERM',close);

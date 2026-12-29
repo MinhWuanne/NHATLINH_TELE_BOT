@@ -134,3 +134,15 @@ td .buttons{margin:0}
 #charCount{font-variant-numeric:tabular-nums}
 #draftWarning{margin:0 0 16px;padding:10px 12px;line-height:1.5;color:#814311;background:#fff6e5;border-left:3px solid #da903b;border-radius:5px}
 @media(max-width:540px){.translateBar .autoLabel{margin-left:0}.translateBar{justify-content:space-between}}
+
+.sysMeters,.sysGrid{display:grid;gap:14px;margin:12px 0 20px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.sysGrid{grid-template-columns:1fr 1fr;gap:30px}
+.sysMeter{display:grid;padding:16px;gap:5px;background:#f2f7f6;border-radius:12px}
+.sysMeter strong{font-size:26px;font-variant-numeric:tabular-nums}
+.sysMeter progress{width:100%;height:9px;accent-color:var(--accent);margin:3px 0}
+.sysLine{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #e6eeed;font-size:14px}
+.sysLine b{overflow-wrap:anywhere;text-align:right}
+.sysOk{color:#086a58}.sysMuted{color:#775423}
+.sysActs:not(:empty){margin-top:18px}
+@media(max-width:850px){.sysGrid{grid-template-columns:1fr;gap:0}}
+@media(max-width:600px){.sysMeters{grid-template-columns:1fr;gap:6px}.sysMeter{grid-template-columns:1fr auto;align-items:center}.sysMeter strong{font-size:19px}}

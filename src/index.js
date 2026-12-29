@@ -24,7 +24,9 @@ async function main() {
           if(pollingBots.size===2)process.send?.('ready');
         }
       }
-      return call(method,args,options);
+      const response=await call(method,args,options);
+      if(method==='getUpdates'&&process.connected)process.send?.({poll:bot===clientBot?'client':'admin'});
+      return response;
     };
   }
   console.log('MySQL connection: OK');

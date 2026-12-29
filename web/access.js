@@ -7,8 +7,8 @@ const hash=value=>createHash('sha256').update(value||'').digest('hex');
 export const roles=['STAFF','MANAGER','OWNER'];
 const routes=[
  ['/data','/photo','/status','/select','/visible','/draft','/edit','/samples','/save-samples','/quote-contacts','/logout'],
- ['/control','/export','/preview','/apply','/contact','/activate','/audience','/cancel','/members','/member','/inbox','/reply','/release','/chat-photo','/approve-guest'],
- ['/delete-member','/switch','/operators','/account','/device','/events']
+ ['/operations','/control','/export','/preview','/apply','/contact','/activate','/audience','/cancel','/members','/member','/inbox','/reply','/release','/chat-photo','/approve-guest'],
+ ['/invite','/review','/backup','/restart','/delete-member','/switch','/operators','/account','/device','/events']
 ];
 export function permitted(role,path){
   return routes.some((list,i)=>roles.indexOf(role)>=i&&list.includes(path));
@@ -106,6 +106,7 @@ export function access(pool,mode){
     const bucket=attempts.get(ip)||{count:0,until:time+60000};
     attempts.set(ip,bucket);
     if(++bucket.count>12)throw Object.assign(Error('Thử lại sau một phút.'),{status:429});
+    if(d.invite)return submitInvite(pool,res,req,d);
     const id=accountId(d.id);
     const [[user]]=await pool.execute('SELECT * FROM web_operators WHERE id=?',[id]);
     const [salt,expected]=(user?.password_hash||'invalid:'+('0'.repeat(128))).split(':');
@@ -154,6 +155,7 @@ export function access(pool,mode){
         await pool.execute('DELETE FROM web_sessions WHERE token_hash=?',[hash(cookie(req,'nl_session'))]);
         res.setHeader('Set-Cookie',setCookie(req,'nl_session','',0));
         return {};
+      case '/invite':case '/review':return invitation(pool,user.id,d,req.url==='/review');
       case '/account':return account(pool,user.id,d);
       case '/device':
         await transaction(pool,async c=>{
@@ -162,10 +164,65 @@ export function access(pool,mode){
         });
         return {};
       case '/operators':return {
-        mode,users:(await pool.query('SELECT id,role,active FROM web_operators ORDER BY id'))[0],
+        mode,invites:(await pool.query("SELECT id,operator_id,role,label,ip,expires FROM web_invites WHERE expires>UTC_TIMESTAMP() ORDER BY id DESC"))[0],users:(await pool.query('SELECT id,role,active FROM web_operators ORDER BY id'))[0],
         devices:(await pool.query('SELECT id,operator_id,label,expires FROM web_devices WHERE expires>UTC_TIMESTAMP()'))[0]};
       case '/events':return (await pool.query('SELECT actor,action,detail,created_at FROM web_events ORDER BY id DESC LIMIT 80'))[0];
     }
   }
   return {login,authenticate,manage};
+}
+
+export async function ensureInvites(db){
+  await db.query(`CREATE TABLE IF NOT EXISTS web_invites(
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY, operator_id BIGINT UNSIGNED NOT NULL UNIQUE,
+    issuer BIGINT UNSIGNED NOT NULL, role ENUM('STAFF','MANAGER') NOT NULL,
+    token_hash CHAR(64) UNIQUE, expires DATETIME NOT NULL,
+    label VARCHAR(90),ip VARCHAR(45), password_hash VARCHAR(256), device_hash CHAR(64), code CHAR(8)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`);
+}
+
+async function submitInvite(pool,res,req,d){
+  if(typeof d.invite!=='string'||!/^[-\w]{32}$/.test(d.invite)||typeof d.password!=='string'||
+    d.password.length<12||d.password.length>128||!String(d.label||'').trim())throw Error('Nhập tên máy và mật khẩu từ 12 đến 128 ký tự.');
+  const token=hash(d.invite);
+  const [[valid]]=await pool.execute('SELECT id FROM web_invites WHERE token_hash=? AND expires>UTC_TIMESTAMP()',[token]);
+  if(!valid)throw Error('Lời mời không hợp lệ hoặc đã dùng.');
+  const salt=secret(),encoded=salt+':'+(await derive(d.password,salt,64)).toString('hex');
+  const device=secret(),code=randomBytes(4).toString('hex').toUpperCase();
+  const [result]=await pool.execute(`UPDATE web_invites SET token_hash=NULL,label=?,ip=?,password_hash=?,device_hash=?,code=?,
+    expires=UTC_TIMESTAMP()+INTERVAL 15 MINUTE WHERE token_hash=? AND expires>UTC_TIMESTAMP()`,
+    [String(d.label).trim().slice(0,90),req.socket.remoteAddress,encoded,hash(device),code,token]);
+  if(!result.affectedRows)throw Error('Lời mời hết hạn.');
+  res.setHeader('Set-Cookie',setCookie(req,'nl_device',device,7776000));
+  return {code};
+}
+
+async function invitation(pool,actor,d,review){
+  return transaction(pool,async c=>{
+    await c.query('SELECT id FROM bot_route WHERE id=1 FOR UPDATE');
+    const [[owner]]=await c.execute("SELECT id FROM web_operators WHERE id=? AND role='OWNER' AND active=1 FOR UPDATE",[actor]);
+    if(!owner)deny();
+    await c.query('DELETE FROM web_invites WHERE expires<=UTC_TIMESTAMP()');
+    const id=accountId(d.id);
+    if(!review){
+      if(!['STAFF','MANAGER'].includes(d.role))deny();
+      const [[existing]]=await c.execute('SELECT id FROM web_operators WHERE id=?',[id]);
+      if(existing)throw Error('ID đã có tài khoản.');
+      const token=secret();
+      await c.execute('DELETE FROM web_invites WHERE operator_id=?',[id]);
+      await c.execute('INSERT INTO web_invites(operator_id,issuer,role,token_hash,expires) VALUES(?,?,?,?,UTC_TIMESTAMP()+INTERVAL 24 HOUR)',[id,actor,d.role,hash(token)]);
+      await log(c,actor,'invite.create',id);
+      return {token};
+    }
+    const [[row]]=await c.execute('SELECT * FROM web_invites WHERE id=? AND expires>UTC_TIMESTAMP() FOR UPDATE',[id]);
+    if(!row)throw Error('Lời mời không còn hiệu lực.');
+    if(d.approve===true){
+      if(!row.device_hash||!row.password_hash||!row.code||row.code!==d.code)throw Error('Mã đối chiếu không khớp.');
+      await c.execute('INSERT INTO web_operators(id,role,password_hash) VALUES(?,?,?)',[row.operator_id,row.role,row.password_hash]);
+      await c.execute('INSERT INTO web_devices(operator_id,label,secret_hash,expires) VALUES(?,?,?,UTC_TIMESTAMP()+INTERVAL 90 DAY)',[row.operator_id,row.label,row.device_hash]);
+    }
+    await c.execute('DELETE FROM web_invites WHERE id=?',[id]);
+    await log(c,actor,d.approve===true?'invite.approve':'invite.cancel',row.operator_id);
+    return {};
+  });
 }

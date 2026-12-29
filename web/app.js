@@ -1,3 +1,4 @@
+import {renderSystem} from './system-ui.js';
 import {wireTranslation} from './translate.js';
 import {channels,intro,compose} from './intro.js';
 import {productName} from './product-label.js';
@@ -5,7 +6,8 @@ import {buildProductSearch} from './search.js';
 
 let productQuery='',findProducts;
 const $=s=>document.querySelector(s), page=$('#page'), dialog=$('dialog');
-const key=location.hash.slice(1)||sessionStorage.getItem('key')||'';
+let invite=location.hash.startsWith('#invite=')?location.hash.slice(8):'';
+const key=(invite?'':location.hash.slice(1))||sessionStorage.getItem('key')||'';
 sessionStorage.setItem('key',key);history.replaceState(null,'','/');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let data,tab=0,filter=0,picked=new Set(),timer;
@@ -376,6 +378,17 @@ function loginPage(){
     '<label>Tên thiết bị<input name="label" maxlength="90" placeholder="Máy văn phòng"></label>'+
     '<label>Mã ghép<input name="pair" type="password" required autocomplete="off"></label></fieldset>'+
     '<button class="primary">Đăng nhập</button></form></section>';
+  if(invite){
+    page.innerHTML='<section class="panel login"><h1>Nhận lời mời</h1><form id="join"><label>Tên máy<input name="label" required maxlength="90" placeholder="Laptop phòng kinh doanh"></label><label>Đặt mật khẩu<input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></label><small>Tối thiểu 12 ký tự. Không chia sẻ mật khẩu.</small><p><button class="primary">Gửi yêu cầu duyệt máy</button></p></form></section>';
+    $('#join').onsubmit=run(async e=>{
+      e.preventDefault();
+      const result=await api('login',{invite,...Object.fromEntries(new FormData(e.target))});
+      invite='';
+      page.innerHTML='<section class="panel login"><h1>Chờ duyệt máy</h1><p>Đọc mã này cho Super Admin trong 15 phút. Sau khi duyệt, đăng nhập bằng ID Telegram và mật khẩu vừa đặt trên trình duyệt này.</p><pre>'+esc(result.code)+'</pre><button class="primary" id="toLogin">Đến đăng nhập</button></section>';
+      bind('#toLogin',loginPage);
+    });
+    return;
+  }
   $('#login').onsubmit=run(async e=>{
     e.preventDefault();
     const result=await api('login',Object.fromEntries(new FormData(e.target)));
@@ -396,9 +409,11 @@ function roleOptions(role){
 }
 function systemPage(){
   page.innerHTML=heading('Vận hành hệ thống','<button id="reload">Làm mới</button>')+
+    (manager()?'<div id="operations"></div>':'')+
     '<section class="panel source"><h2>Nguồn chạy Telegram</h2><div id="sources">Đang kiểm tra…</div></section>'+
     '<div id="people"></div><div id="accounts"></div><div id="history"></div>';
   bind('#reload',systemPage);
+  if(manager())renderSystem({host:$('#operations'),api,esc,note,owner:owner(),demo:data.demo,health});
   run(async()=>{
     await health();
     if(!manager())return;
@@ -408,7 +423,9 @@ function systemPage(){
     const [list,events]=await Promise.all([api('operators'),api('events')]);
     if(!$('#accounts'))return;
     $('#accounts').innerHTML='<section class="panel"><h2>Tài khoản Web Admin</h2><p>Chính sách truy cập · '+esc(list.mode)+'</p>'+
-      '<div class="buttons"><label>ID Telegram<input id="newId" inputmode="numeric"></label><select class="inline" id="newRole">'+roleOptions('STAFF')+'</select><button class="primary" data-action="create">Tạo tài khoản</button></div>'+
+      '<div class="buttons"><label>ID Telegram<input id="newId" inputmode="numeric"></label><select class="inline" id="newRole">'+roleOptions('STAFF')+'</select><button class="primary" data-action="invite">Mời thành viên</button><button data-action="create">Tạo trực tiếp</button></div>'+
+      '<p>Nhập ID Telegram của đồng nghiệp. Lời mời dùng một lần trong 24 giờ cho nhân viên hoặc quản lý. Bấm Làm mới để xem yêu cầu.</p>'+
+      list.invites.map(v=>'<div class="row"><span>#'+v.operator_id+' · '+esc(roleName[v.role])+' · '+(v.label?esc(v.label)+' · '+esc(v.ip):'Chờ mở lời mời')+'</span><div>'+(v.label?'<button data-review="'+v.id+'" data-approve="1">Duyệt máy</button> ':'')+'<button data-review="'+v.id+'">Hủy lời mời</button></div></div>').join('')+
       '<div class="scroll"><table><tr><th>ID</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr>'+
       list.users.map(u=>'<tr data-id="'+u.id+'"><td>'+u.id+'</td><td><select class="inline" '+(u.id===data.user.id?'disabled':'')+'>'+roleOptions(u.role)+'</select></td><td>'+(u.active?'Hoạt động':'Đã khóa')+'</td><td>'+
       (u.id===data.user.id?'Tài khoản của bạn':'<button data-action="change">Lưu quyền</button> <button data-action="lock">'+(u.active?'Khóa':'Mở khóa')+'</button> <button data-action="reset">Đặt lại mật khẩu</button>')+
@@ -417,7 +434,12 @@ function systemPage(){
       list.devices.map(d=>'<tr><td>'+d.operator_id+'</td><td>'+esc(d.label)+'</td><td>Hết hạn '+new Date(d.expires).toLocaleDateString('vi-VN')+'</td><td><button data-device="'+d.id+'">Thu hồi</button></td></tr>').join('')+'</table></div></section>';
     operatorList(list);
     $('#accounts').onclick=run(async e=>{
-      const {device,action}=e.target.dataset;
+      const {device,action,review,approve}=e.target.dataset;
+      if(review){
+        const code=approve?prompt('Nhập mã 8 ký tự nhân viên đọc từ máy cần duyệt')?.trim().toUpperCase():'';
+        if(approve?!code:!confirm('Hủy lời mời này?'))return;
+        await api('review',{id:Number(review),approve:!!approve,code});systemPage();return;
+      }
       if(device&&confirm('Thu hồi trình duyệt và phiên đăng nhập liên quan?')){
         await api('device',{id:device});systemPage();return;
       }
@@ -425,6 +447,16 @@ function systemPage(){
       const tr=e.target.closest('tr'),id=Number(tr?.dataset.id||$('#newId').value);
       const u=list.users.find(x=>x.id===id);
       const role=action==='lock'?u.role:(tr?.querySelector('select')||$('#newRole')).value;
+      if(action==='invite'){
+        if(role==='OWNER')return note('Chỉ mời nhân viên hoặc quản lý.');
+        if(!confirm('Tạo lời mời cho ID '+id+'? Lời mời cũ cùng ID sẽ hết hiệu lực.'))return;
+        const r=await api('invite',{id,role});
+        const link=location.origin+'/#invite='+r.token;
+        systemPage();
+        modal('<h2>Mời '+esc(roleName[role])+' · '+id+'</h2><p>Gửi riêng cho đồng nghiệp. Mở bằng trình duyệt chưa đăng nhập. '+(location.hostname==='127.0.0.1'?'Địa chỉ này chỉ mở được trên máy chủ.':'Chỉ dùng trong mạng công ty.')+'</p><input readonly id="inviteLink" value="'+esc(link)+'"><button id="copyInvite">Sao chép lời mời</button>');
+        bind('#copyInvite',async()=>{await navigator.clipboard.writeText(link);$('#copyInvite').textContent='Đã sao chép'});
+        return;
+      }
       if(!confirm(e.target.textContent+' cho ID '+id+'?'))return;
       const r=await api('account',{action:action==='lock'?'change':action,id,role,active:action==='lock'?!u.active:!!u?.active});
       if(r.pair)modal('<h2>Thông tin chỉ hiển thị lần này</h2><p>Chuyển riêng cho đúng người. Mã ghép có hiệu lực 15 phút.</p>'+
@@ -474,7 +506,7 @@ bind('#toggle',async()=>{
   await api('control',{enabled:!state.desired,generation:state.generation});await health();
 });
 function poll(){health().catch(()=>{$('#health').textContent='Không kết nối được máy chủ';$('#toggle').disabled=true})}
-load().then(poll).catch(e=>{if(!$('#login'))page.textContent=e.message});
+if(invite)loginPage();else load().then(poll).catch(e=>{if(!$('#login'))page.textContent=e.message});
 setInterval(poll,5000);
 let inboxVersion=0;
 function inboxPage(){
