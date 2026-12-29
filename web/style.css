@@ -119,3 +119,36 @@ td .buttons{margin:0}
 #guestCard{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px;margin:12px 0;border-radius:12px;background:#eaf7f2;overflow-wrap:anywhere}
 #guestIdentity{font-size:14px;margin:2px 0}
 #chooseThread{text-align:center;padding:36px 10px}
+
+.translateBar,.autoLabel{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.translateBar>label{margin:0}
+.translateBar .autoLabel{margin-left:auto;font-weight:500;color:#086c62}
+#translateAgain{padding:7px 12px;color:#086c62;border-color:#9acbc4}
+#translationState{display:block;margin:8px 0;line-height:1.5}
+.quoteSection{border-block:1px solid #dfe7e6;margin:22px 0 16px;padding:18px 0}
+.quoteSection h3{margin:0 0 5px}
+.quoteFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(205px,100%),1fr));column-gap:14px;margin-top:14px}
+.quoteFields label{min-width:0}
+#rememberQuote{display:block;margin-top:4px}
+#captionInfo{margin:0 0 16px;line-height:1.5}
+#charCount{font-variant-numeric:tabular-nums}
+#draftWarning{margin:0 0 16px;padding:10px 12px;line-height:1.5;color:#814311;background:#fff6e5;border-left:3px solid #da903b;border-radius:5px}
+@media(max-width:540px){.translateBar .autoLabel{margin-left:0}.translateBar{justify-content:space-between}}
+
+.sysMeters,.sysGrid{display:grid;gap:14px;margin:12px 0 20px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.sysGrid{grid-template-columns:1fr 1fr;gap:30px}
+.sysMeter{display:grid;padding:16px;gap:5px;background:#f2f7f6;border-radius:12px}
+.sysMeter strong{font-size:26px;font-variant-numeric:tabular-nums}
+.sysMeter progress{width:100%;height:9px;accent-color:var(--accent);margin:3px 0}
+.sysLine{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #e6eeed;font-size:14px}
+.sysLine b{overflow-wrap:anywhere;text-align:right}
+.sysOk{color:#086a58}.sysMuted{color:#775423}
+.sysActs:not(:empty){margin-top:18px}
+@media(max-width:850px){.sysGrid{grid-template-columns:1fr;gap:0}}
+@media(max-width:600px){.sysMeters{grid-template-columns:1fr;gap:6px}.sysMeter{grid-template-columns:1fr auto;align-items:center}.sysMeter strong{font-size:19px}}
+
+.officeSetup{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:14px;margin:0 0 16px}
+.officeSetup>div{padding:16px;background:#f6f9fb;border:1px solid #dfe7e6;border-radius:12px;overflow-wrap:anywhere}
+.officeSetup h3{margin:0;font-size:15px}
+.officeSetup p{margin:7px 0;font-variant-numeric:tabular-nums}
+.sysActs button[hidden]{display:none}

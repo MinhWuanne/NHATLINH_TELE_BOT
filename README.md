@@ -1,3 +1,5 @@
+**Bản Web Admin nội bộ NL-01 đến NL-06** · [Xem trước, giới hạn Wi-Fi, mời nhân viên, tự khởi động và phục hồi dữ liệu](docs/VAN-HANH-LAN.md). Chỉ hỗ trợ WEB_ACCESS=BOTH. Các hướng dẫn cũ về DEVICE, NETWORK và truy cập từ xa không áp dụng cho bản này.
+
 # Nhật Linh Web Admin
 
 **Người tiếp quản bắt đầu tại [Bàn giao dự án](docs/BAN-GIAO.md)** để nắm phạm vi Telegram, luồng Excel và AMIS, giới hạn hạ tầng miễn phí và tiêu chí nghiệm thu. Ngân sách 0 đồng, không dùng tên miền riêng. Web Admin là kênh chính, Admin Bot là kênh phụ. MySQL hiện ở localhost. Chưa có máy chạy 24/7.
@@ -79,3 +81,29 @@ Không dùng tài khoản MySQL root không mật khẩu trong môi trường th
 - Excel: gửi file .xlsx trong Admin Bot với caption /import. Hiện tại quy trình nhập tạo sản phẩm mới, không cập nhật đè sản phẩm cũ. Cột tối thiểu: category_id, name; cột tùy chọn: sku, model, brand, short_description, stock. Ô stock trống = chưa cập nhật; số 0 = tồn kho đã xác nhận bằng 0.
 - Migration cho database cũ cần kiểm tra phiên bản hiện tại và áp dụng các migration còn thiếu theo thứ tự. Xem [hướng dẫn nâng cấp](docs/VPS.md).
 - Hướng dẫn thao tác: `docs/USER_GUIDE.md`.
+
+## Ảnh mẫu và thông báo
+
+Khởi động lại Web Admin bằng `npm run web` trước khi bật bot. Lần đầu cần quyền CREATE TABLE cho bảng product_samples. Sao lưu bảng này cùng dữ liệu sản phẩm. Trong danh sách sản phẩm, chọn **Ảnh mẫu**, dán hoặc chọn tối đa 10 ảnh, sắp xếp rồi lưu. Khách mở chi tiết và bấm **Xem ảnh mẫu**. Gỡ ảnh không thu hồi ảnh đã gửi.
+
+Quản trị viên mở **Chiến dịch** trên Admin Bot hoặc /campaigns để xem lịch, xác nhận người nhận và đọc báo cáo. Lệnh /campaign_activate chỉ hướng dẫn mở giao diện. Tạm dừng giữ các lần gửi lại và lịch chưa chạy. Đợt đã bắt đầu vẫn gửi tiếp. Khi tiếp tục, lịch trễ hơn 60 giây được bỏ qua.
+
+Một tiến trình gửi tối đa 10 yêu cầu đồng thời, dự trù 25 tin/giây kể cả từng ảnh trong album. Telegram có thể yêu cầu chờ thêm. Không cam kết giờ hiển thị trên thiết bị. Thử trước với nhóm thử riêng, không chọn toàn bộ khách khi kiểm tra.
+
+## Thông báo riêng mặc định bật
+
+Khách đã mở bot bằng /start có thể nhận thông báo khi quản trị viên chọn gửi riêng. Khách dùng /stop để tắt và /consent để bật lại. /start không thay đổi lựa chọn đã lưu. Hệ thống loại khách đã tắt hoặc bị chặn khi xem trước, chốt danh sách và gửi. Lịch đã kích hoạt giữ danh sách cũ.
+
+Khởi động lại Web Admin để tự tạo bảng telegram_announcement_opt_outs. Giữ bảng này khi sao lưu. Bản cũ có thể không lưu /stop nếu khách chưa từng đăng ký. Rà soát các yêu cầu từ chối còn lưu ngoài hệ thống trước khi gửi diện rộng.
+
+## Soạn tin giới thiệu song ngữ
+
+Chọn sản phẩm → Soạn thông báo. Kiểm tra tên sản phẩm và sửa nội dung tiếng Việt và tiếng Anh nếu cần. Các dòng Telegram, WhatsApp, WeChat, Team để trống sẽ được ẩn. Dùng **Ghi nhớ liên hệ** hoặc lưu nháp để lưu cho riêng tài khoản Web Admin. Xóa giá trị rồi ghi nhớ để bỏ liên hệ. Bản nháp đã lưu giữ nguyên nội dung.
+
+Tin riêng theo ngôn ngữ khách chọn trên bot khi xử lý đợt gửi. Nhóm và khách chưa chọn ngôn ngữ nhận bản tiếng Việt. Lịch cũ chỉ có một bản vẫn dùng nội dung gốc. Khởi động Web Admin với quyền tạo bảng campaign_english và web_quote_contacts.
+
+## Dịch tự động trong Web Admin
+
+Mở Web Admin bằng Chrome trên máy tính qua địa chỉ 127.0.0.1, localhost hoặc HTTPS. Trong **Soạn tin giới thiệu**, nếu có nút **Tải gói dịch**, bấm một lần và chờ tải xong. Nhập tiếng Việt rồi dừng khoảng 0,65 giây. Bản English sẽ cập nhật. Mẫu chuẩn và tên hàng đã chọn dùng bản dịch danh mục. Các câu mới dùng Translator API trên máy, không yêu cầu khóa API. Kiểm tra lại mã hàng, thương hiệu và thông số trước khi lưu.
+
+Sửa English sẽ tắt tự dịch. **Dịch lại** yêu cầu xác nhận trước khi thay bản đã chỉnh tay. Nếu trình duyệt không có gói dịch, dùng mẫu và sửa English thủ công. Liên hệ được ghép sau khi dịch.

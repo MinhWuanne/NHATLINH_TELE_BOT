@@ -3,3 +3,10 @@ node_modules/
 database/catalog-import.json
 *.log
 .DS_Store
+
+*.key
+*.pfx
+*.pem
+*.sql.gz*
+*.zip
+backups/

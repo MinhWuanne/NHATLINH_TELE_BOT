@@ -1,3 +1,7 @@
+import {mkdtemp,readdir,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {backups} from '../web/backup.js';
 import {checkGuestInbox} from './integration-guests.js';
 import jpeg from 'jpeg-js';
 // Isolated integration test. Requires a disposable MySQL service on loopback.
@@ -101,6 +105,26 @@ try{
   const a=(await request('/login',owner)).cookie;
   const b=(await request('/login',staff)).cookie;
   const m=(await request('/login',manager)).cookie;
+  await request('/operations',{},b,403);
+  assert.ok((await request('/operations',{},m)).data.ram[1]>0);
+  await request('/backup',{},m,403);
+  await request('/backup',{daily:true},m,403);
+  assert.equal((await request('/operations',{},m)).data.backup.folder,undefined);
+  await request('/restart',{},m,403);
+  await request('/invite',{id:77,role:'STAFF'},m,403);
+  await request('/invite',{id:77,role:'OWNER'},a,403);
+  const invite=(await request('/invite',{id:77,role:'STAFF'},a)).data.token;
+  const form={invite,label:'office',password:'test-invite-12345'};
+  const joined=await request('/login',form);
+  await request('/login',form,'',400);
+  await request('/login',{id:77,password:form.password},joined.cookie,400);
+  const pending=(await request('/operators',{},a)).data.invites[0];
+  assert.equal(pending.operator_id,77);
+  await request('/review',{id:pending.id,approve:true,code:'wrong'},a,400);
+  await request('/review',{id:pending.id,approve:true,code:joined.data.code},a);
+  const accepted=await request('/login',{id:77,password:form.password},joined.cookie);
+  assert.ok(accepted.cookie.includes('nl_session'));
+  assert.equal((await request('/login',{id:77,password:form.password})).data.needsPair,true);
   const legacy=(await request('/inbox',{id:-9000000001},m)).data;
   assert.equal(legacy.selected.username,'Guest');
   assert.ok(legacy.selected.pending);
@@ -124,13 +148,28 @@ try{
   // Run the real scheduler against this disposable database with a fake Telegram transport.
   Object.assign(process.env,env);
   const {pool:workerPool}=await import('../src/db/pool.js');
-  const {grantMarketingConsent}=await import('../src/services/telegram-contact.service.js');
+  const {grantMarketingConsent,revokeMarketingConsent,upsertTelegramContact,hasMarketingConsent}=await import('../src/services/telegram-contact.service.js');
   const {startCampaignScheduler}=await import('../src/jobs/message-scheduler.js');
   try{
-    await grantMarketingConsent({id:301});
+    await upsertTelegramContact({id:301});
+    assert.equal(await hasMarketingConsent(301),true);
+    await revokeMarketingConsent({id:302});
+    await upsertTelegramContact({id:302});
+    assert.equal(await hasMarketingConsent(302),false);
     await grantMarketingConsent({id:302});
-    await request('/activate',{id:list[0].id,private:true},a);
+    assert.equal(await hasMarketingConsent(302),true);
+    const legacy=await grantMarketingConsent({id:303});
+    await pool.execute('UPDATE telegram_contact_consents SET revoked_at=UTC_TIMESTAMP() WHERE contact_id=?',[legacy]);
+    assert.equal(await hasMarketingConsent(303),false);
+    await revokeMarketingConsent({id:304});
+    await upsertTelegramContact({id:305});
+    await pool.execute('UPDATE telegram_contacts SET is_blocked=1 WHERE telegram_user_id=305');
+    assert.equal(await hasMarketingConsent(305),false);
+    assert.equal((await request('/audience',{id:list[0].id,private:true},a)).data.recipientCount,2);
+    await request('/activate',{id:list[0].id,private:true,expectedCount:3},a,400);
+    await request('/activate',{id:list[0].id,private:true,expectedCount:2},a);
     await pool.execute('UPDATE message_campaign_schedules SET scheduled_at=UTC_TIMESTAMP() WHERE campaign_id=?',[list[0].id]);
+    await revokeMarketingConsent({id:302});
     const photos=[];
     const stop=startCampaignScheduler({telegram:{
       async sendPhoto(chat,media,options){
@@ -139,19 +178,27 @@ try{
       }
     }});
     try{
-      for(let i=0;i<100&&photos.length<2;i++)await new Promise(r=>setTimeout(r,50));
+      for(let i=0;i<100&&photos.length<1;i++)await new Promise(r=>setTimeout(r,50));
     }finally{await stop()}
-    assert.deepEqual(photos.map(p=>p.chat).sort(),['301','302']);
+    assert.deepEqual(photos.map(p=>p.chat),['301']);
     assert.equal(photos[0].media.source.toString('base64'),photo);
-    assert.equal(photos[1].media,'cached');
+    await grantMarketingConsent({id:302});
     assert.ok(photos.every(p=>p.options.caption===draft.message));
     const [[stored]]=await pool.query('SELECT telegram_file_id FROM campaign_photos');
     assert.equal(stored.telegram_file_id,'cached');
     const [[result]]=await pool.query("SELECT COUNT(*) AS total FROM message_delivery_logs WHERE status='SENT'");
-    assert.equal(result.total,2);
-    console.log('Scheduled photo upload and file_id reuse for two recipients OK');
+    assert.equal(result.total,1);
+    const [[skipped]]=await pool.query("SELECT COUNT(*) AS total FROM message_delivery_logs WHERE status='SKIPPED'");
+    assert.equal(skipped.total,1);
+    console.log('Scheduled photo skips a late opt-out OK');
     const album=Array.from({length:10},(_,i)=>jpeg.encode({width:32,height:32,data:Buffer.alloc(4096,i*20)}).data.toString('base64'));
-    const batch={...draft,photo:undefined,photos:album};
+    const quoteContacts={Telegram:'@sales',Team:'  ',WhatsApp:'+84 123'};
+    await request('/quote-contacts',{contacts:quoteContacts},b);
+    assert.equal((await request('/data',{},b)).data.quoteContacts.Telegram,'@sales');
+    assert.equal((await request('/data',{},a)).data.quoteContacts.Telegram,undefined);
+    const batch={...draft,photo:undefined,photos:album,messageEn:'New arrivals',quoteContacts:{WeChat:'nl'}};
+    await request('/draft',{...batch,messageEn:'a'.repeat(1025)},b,400);
+    await pool.execute("INSERT INTO client_languages(telegram_id,lang) VALUES(302,'en')");
     await request('/draft',{...batch,photos:album.concat(photo)},b,400);
     await request('/draft',{...batch,photos:[photo,'bad']},b,400);
     await request('/draft',batch,b);
@@ -160,12 +207,15 @@ try{
     const [saved]=(await request('/data',{},m)).data.campaigns;
     assert.ok(saved.id>list[0].id);
     assert.equal(Number(saved.photo_count),10);
+    assert.equal(saved.message_en,batch.messageEn);
+    assert.equal((await request('/data',{},b)).data.quoteContacts.WeChat,'nl');
     assert.equal((await request('/photo',{id:saved.id,slot:10},m)).data.photo,album[9]);
     await request('/activate',{id:saved.id,private:true},a);
     await pool.execute('UPDATE message_campaign_schedules SET scheduled_at=UTC_TIMESTAMP() WHERE campaign_id=?',[saved.id]);
-    const albums=[];
+    const albums=[],captions=new Map();
     const finish=startCampaignScheduler({telegram:{
       async sendMediaGroup(chat,media){
+        captions.set(String(chat),media[0].caption);
         albums.push(media);
         return media.map((_,i)=>({message_id:100*albums.length+i,photo:[{file_id:'slot-'+i}]}));
       }
@@ -176,7 +226,8 @@ try{
     assert.equal(albums.length,2);
     assert.deepEqual(albums[0].map(p=>p.media.source.toString('base64')),album);
     assert.deepEqual(albums[1].map(p=>p.media),album.map((_,i)=>'slot-'+i));
-    assert.equal(albums[1][0].caption,draft.message);
+    assert.equal(captions.get('301'),draft.message);
+    assert.equal(captions.get('302'),batch.messageEn);
     assert.equal(albums[0].filter(p=>p.caption).length,1);
     const [refs]=await pool.execute('SELECT telegram_file_id FROM campaign_photos WHERE campaign_id=? ORDER BY slot',[saved.id]);
     assert.deepEqual(refs.map(p=>p.telegram_file_id),albums[1].map(p=>p.media));
@@ -335,6 +386,13 @@ try{
     assert.equal(page.page,2);
     assert.equal(page.rows[0].id,category.rows[0].id);
     assert.equal((await findInventoryProducts('winsvr')).length,2);
+    const samples={id:901,photos:[photo,jpeg.encode({width:32,height:32,data:Buffer.alloc(4096,64)}).data.toString("base64")]};
+    await request('/samples',{id:901},'',401);
+    await request('/save-samples',samples,a);
+    await request('/save-samples',{id:901,photos:['bad']},a,400);
+    assert.deepEqual((await request('/samples',{id:901},a)).data.photos,samples.photos);
+    await request('/save-samples',{id:901,photos:[]},a);
+    assert.deepEqual((await request('/samples',{id:901},a)).data.photos,[]);
     const webRows=(await request('/data',{},a)).data.products;
     const {buildProductSearch}=await import('../src/shared/search.js');
     assert.equal(buildProductSearch(webRows,{admin:true})('win-svr').length,3);
@@ -490,6 +548,31 @@ try{
   await request('/logout',{},a);
   await request('/data',{},a,401);
   child.kill();await once(child,'exit');
+  if(process.env.GITHUB_ACTIONS==='true'){
+    const dir=await mkdtemp(join(tmpdir(),'nl-copy-'));
+    const target='nl_restore_'+randomBytes(8).toString('hex');
+    try{
+      delete process.env.NL_BACKUP_DIR;
+      const backup=backups({host:env.DB_HOST,user:env.DB_USER,password:env.DB_PASSWORD,port,database},pool,dir);
+      await backup.init();
+      await backup.setDaily(true,1);
+      assert.equal(backup.status().enabled,true);
+      const snap=backup.status().last;
+      await backup.setDaily(false,1);
+      assert.ok(snap.size>0);
+      const [name]=await readdir(join(dir,'NhatLinh-Backups',database));
+      const restore=spawn(process.execPath,['scripts/restore.js',join(dir,'NhatLinh-Backups',database,name),target],{env,stdio:'inherit'});
+      assert.equal((await once(restore,'exit'))[0],0);
+      const [[copy]]=await pool.query('SELECT COUNT(*) AS n FROM '+target+'.products');
+      assert.equal(copy.n,(await pool.query('SELECT COUNT(*) AS n FROM products'))[0][0].n);
+      assert.equal((await pool.query('SELECT COUNT(*) AS n FROM '+target+'.web_devices'))[0][0].n,0);
+      assert.equal(Number((await pool.query('SELECT enabled FROM '+target+'.bot_control'))[0][0].enabled),0);
+      console.log('Backup and restore to isolated schema OK');
+    }finally{
+      await pool.query('DROP DATABASE IF EXISTS '+target);
+      await rm(dir,{recursive:true,force:true});
+    }
+  }
   env.WEB_NETWORKS='192.168.1.0/24';
   await start();
   assert.equal((await fetch(origin)).status,403);

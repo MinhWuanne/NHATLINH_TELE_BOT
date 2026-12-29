@@ -1,10 +1,15 @@
+import {networkInterfaces} from 'node:os';
+import {officePolicy,officeEndpoint} from './office.js';
+import {backups} from './backup.js';
+import {metrics,checkVersion} from './operations.js';
+import {ensureIntroSettings,cleanContacts,readContacts,saveContacts} from '../src/services/intro-settings.js';
 import {ensureGuestInbox,pendingGuests,guestId} from '../src/services/guest-inbox.js';
 import {languageOf} from '../src/services/client-language.js';
 import {prepareReply,readChatPhoto} from '../src/services/support-photo.js';
 import {parseAlbum} from '../src/services/campaign-photo.js';
 import {Telegram} from 'telegraf';
 import {inbox,reply,deleteMember,release,pruneSupport,HISTORY_DAYS,countMissed} from '../src/services/support.js';
-import {access,deny,log,network,permitted} from './access.js';
+import {access,deny,log,ensureInvites,permitted} from './access.js';
 import {change,coordinator,probeTelegram,report} from './routing.js';
 import {createServer as httpsServer} from 'node:https';
 import {supervisor} from './supervisor.js';
@@ -20,6 +25,7 @@ const admin=demo?null:await import('../src/services/admin.service.js');
 const campaigns=demo?null:await import('../src/services/message-campaign.service.js');
 const groups=demo?null:await import('../src/services/telegram-group.service.js');
 const bots=supervisor({demo});
+const demoSamples=new Map();
 const demoPhotos=new Map();
 const sample=[
  ['MCB-32','Aptomat 2P 32A',26],['CV-25','Dây điện CV 2.5 mm²',0],
@@ -39,17 +45,18 @@ const demoLive=new Map(),demoChatPhotos=new Map();
 const members=demo?null:await import('../src/services/member-auth.service.js');
 const pool=demo?null:(await import('../src/db/pool.js')).pool;
 const config=demo?null:(await import('../src/config/env.js')).env;
-const mode=process.env.WEB_ACCESS||'BOTH';
+const mode=demo?'BOTH':process.env.WEB_ACCESS||'BOTH';
 const auth=demo?null:access(pool,mode);
 const address=demo?'127.0.0.1':process.env.WEB_BIND||'127.0.0.1';
 const tls=address!=='127.0.0.1';
 const port=Number(process.env.WEB_PORT||4178);
-const host=address+':'+port;
-const origin=(tls?'https':'http')+'://'+host;
+const {host,origin}=officeEndpoint(address,port,demo?'':process.env.WEB_HOSTNAME);
 if(!demo&&mode==='NETWORK'&&!tls)throw Error('Truy cập qua localhost cần ghép trình duyệt.');
 if(tls&&(!process.env.WEB_CERT||!process.env.WEB_KEY||!process.env.WEB_NETWORKS||address==='0.0.0.0'))
   throw Error('Cần IP cụ thể, chứng chỉ TLS và WEB_NETWORKS.');
-const allowed=network(demo?'127.0.0.1':process.env.WEB_NETWORKS||'127.0.0.1');
+const net=demo?'127.0.0.1/32':process.env.WEB_NETWORKS||'127.0.0.1/32';
+const allowed=officePolicy(address,net,mode,networkInterfaces());
+const backup=backups(config?.db,pool);
 const runner=demo?null:coordinator(pool,bots,process.env.BOT_SOURCE||'personal',
   ()=>probeTelegram([config.clientBotToken,config.adminBotToken]));
 let demoTarget='personal',version=1;
@@ -57,7 +64,8 @@ const demoReport=()=>({...bots.state(),generation:version,selected:demoTarget,
   active:bots.state().desired?demoTarget:null,sources:['personal','cloud'].map(name=>({
     name,ready:true,status:bots.state().desired&&name===demoTarget?'RUNNING':'STOPPED',seen:new Date().toISOString()
   }))});
-const files={'/':'index.html','/app.js':'app.js','/search.js':'../src/shared/search.js','/style.css':'style.css'};
+let demoQuote={};
+const files={'/system-ui.js':'system-ui.js','/translate.js':'translate.js','/intro.js':'intro.js','/product-label.js':'../src/client/product-label.js','/':'index.html','/app.js':'app.js','/search.js':'../src/shared/search.js','/style.css':'style.css'};
 async function supportTelegram(){
   const status=await report(pool);
   if(!status.desired||status.status!=='RUNNING')throw Error('Cần bật bot và đợi kết nối trước khi trả lời.');
@@ -68,6 +76,25 @@ async function supportTelegram(){
   return telegram;
 }
 async function api(path,d,user){
+  if(path==='/operations')return metrics({demo,pool,backup,origin,net,bots,owner:user.role==='OWNER'});
+  if(path==='/check-version'&&!demo)return checkVersion();
+  if(path==='/backup'){
+    if(demo)throw Error('Bản thử không sao lưu dữ liệu.');
+    if(Object.hasOwn(d,'daily')){
+      await backup.setDaily(d.daily,user.id);
+      return backup.status(true);
+    }
+    return backup.run(user.id);
+  }
+  if(path==='/restart'){
+    if(demo)throw Error('Bản thử không khởi động bot.');
+    const current=await report(pool);
+    if(!current.desired||current.active!==(process.env.BOT_SOURCE||'personal')||!bots.state().desired)
+      throw Error('Chỉ khởi động lại bot đang hoạt động trên máy này.');
+    await log(pool,user.id,'bot.restart',current.active);
+    bots.stop();
+    return {};
+  }
   if(path==='/photo'){
     if(!Number.isSafeInteger(d.id)||d.id<1)throw Error('Mã thông báo không hợp lệ.');
     const slot=d.slot??1;
@@ -170,13 +197,50 @@ async function api(path,d,user){
     else await members.setMemberAccountActive(d.username,d.active,user.id);
     return {};
   }
+  if(path==='/samples'||path==='/save-samples'){
+    const id=d.id;
+    if(!Number.isSafeInteger(id)||id<1)throw Error('Mã sản phẩm không hợp lệ.');
+    if(path==='/samples'){
+      if(demo)return {photos:demoSamples.get(id)||[]};
+      const [rows]=await pool.execute('SELECT jpeg FROM product_samples WHERE product_id=? ORDER BY slot',[id]);
+      return {photos:rows.map(row=>row.jpeg.toString('base64'))};
+    }
+    if(!Array.isArray(d.photos))throw Error('Thiếu danh sách ảnh.');
+    const photos=parseAlbum({photos:d.photos,message:'Ảnh mẫu'});
+    if(demo){
+      if(!sample.some(p=>p.id===id))throw Error('Không tìm thấy sản phẩm.');
+      demoSamples.set(id,d.photos);
+      return {};
+    }
+    const conn=await pool.getConnection();
+    try{
+      await conn.beginTransaction();
+      const [[item]]=await conn.execute('SELECT id FROM products WHERE id=? FOR UPDATE',[id]);
+      if(!item)throw Error('Không tìm thấy sản phẩm.');
+      await conn.execute('DELETE FROM product_samples WHERE product_id=?',[id]);
+      for(const [i,bytes] of photos.entries())
+        await conn.execute('INSERT INTO product_samples(product_id,slot,jpeg) VALUES(?,?,?)',[id,i+1,bytes]);
+      await conn.commit();
+      return {};
+    }catch(e){await conn.rollback();throw e}
+    finally{conn.release()}
+  }
+  if(path==='/audience'&&!demo){
+    return campaigns.getCampaignActivationPreview(d.id,{groupIds:d.group?[Number(d.group)]:[],includeConsentedPrivate:d.private===true});
+  }
   if(path==='/edit'){
     if(!d.name?.trim()||d.name.length>500)throw Error('Tên sản phẩm không hợp lệ.');
     if(demo)sample.find(p=>p.id===d.id).name=d.name.trim();
     else await admin.productEdit(d.id,'name',d.name,user.id);
     return {};
   }
-  if(path==='/data') return {user,demo,warehouse:db?.warehouse||'MAIN',products:await products({search:true}),
+  if(path==='/quote-contacts'){
+    const contacts=cleanContacts(d.contacts);
+    if(demo)demoQuote=contacts;
+    else await saveContacts(pool,user.id,contacts);
+    return contacts;
+  }
+  if(path==='/data') return {user,demo,quoteContacts:demo?demoQuote:await readContacts(pool,user.id),warehouse:db?.warehouse||'MAIN',products:await products({search:true}),
     contact:demo?contact:await admin.contactGet(), campaigns:demo?drafts:await campaigns.listCampaigns(100),
     groups:demo?[{id:1,title:'Nhóm thử nghiệm'}]:(await groups.listTelegramGroups()).filter(g=>g.announcements_enabled)};
   if(path==='/select'){
@@ -205,18 +269,23 @@ async function api(path,d,user){
   }else if(path==='/draft'){
     const date=d.when.slice(0,10),time=d.when.slice(11,16)+':00';
     const photos=parseAlbum(d);
-    const input={photos,name:d.name,messageText:d.message,scheduleType:'FIXED_DATES',startDate:date,endDate:date,sendTime:time,fixedDates:[date]};
+    const quoteContacts=d.quoteContacts===undefined?undefined:cleanContacts(d.quoteContacts);
+    const messageEn=d.messageEn;
+    if(messageEn!==undefined && (typeof messageEn!=='string'||!messageEn.trim()||Array.from(messageEn).length>(photos.length?1024:4096)))
+      throw Error('Kiểm tra độ dài bản tiếng Anh.');
+    const input={photos,messageEn,quoteContacts,name:d.name,messageText:d.message,scheduleType:'FIXED_DATES',startDate:date,endDate:date,sendTime:time,fixedDates:[date]};
     const [occ]=buildCampaignOccurrences({start_date:date,end_date:date,send_time:time,schedule_type:'FIXED_DATES'},[date]);
-    if(occ.scheduledAt<=new Date()||!d.name?.trim()||!d.message?.trim()||d.message.length>4096)throw Error('Kiểm tra lại nội dung và chọn giờ trong tương lai.');
+    if(occ.scheduledAt<=new Date()||!d.name?.trim()||!d.message?.trim()||Array.from(d.message).length>4096)throw Error('Kiểm tra lại nội dung và chọn giờ trong tương lai.');
+    if(demo&&quoteContacts)demoQuote=quoteContacts;
     if(demo&&photos.length)demoPhotos.set(drafts.length+1,photos);
-    if(demo)drafts.unshift({id:drafts.length+1,has_photo:!!photos.length,photo_count:photos.length,name:d.name,status:'DRAFT',start_date:date,send_time:time,message_text:d.message});
+    if(demo)drafts.unshift({id:drafts.length+1,has_photo:!!photos.length,photo_count:photos.length,name:d.name,status:'DRAFT',start_date:date,send_time:time,message_text:d.message,message_en:messageEn});
     else await campaigns.createCampaignDraft(input,user.id);
   }else if(path==='/activate'){
     if(!d.private&&!d.group)throw Error('Chọn người nhận.');
     const item=(demo?drafts:await campaigns.listCampaigns(100)).find(c=>c.id===d.id);
     if(!item||item.status!=='DRAFT'||Date.parse(item.start_date+'T'+item.send_time+'+07:00')<=Date.now())throw Error('Lịch đã qua hoặc không còn là bản nháp.');
     if(demo)item.status='SCHEDULED';
-    else return campaigns.activateCampaign(item.id,{groupIds:d.group?[Number(d.group)]:[],includeConsentedPrivate:d.private===true},user.id);
+    else return campaigns.activateCampaign(item.id,{expectedCount:d.expectedCount,groupIds:d.group?[Number(d.group)]:[],includeConsentedPrivate:d.private===true},user.id);
   }else if(path==='/cancel'){
     if(demo)drafts.find(c=>c.id===d.id).status='CANCELLED';
     else await campaigns.updateCampaignStatus(d.id,'CANCELLED',user.id);
@@ -228,9 +297,9 @@ async function handle(req,res){
   res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
   res.setHeader('Referrer-Policy','no-referrer');
   try{
-    if(req.headers.host!==host||(!demo&&mode!=='DEVICE'&&!allowed(req.socket.remoteAddress)))deny();
+    if(req.headers.host!==host||!allowed(req.socket.remoteAddress))deny();
     if(req.method==='GET'&&Object.hasOwn(files,req.url)){
-      res.setHeader('Content-Type',({'/':'text/html','/app.js':'text/javascript','/search.js':'text/javascript','/style.css':'text/css'})[req.url]+'; charset=utf-8');
+      res.setHeader('Content-Type',({'/system-ui.js':'text/javascript','/translate.js':'text/javascript','/intro.js':'text/javascript','/product-label.js':'text/javascript','/':'text/html','/app.js':'text/javascript','/search.js':'text/javascript','/style.css':'text/css'})[req.url]+'; charset=utf-8');
       return res.end(await readFile(new URL(files[req.url],import.meta.url)));
     }
     if(req.method!=='POST'||req.headers.origin!==origin||req.headers['x-nl']!=='admin')deny();
@@ -262,7 +331,7 @@ async function handle(req,res){
       if(!demo)result=await auth.manage(req,res,user,d);
       if(result===undefined){
         result=await api(req.url,d,user);
-        if(!demo&&['/visible','/edit','/member','/draft','/activate','/cancel','/contact','/apply'].includes(req.url)){
+        if(!demo&&['/visible','/save-samples','/edit','/member','/draft','/activate','/cancel','/contact','/apply'].includes(req.url)){
           await log(pool,user.id,req.url,d.id||d.username||result?.ref||'').catch(()=>console.error('Web audit unavailable'));
         }
       }
@@ -284,6 +353,15 @@ if(!demo){
   await pool.query('SELECT telegram_file_id FROM support_photos LIMIT 0');
   await pool.query('SELECT slot FROM campaign_photos LIMIT 0');
   await pool.query('SELECT l.id FROM support_lookups l JOIN client_languages p ON p.telegram_id=l.chat_id LIMIT 0');
+  await pool.query(`CREATE TABLE IF NOT EXISTS product_samples(
+    product_id BIGINT UNSIGNED NOT NULL,slot TINYINT UNSIGNED NOT NULL,
+    jpeg MEDIUMBLOB NOT NULL,PRIMARY KEY(product_id,slot)
+  ) ENGINE=InnoDB`);
+  const {ensureAnnouncementPreferences}=await import('../src/services/telegram-contact.service.js');
+  await ensureAnnouncementPreferences(pool);
+  await ensureIntroSettings(pool);
+  await ensureInvites(pool);
+  await backup.init();
   await ensureGuestInbox(pool);
   const clean=()=>pruneSupport(pool).catch(e=>console.warn('Chưa dọn được dữ liệu hỗ trợ',e.code));
   await clean();
@@ -294,6 +372,7 @@ if(!demo&&process.env.BOT_ONLY==='1'){
   console.log('Bot node only. Web server disabled.');
 }else server.listen(port,address,()=>{
   stop=runner?.start();
+  if(!demo)backup.start();
   console.log(demo?'Dữ liệu mẫu '+origin+'/#'+key:'Web Admin '+origin);
 });
 function close(){
@@ -301,7 +380,7 @@ function close(){
   if(server.listening)server.close();
   bots.stop();
   const wait=setInterval(()=>{
-    if(bots.state().status==='STOPPED'){clearInterval(wait);process.exit(0)}
+    if(bots.state().status==='STOPPED'&&!backup.status().busy){clearInterval(wait);process.exit(0)}
   },150);
 }
 process.once('SIGTERM',close);

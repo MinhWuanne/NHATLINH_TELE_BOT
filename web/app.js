@@ -1,8 +1,13 @@
+import {renderSystem} from './system-ui.js';
+import {wireTranslation} from './translate.js';
+import {channels,intro,compose} from './intro.js';
+import {productName} from './product-label.js';
 import {buildProductSearch} from './search.js';
 
 let productQuery='',findProducts;
 const $=s=>document.querySelector(s), page=$('#page'), dialog=$('dialog');
-const key=location.hash.slice(1)||sessionStorage.getItem('key')||'';
+let invite=location.hash.startsWith('#invite=')?location.hash.slice(8):'';
+const key=(invite?'':location.hash.slice(1))||sessionStorage.getItem('key')||'';
 sessionStorage.setItem('key',key);history.replaceState(null,'','/');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let data,tab=0,filter=0,picked=new Set(),timer;
@@ -52,13 +57,43 @@ function catalog(){
     const near=matches.filter(p=>p.approximate).length;
     $('#matchCount').textContent=matches.length+' sản phẩm'+(near?' · '+near+' gần đúng, hãy kiểm tra lại mã hàng':!productQuery?' · Thử “winsvr” hoặc “SSD 1.92T”':'');
     $('tbody').innerHTML=matches.map(p=>
-      '<tr><td><input aria-label="Chọn '+esc(p.name)+'" type="checkbox" value="'+p.id+'" '+(picked.has(p.id)?'checked ':'')+(!p.active?'disabled':'')+'></td><td><b>'+esc(p.name)+'</b>'+(p.approximate?' <span class="pill out">Gần đúng</span>':'')+'<br><small>#'+p.id+' · '+esc(p.sku)+(p.model?' · '+esc(p.model):'')+(p.vat_name?'<br>VAT · '+esc(p.vat_name):'')+(p.misa_id?'<br>AMIS · '+esc(p.misa_id):'')+'</small></td><td>'+(p.stock==null?'—':p.stock-p.reserved)+'</td><td><span class="pill '+['','ok','out',''][stockState(p)]+'">'+labels[stockState(p)]+'</span></td><td>'+({SHEET:'Bảng tính',MISA:'AMIS'}[p.source]||'Nội bộ')+(p.stamp?'<br><small>'+new Date(Number(p.stamp)).toLocaleString('vi-VN')+'</small>':'')+'</td><td><button data-edit="'+p.id+'">Sửa tên</button> <button data-visible="'+p.id+'">'+(p.active?'Ẩn':'Hiện lại')+'</button></td></tr>').join('')||'<tr><td colspan="6">Không tìm thấy sản phẩm.</td></tr>';
+      '<tr><td><input aria-label="Chọn '+esc(p.name)+'" type="checkbox" value="'+p.id+'" '+(picked.has(p.id)?'checked ':'')+(!p.active?'disabled':'')+'></td><td><b>'+esc(p.name)+'</b>'+(p.approximate?' <span class="pill out">Gần đúng</span>':'')+'<br><small>#'+p.id+' · '+esc(p.sku)+(p.model?' · '+esc(p.model):'')+(p.vat_name?'<br>VAT · '+esc(p.vat_name):'')+(p.misa_id?'<br>AMIS · '+esc(p.misa_id):'')+'</small></td><td>'+(p.stock==null?'—':p.stock-p.reserved)+'</td><td><span class="pill '+['','ok','out',''][stockState(p)]+'">'+labels[stockState(p)]+'</span></td><td>'+({SHEET:'Bảng tính',MISA:'AMIS'}[p.source]||'Nội bộ')+(p.stamp?'<br><small>'+new Date(Number(p.stamp)).toLocaleString('vi-VN')+'</small>':'')+'</td><td><button data-edit="'+p.id+'">Sửa tên</button> <button data-samples="'+p.id+'">Ảnh mẫu</button> <button data-visible="'+p.id+'">'+(p.active?'Ẩn':'Hiện lại')+'</button></td></tr>').join('')||'<tr><td colspan="6">Không tìm thấy sản phẩm.</td></tr>';
     count();
   }
   $('#search').value=productQuery;
   rows();$('#search').oninput=rows;
   $('tbody').onchange=e=>{const id=+e.target.value;if(e.target.checked)picked.add(id);else picked.delete(id);count()};
   $('tbody').onclick=run(async e=>{
+    const item=data.products.find(x=>x.id===+e.target.dataset.samples);
+    if(item){
+      const host=e.target;
+      const {photos}=await api('samples',{id:item.id});
+      if(!host.isConnected||dialog.open)return;
+      modal('<h2>Ảnh mẫu · '+esc(item.name)+'</h2><p>Tối đa 10 ảnh. Khách xem theo thứ tự bên dưới.</p>'+ `
+    <div class="photoDrop" id="drop" tabindex="0">
+      <input hidden type="file" id="photoInput" multiple accept="image/jpeg,image/png,image/webp">
+      <div><b id="photoTitle">Ảnh đính kèm</b>
+        <small id="photoInfo" aria-live="polite">Dán bằng Ctrl+V hoặc kéo ảnh vào đây</small>
+        <small>JPG, PNG, WebP · Tối đa 10 ảnh, mỗi ảnh 10 MB</small>
+      </div>
+      <div><button id="choosePhoto">Chọn ảnh</button> <button id="removePhoto" class="danger" hidden>Gỡ ảnh</button></div>
+    </div>
+    <div id="tray" class="photoTray" hidden></div>
+        <button class="primary" id="saveSamples">Lưu ảnh mẫu</button>`);
+      let saving=false;
+      const save=$('#saveSamples');
+      const gallery=photoPicker({album:true,initial:photos,enabled:()=>!saving,
+        change:(_,busy)=>{save.disabled=busy||saving}});
+      bind('#saveSamples',async()=>{
+        if(saving||gallery.busy)return;
+        if(photos.length&&!gallery.attached&&!confirm('Gỡ toàn bộ ảnh mẫu?'))return;
+        saving=true;save.disabled=true;
+        await api('save-samples',{id:item.id,photos:gallery.payload()});
+        if(save.isConnected)dialog.close();
+        note('Đã lưu ảnh mẫu.');
+      });
+      return;
+    }
     const edit=data.products.find(x=>x.id===+e.target.dataset.edit);
     if(edit){
       const name=prompt('Tên sản phẩm trên Telegram',edit.name);
@@ -133,10 +168,10 @@ async function compressPicture(file,limit){
   }finally{bitmap.close()}
 }
 
-function photoPicker({album=false,enabled,change}){
+function photoPicker({album=false,initial=[],enabled,change}){
   const drop=$('#drop'),picker=$('#photoInput'),choose=$('#choosePhoto'),remove=$('#removePhoto');
   const tray=$('#tray'),info=$('#photoInfo'),title=$('#photoTitle');
-  let images=[],pending=0,revision=0,work=Promise.resolve();
+  let images=initial.map(v=>"data:image/jpeg;base64,"+v),pending=0,revision=0,work=Promise.resolve();
   function render(){
     if(!drop.isConnected)return;
     const count=images.length;
@@ -190,7 +225,7 @@ function photoPicker({album=false,enabled,change}){
   drop.ondragleave=()=>drop.classList.remove('drag');
   drop.ondrop=e=>{e.preventDefault();drop.classList.remove('drag');add(e.dataTransfer.files)};
   document.onpaste=e=>{
-    if(!drop.isConnected||dialog.open||!enabled())return;
+    if(!drop.isConnected||(dialog.open&&!dialog.contains(drop))||!enabled())return;
     const files=Array.from(e.clipboardData?.files||[]).filter(f=>f.type.startsWith('image/'));
     if(files.length){e.preventDefault();add(files)}
   };
@@ -200,7 +235,7 @@ function photoPicker({album=false,enabled,change}){
 }
 
 function notify(){
-  const items=data.products.filter(p=>picked.has(p.id)&&p.active),c=data.contact||{};
+  const items=data.products.filter(p=>picked.has(p.id)&&p.active);
   page.innerHTML=heading('Thông báo Telegram')+`<div class="split"><section class="panel">
     <h2>Soạn tin giới thiệu</h2>
     <label>Tên đợt giới thiệu<input id="name" maxlength="160" placeholder="Ví dụ: Hàng mới về tháng này"></label>
@@ -213,38 +248,84 @@ function notify(){
       <div><button id="choosePhoto">Chọn ảnh</button> <button id="removePhoto" class="danger" hidden>Gỡ ảnh</button></div>
     </div>
     <div id="tray" class="photoTray" hidden></div>
-    <label>Nội dung<textarea id="message" rows="7" maxlength="4096"></textarea></label>
-    <div id="captionInfo"><small>Kiểm tra nội dung và ảnh, không ghi giá bán.</small><small id="charCount" aria-live="polite"></small></div>
+    <label>Tiếng Việt<textarea id="message" rows="7"></textarea></label>
+    <div class="translateBar">
+      <label for="messageEn">English</label>
+      <label class="autoLabel"><input id="autoEn" type="checkbox" checked> Tự dịch Việt → Anh</label>
+      <button type="button" id="translateAgain">Dịch lại</button>
+    </div>
+    <small role="status" id="translationState"></small>
+    <textarea id="messageEn" lang="en" rows="7" aria-describedby="translationState"></textarea>
+    <small>Kiểm tra tên sản phẩm ở cả hai bản. Khách nhận tin theo ngôn ngữ trên bot. Nhóm nhận tiếng Việt.</small>
+    <section class="quoteSection"><h3>Liên hệ nhận báo giá</h3>
+    <small>Để trống để ẩn. Thông tin được nhớ cho tài khoản của bạn khi lưu nháp.</small>
+    <div class="quoteFields">${channels.map(k=>'<label>'+k+'<input id="quote'+k+'" maxlength="160" value="'+esc(data.quoteContacts?.[k])+'"></label>').join('')}
+    </div>
+    <button id="rememberQuote">Ghi nhớ liên hệ</button></section>
+    <div id="captionInfo"><small>Kiểm tra nội dung và ảnh, không ghi giá bán.</small><small id="charCount"></small></div>
+    <div id="draftWarning" hidden role="status"></div>
     <label>Giờ gửi tại Việt Nam<input id="when" type="datetime-local"></label>
     <button class="primary" id="draft">Lưu bản nháp</button>
   </section><section class="panel"><h2>Khách sẽ thấy</h2>
+    <label>Ngôn ngữ xem trước<select id="previewLang"><option value="vi">Tiếng Việt</option><option value="en">English</option></select></label>
     <div class="exampleChat"><div class="telegramCard"><b>Nhật Linh</b>
       <div id="albumPreview" class="album"></div><pre id="bubble"></pre>
     </div></div>
     <small>Đây là bản xem trước. Bạn sẽ chọn người nhận và xác nhận lịch sau khi lưu.</small>
   </section></div><section class="panel"><h2>Lịch thông báo gần đây</h2><div id="list"></div></section>`;
-  const msg=$('#message');
-  msg.value=['Nhật Linh trân trọng giới thiệu',...items.map(p=>'• '+p.name+(p.sku?' ('+p.sku+')':'')),'','Tra cứu trên bot để kiểm tra tồn kho.',c.phone?'Liên hệ '+c.contact_name+' · '+c.phone:''].join('\n');
-  const save=$('#draft');
+  const msg=$('#message'),en=$('#messageEn'),preview=$('#previewLang');
+  const names=items.map(p=>p.name);
+  const namesEn=items.map(p=>productName({state:{lang:'en'}},p));
+  msg.value=intro(names.length?names:['[Tên sản phẩm]'],'vi');
+  en.value=intro(namesEn.length?namesEn:['[Product name]'],'en');
+  const contacts=()=>Object.fromEntries(channels.map(k=>[k,$('#quote'+k).value.trim()]));
+  const save=$('#draft'),remember=$('#rememberQuote');
   let saving=false,hasPhotos=false,processing=false;
-  function display(){
-    const length=Array.from(msg.value).length,limit=hasPhotos?1024:4096;
-    $('#bubble').textContent=msg.value;
-    $('#charCount').textContent=length>limit?'Cần giảm '+(length-limit)+' ký tự':length+' / '+limit;
-    $('#charCount').classList.toggle('danger',length>limit);
-    save.disabled=processing||saving||length>limit||!msg.value.trim();
+  function messages(){
+    const quoteContacts=contacts();
+    return {quoteContacts,message:compose(msg.value,quoteContacts,'vi'),messageEn:compose(en.value,quoteContacts,'en')};
   }
+  let translating=false;
+  function display(){
+    const {message,messageEn}=messages();
+    const vi=Array.from(message).length,english=Array.from(messageEn).length,limit=hasPhotos?1024:4096;
+    const missing=message.includes('[Tên sản phẩm]')||messageEn.includes('[Product name]')||!msg.value.trim()||!en.value.trim();
+    $('#bubble').textContent=preview.value==='en'?messageEn:message;
+    $('#charCount').textContent='VI '+vi+' / '+limit+' · EN '+english+' / '+limit;
+    const over=Math.max(vi,english)>limit;
+    const warn=$('#draftWarning');
+    warn.textContent=over?'Nội dung quá dài. Hãy rút gọn '+(vi>limit?'bản tiếng Việt':'bản tiếng Anh')+'.':
+      !msg.value.trim()||msg.value.includes('[Tên sản phẩm]')?'Thay [Tên sản phẩm] bằng tên hàng trong ô tiếng Việt.':
+      translating?'Chờ bản dịch hoặc tắt tự dịch để kiểm tra tiếng Anh thủ công.':
+      missing?'Kiểm tra nội dung và tên sản phẩm trong ô English.':'';
+    warn.hidden=!warn.textContent;
+    save.disabled=processing||saving||translating||missing||over;
+    remember.disabled=saving;
+  }
+  for(const k of channels)$('#quote'+k).oninput=display;
+  preview.onchange=display;
+  wireTranslation({msg,en,preview,auto:$('#autoEn'),again:$('#translateAgain'),status:$('#translationState'),
+    products:names.map((name,i)=>[name,namesEn[i]]),
+    display:busy=>{translating=busy;display()}});
+
+  bind('#rememberQuote',async()=>{
+    saving=true;display();
+    try{
+      const saved=await api('quote-contacts',{contacts:contacts()});
+      if(remember.isConnected){data.quoteContacts=saved;note('Đã ghi nhớ liên hệ.')}
+    }finally{saving=false;if(save.isConnected)display()}
+  });
   const gallery=photoPicker({album:true,enabled:()=>!saving,change:(images,busy)=>{
     hasPhotos=!!images.length;processing=busy;
     $('#albumPreview').innerHTML=images.map((url,i)=>'<img '+(i?'':'id="photoPreview"')+' src="'+url+'" alt="Ảnh '+(i+1)+'">').join('');
     display();
   }});
-  msg.oninput=display;
+
   bind('#draft',async()=>{
     if(save.disabled)return;
     saving=true;display();
     try{
-      await api('draft',{name:$('#name').value,message:msg.value,when:$('#when').value,photos:gallery.payload()});
+      await api('draft',{name:$('#name').value,...messages(),when:$('#when').value,photos:gallery.payload()});
       picked.clear();await load();note('Đã lưu nháp. Chưa gửi tin.');
     }finally{saving=false;if(save.isConnected)display()}
   });
@@ -261,10 +342,13 @@ function notify(){
       images.push('<img class="savedPhoto" alt="Ảnh '+slot+'" src="data:image/jpeg;base64,'+esc(attachment.photo)+'">');
     }
     const image='<div class="album">'+images.join('')+'</div>';
-    modal('<h2>'+esc(item.name)+'</h2>'+image+'<pre>'+esc(item.message_text)+'</pre><p>'+esc(item.start_date)+' · '+esc(item.send_time)+' (Việt Nam)</p>'+(draft?'<label><input id="private" type="checkbox"> Tất cả khách đã đồng ý nhận tin</label><select id="group"><option value="">Không gửi vào nhóm</option>'+data.groups.map(g=>'<option value="'+g.id+'">'+esc(g.title)+'</option>').join('')+'</select><button id="activate" class="primary">Xác nhận lên lịch</button> ':manager()&&item.status==='DRAFT'?'<p>Dùng Admin Bot để kích hoạt lịch nâng cao.</p>':'')+(manager()&&!['COMPLETED','CANCELLED'].includes(item.status)?'<button id="cancel">Hủy thông báo</button>':''));
+    modal('<h2>'+esc(item.name)+'</h2>'+image+'<h3>Tiếng Việt</h3><pre>'+esc(item.message_text)+'</pre>'+(item.message_en?'<h3>English</h3><pre>'+esc(item.message_en)+'</pre>':'')+'<p>'+esc(item.start_date)+' · '+esc(item.send_time)+' (Việt Nam)</p>'+(draft?'<label><input id="private" type="checkbox"> Tất cả khách chưa tắt thông báo</label><select id="group"><option value="">Không gửi vào nhóm</option>'+data.groups.map(g=>'<option value="'+g.id+'">'+esc(g.title)+'</option>').join('')+'</select><button id="activate" class="primary">Xác nhận lên lịch</button> ':manager()&&item.status==='DRAFT'?'<p>Dùng Admin Bot để kích hoạt lịch nâng cao.</p>':'')+(manager()&&!['COMPLETED','CANCELLED'].includes(item.status)?'<button id="cancel">Hủy thông báo</button>':''));
     if(draft)bind('#activate',async()=>{
-      if(!confirm('Lên lịch gửi đến các đối tượng vừa chọn?'))return;
-      await api('activate',{id:item.id,private:$('#private').checked,group:$('#group').value});dialog.close();await load();note('Đã lên lịch.');
+      const request={id:item.id,private:$('#private').checked,group:$('#group').value};
+      const audience=data.demo?null:await api('audience',request);
+      if(audience&&!audience.recipientCount)throw Error('Chưa có người nhận hợp lệ.');
+      if(!dialog.open||!confirm(audience?'Xác nhận gửi đến '+audience.recipientCount+' người/nhóm, gồm '+audience.privateCount+' khách riêng?':'Xác nhận lịch thử?'))return;
+      await api('activate',{...request,expectedCount:audience?.recipientCount});dialog.close();await load();note('Đã lên lịch.');
     });
     if($('#cancel'))bind('#cancel',async()=>{if(confirm('Hủy thông báo này?')){await api('cancel',{id:item.id});dialog.close();await load()}});
   });
@@ -294,6 +378,17 @@ function loginPage(){
     '<label>Tên thiết bị<input name="label" maxlength="90" placeholder="Máy văn phòng"></label>'+
     '<label>Mã ghép<input name="pair" type="password" required autocomplete="off"></label></fieldset>'+
     '<button class="primary">Đăng nhập</button></form></section>';
+  if(invite){
+    page.innerHTML='<section class="panel login"><h1>Nhận lời mời</h1><form id="join"><label>Tên máy<input name="label" required maxlength="90" placeholder="Laptop phòng kinh doanh"></label><label>Đặt mật khẩu<input name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password"></label><small>Tối thiểu 12 ký tự. Không chia sẻ mật khẩu.</small><p><button class="primary">Gửi yêu cầu duyệt máy</button></p></form></section>';
+    $('#join').onsubmit=run(async e=>{
+      e.preventDefault();
+      const result=await api('login',{invite,...Object.fromEntries(new FormData(e.target))});
+      invite='';
+      page.innerHTML='<section class="panel login"><h1>Chờ duyệt máy</h1><p>Đọc mã này cho Super Admin trong 15 phút. Sau khi duyệt, đăng nhập bằng ID Telegram và mật khẩu vừa đặt trên trình duyệt này.</p><pre>'+esc(result.code)+'</pre><button class="primary" id="toLogin">Đến đăng nhập</button></section>';
+      bind('#toLogin',loginPage);
+    });
+    return;
+  }
   $('#login').onsubmit=run(async e=>{
     e.preventDefault();
     const result=await api('login',Object.fromEntries(new FormData(e.target)));
@@ -314,9 +409,11 @@ function roleOptions(role){
 }
 function systemPage(){
   page.innerHTML=heading('Vận hành hệ thống','<button id="reload">Làm mới</button>')+
+    (manager()?'<div id="operations"></div>':'')+
     '<section class="panel source"><h2>Nguồn chạy Telegram</h2><div id="sources">Đang kiểm tra…</div></section>'+
     '<div id="people"></div><div id="accounts"></div><div id="history"></div>';
   bind('#reload',systemPage);
+  if(manager())renderSystem({host:$('#operations'),api,esc,note,owner:owner(),demo:data.demo,health});
   run(async()=>{
     await health();
     if(!manager())return;
@@ -326,7 +423,9 @@ function systemPage(){
     const [list,events]=await Promise.all([api('operators'),api('events')]);
     if(!$('#accounts'))return;
     $('#accounts').innerHTML='<section class="panel"><h2>Tài khoản Web Admin</h2><p>Chính sách truy cập · '+esc(list.mode)+'</p>'+
-      '<div class="buttons"><label>ID Telegram<input id="newId" inputmode="numeric"></label><select class="inline" id="newRole">'+roleOptions('STAFF')+'</select><button class="primary" data-action="create">Tạo tài khoản</button></div>'+
+      '<div class="buttons"><label>ID Telegram<input id="newId" inputmode="numeric"></label><select class="inline" id="newRole">'+roleOptions('STAFF')+'</select><button class="primary" data-action="invite">Mời thành viên</button><button data-action="create">Tạo trực tiếp</button></div>'+
+      '<p>Nhập ID Telegram của đồng nghiệp. Lời mời dùng một lần trong 24 giờ cho nhân viên hoặc quản lý. Bấm Làm mới để xem yêu cầu.</p>'+
+      list.invites.map(v=>'<div class="row"><span>#'+v.operator_id+' · '+esc(roleName[v.role])+' · '+(v.label?esc(v.label)+' · '+esc(v.ip):'Chờ mở lời mời')+'</span><div>'+(v.label?'<button data-review="'+v.id+'" data-approve="1">Duyệt máy</button> ':'')+'<button data-review="'+v.id+'">Hủy lời mời</button></div></div>').join('')+
       '<div class="scroll"><table><tr><th>ID</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr>'+
       list.users.map(u=>'<tr data-id="'+u.id+'"><td>'+u.id+'</td><td><select class="inline" '+(u.id===data.user.id?'disabled':'')+'>'+roleOptions(u.role)+'</select></td><td>'+(u.active?'Hoạt động':'Đã khóa')+'</td><td>'+
       (u.id===data.user.id?'Tài khoản của bạn':'<button data-action="change">Lưu quyền</button> <button data-action="lock">'+(u.active?'Khóa':'Mở khóa')+'</button> <button data-action="reset">Đặt lại mật khẩu</button>')+
@@ -335,7 +434,12 @@ function systemPage(){
       list.devices.map(d=>'<tr><td>'+d.operator_id+'</td><td>'+esc(d.label)+'</td><td>Hết hạn '+new Date(d.expires).toLocaleDateString('vi-VN')+'</td><td><button data-device="'+d.id+'">Thu hồi</button></td></tr>').join('')+'</table></div></section>';
     operatorList(list);
     $('#accounts').onclick=run(async e=>{
-      const {device,action}=e.target.dataset;
+      const {device,action,review,approve}=e.target.dataset;
+      if(review){
+        const code=approve?prompt('Nhập mã 8 ký tự nhân viên đọc từ máy cần duyệt')?.trim().toUpperCase():'';
+        if(approve?!code:!confirm('Hủy lời mời này?'))return;
+        await api('review',{id:Number(review),approve:!!approve,code});systemPage();return;
+      }
       if(device&&confirm('Thu hồi trình duyệt và phiên đăng nhập liên quan?')){
         await api('device',{id:device});systemPage();return;
       }
@@ -343,6 +447,16 @@ function systemPage(){
       const tr=e.target.closest('tr'),id=Number(tr?.dataset.id||$('#newId').value);
       const u=list.users.find(x=>x.id===id);
       const role=action==='lock'?u.role:(tr?.querySelector('select')||$('#newRole')).value;
+      if(action==='invite'){
+        if(role==='OWNER')return note('Chỉ mời nhân viên hoặc quản lý.');
+        if(!confirm('Tạo lời mời cho ID '+id+'? Lời mời cũ cùng ID sẽ hết hiệu lực.'))return;
+        const r=await api('invite',{id,role});
+        const link=location.origin+'/#invite='+r.token;
+        systemPage();
+        modal('<h2>Mời '+esc(roleName[role])+' · '+id+'</h2><p>Gửi riêng cho đồng nghiệp. Mở bằng trình duyệt chưa đăng nhập. '+(location.hostname==='127.0.0.1'?'Địa chỉ này chỉ mở được trên máy chủ.':'Chỉ dùng trong mạng công ty.')+'</p><input readonly id="inviteLink" value="'+esc(link)+'"><button id="copyInvite">Sao chép lời mời</button>');
+        bind('#copyInvite',async()=>{await navigator.clipboard.writeText(link);$('#copyInvite').textContent='Đã sao chép'});
+        return;
+      }
       if(!confirm(e.target.textContent+' cho ID '+id+'?'))return;
       const r=await api('account',{action:action==='lock'?'change':action,id,role,active:action==='lock'?!u.active:!!u?.active});
       if(r.pair)modal('<h2>Thông tin chỉ hiển thị lần này</h2><p>Chuyển riêng cho đúng người. Mã ghép có hiệu lực 15 phút.</p>'+
@@ -392,7 +506,7 @@ bind('#toggle',async()=>{
   await api('control',{enabled:!state.desired,generation:state.generation});await health();
 });
 function poll(){health().catch(()=>{$('#health').textContent='Không kết nối được máy chủ';$('#toggle').disabled=true})}
-load().then(poll).catch(e=>{if(!$('#login'))page.textContent=e.message});
+if(invite)loginPage();else load().then(poll).catch(e=>{if(!$('#login'))page.textContent=e.message});
 setInterval(poll,5000);
 let inboxVersion=0;
 function inboxPage(){

@@ -17,7 +17,7 @@ import {
 import { contactGet } from '../services/admin.service.js';
 import { registerMemberAccessRequest, establishMemberSession, getAuthorizedMember, getMemberAccountForTelegram, verifyMemberLogin, getMemberProfile, listMemberAccessHistory, endMemberSession } from '../services/member-auth.service.js';
 import { handleGroupUpdate } from '../services/telegram-group.service.js';
-import { upsertTelegramContact, grantMarketingConsent, revokeMarketingConsent } from '../services/telegram-contact.service.js';
+import { upsertTelegramContact, hasMarketingConsent, grantMarketingConsent, revokeMarketingConsent } from '../services/telegram-contact.service.js';
 
 const pageSize=Math.min(5,env.productsPerPage);
 export const clientBot = new Telegraf(env.clientBotToken);
@@ -225,30 +225,33 @@ clientBot.command('consent',async ctx=>{
 });
 clientBot.command('stop',async ctx=>{
   await revokeMarketingConsent(ctx.from);
-  return ctx.reply(tr(ctx,'🔕 Bạn đã tắt thông báo.','🔕 Announcements are off.'));
+  return ctx.reply(tr(ctx,'🔕 Bạn đã tắt thông báo. Gửi /consent để bật lại.','🔕 Announcements are off. Send /consent to resume.'));
 });
 screen('help','help',ctx=>renderScreen(ctx,help(ctx),Markup.inlineKeyboard([homeButton(ctx),switchButton(ctx)])));
 
 clientBot.start(async ctx=>{
   await upsertTelegramContact(ctx.from);
   await markStart(pool,ctx.from.id);
+  const preference=await hasMarketingConsent(ctx.from.id)
+    ?tr(ctx,'\n\n🔔 Thông báo đang bật. Gửi /stop để tắt.','\n\n🔔 Announcements are on. Use /stop to unsubscribe.')
+    :tr(ctx,'\n\n🔕 Thông báo đang tắt. Gửi /consent để bật lại.','\n\n🔕 Announcements are off. Use /consent to resume.');
   authFlows.delete(ctx.from.id);
   pendingCategorySearch.delete(ctx.from.id);
   const account=await getAuthorizedMember(ctx.from.id);
   if(account){
     await routeCustomer(pool,account.id,ctx.from.id,{exit:true});
     await userId(ctx);
-    return ctx.reply(welcome(ctx,account.username),homeOptions(ctx));
+    return ctx.reply(welcome(ctx,account.username)+preference,homeOptions(ctx));
   }
   const request=await registerMemberAccessRequest(ctx.from);
   if(request.status==='approved'){
     if(!request.active)return ctx.reply(tr(ctx,'🔒 Tài khoản bị khóa. Hãy liên hệ quản trị viên.','🔒 Account disabled. Please contact an administrator.'),Markup.inlineKeyboard([switchButton(ctx)]));
-    return ctx.reply(tr(ctx,'🔐 Đã cấp quyền. Đăng nhập để tiếp tục.','🔐 Access granted. Sign in to continue.'),loginKeyboard(ctx));
+    return ctx.reply(tr(ctx,'🔐 Đã cấp quyền. Đăng nhập để tiếp tục.','🔐 Access granted. Sign in to continue.')+preference,loginKeyboard(ctx));
   }
   const name=[ctx.from.first_name,ctx.from.last_name].filter(Boolean).join(' ');
   return ctx.reply(tr(ctx,'👋 Nhật Linh · Đăng ký truy cập\n\nĐã gửi yêu cầu cho quản trị viên. Nhân viên có thể nhắn cho bạn tại đây. Đăng nhập sau khi được cấp tài khoản để tra cứu sản phẩm.',
     '👋 Nhật Linh · Request access\n\nYour request has been sent. Staff can message you here. Sign in after approval to browse products.')+
-    '\n\n'+name+(ctx.from.username?' · @'+ctx.from.username:'')+'\nTelegram ID · '+ctx.from.id,Markup.inlineKeyboard([switchButton(ctx)]));
+    '\n\n'+name+(ctx.from.username?' · @'+ctx.from.username:'')+'\nTelegram ID · '+ctx.from.id+preference,Markup.inlineKeyboard([switchButton(ctx)]));
 });
 
 screen('search','search',ctx=>{
@@ -407,12 +410,26 @@ async function showProductDetails(ctx, product, origin=listOrigin(ctx)) {
   const title='<b>'+html(lines.shift())+'</b>';
   const full=lines.filter(line=>line!==null).join('\n');
   const details=Array.from(full).length>3350?Array.from(full).slice(0,3300).join('')+tr(ctx,'…\nNhắn nhân viên để xem thêm thông số.','…\nAsk our team for more specifications.'):full;
+  const [[sample]]=await pool.execute('SELECT COUNT(*) AS n FROM product_samples WHERE product_id=?',[product.id])
+    .catch(error=>{if(error.code==='ER_NO_SUCH_TABLE')return [[]];throw error});
   return renderScreen(ctx,title+'\n\n'+html(details), {parse_mode:'HTML',...Markup.inlineKeyboard([
+    ...(sample?.n?[[button(tr(ctx,'📷 Xem ảnh mẫu','📷 View samples')+' ('+sample.n+')','client:samples:'+product.id)]]:[]),
     [favoriteButton, Markup.button.callback(tr(ctx,'💬 Hỏi nhân viên',"💬 Ask staff"),'client:support:'+product.id)],
     [Markup.button.callback(tr(ctx,'☎ Thông tin liên hệ',"☎ Contact details"), 'client:contact:' + product.id)],
     [...(origin?[button(tr(ctx,'« Quay lại','« Back'),origin)]:[]),...homeButton(ctx)]
   ])});
 }
+
+clientBot.action(/^client:samples:(\d+)$/,async ctx=>{
+  await ctx.answerCbQuery();
+  const [rows]=await pool.execute(`SELECT s.jpeg,p.sku FROM product_samples s
+    JOIN products p ON p.id=s.product_id AND p.is_active=1
+    WHERE s.product_id=? ORDER BY s.slot LIMIT 10`,[Number(ctx.match[1])]);
+  if(!rows.length)return ctx.reply(tr(ctx,'Không còn ảnh mẫu.','Samples unavailable.'));
+  const caption=tr(ctx,'Ảnh mẫu','Samples')+' · '+rows[0].sku;
+  if(rows.length===1)return ctx.replyWithPhoto({source:rows[0].jpeg},{caption});
+  return ctx.replyWithMediaGroup(rows.map(({jpeg},i)=>({type:'photo',media:{source:jpeg},...(i?{}:{caption})})));
+});
 
 clientBot.action(/^ni:(\d+):([\w.-]+):(\d+)$/,async ctx=>{
   await ctx.answerCbQuery();

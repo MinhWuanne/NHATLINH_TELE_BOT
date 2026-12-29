@@ -75,7 +75,7 @@ export function coordinator(pool,bots,name,probe){
         const r=await route(c,true);
         const [[other]]=await c.execute(`SELECT instance,status FROM bot_sources WHERE name=?
           AND seen>=UTC_TIMESTAMP(3)-INTERVAL 12 SECOND FOR UPDATE`,[name]);
-        if(other&&other.instance!==instance)throw Error('Trùng BOT_SOURCE');
+        if(other&&other.instance!==instance)throw Object.assign(Error('Trùng BOT_SOURCE'),{code:'DUPLICATE_SOURCE_WAIT_12S'});
         const state=bots.state().status;
         await c.execute(`INSERT INTO bot_sources(name,instance,status,bot_pair,seen)
           VALUES(?,?,?,?,UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE instance=VALUES(instance),
